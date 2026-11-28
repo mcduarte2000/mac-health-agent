@@ -88,7 +88,10 @@ preflight() {   # $1 = quick|full (test suite mode)
     esac
     git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1 && fail "tag $TAG absent locally" "already exists" || pass "tag $TAG absent locally"
     [ -z "$(git ls-remote --tags origin "$TAG" 2>/dev/null)" ] && pass "tag $TAG absent on origin" || fail "tag $TAG absent on origin" "already pushed"
-    grep -qF "## $TITLE" docs/releases.md 2>/dev/null && pass "releases.md has entry '## $TITLE'" || fail "releases.md entry" "no '## $TITLE' section — write the release text first (--propose drafts it)"
+    # the human-written release text is required to EXECUTE; --propose drafts it instead
+    if [ "$MODE" = execute ]; then
+      grep -qF "## $TITLE" docs/releases.md 2>/dev/null && pass "releases.md has entry '## $TITLE'" || fail "releases.md entry" "no '## $TITLE' section — write the release text first (--propose drafts it)"
+    fi
   fi
 }
 
