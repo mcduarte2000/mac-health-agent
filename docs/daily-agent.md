@@ -99,6 +99,7 @@ prompts/daily-agent.md         # STAGE 2 — the analyst's instructions
 reports/checks-<stamp>.json    # stage-1 output, one per run (schema §11)
 reports/status-<stamp>.md/.html # status-report.sh output — same facts, human-facing
 reports/latest.md / latest.html # stable aliases of the newest status page
+reports/report-<stamp>.json / latest.json # machine-basis record for the next AI run
 reports/YYYY-MM-DD.md          # stage-2 report, one per day, append-only
 logs/daily-check.log           # append-only human log: one header line per run + non-green rows
 state/daily-agent.json         # runtime state: signatures, baselines, notifiedAt

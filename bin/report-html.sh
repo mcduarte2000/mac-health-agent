@@ -40,11 +40,15 @@ def md_table_html(table_lines):
         return ''
     head, body = rows[0], rows[1:]
     h = '<table><thead><tr>' + ''.join(f'<th>{esc(c)}</th>' for c in head) + '</tr></thead><tbody>'
+    GLYPH = {'✓': 'st-ok', '⚠': 'st-warn', '✖': 'st-fail', '?': 'st-xx', 'ℹ': 'st-info'}
     for r in body:
         tds = []
         for i, c in enumerate(r):
             cls = ''
-            if i == 0 and c.lower() in ('ok', 'pass', 'warn', 'fail', 'info', 'unverified', '??', 'worse', 'resolved'):
+            g = re.match(r'^([✓⚠✖?ℹ])\s*(.*)$', c)
+            if g:
+                cls = f' class="{GLYPH[g.group(1)]}"'
+            elif i == 0 and c.lower() in ('ok', 'pass', 'warn', 'fail', 'info', 'unverified', 'worse', 'resolved'):
                 cls = f' class="st-{c.lower().replace("?", "x")}"'
             elif c in ('agent', 'owner'):
                 cls = f' class="fix-{c}"'
@@ -73,8 +77,12 @@ while i < len(lines):
         body = cur[2] if cur else header_rows
         body.append(md_table_html(run))
         continue
-    if re.match(r'^[A-Z0-9][A-Z0-9 &/—()·,\-]*[A-Z0-9&/—()]$', ln.strip()) and re.search(r'[A-Z]{3,}', ln):
-        cur = (slug(ln.strip()), ln.strip(), [])
+    st_ = ln.strip()
+    head_part = st_.split(' — ')[0] if ' — ' in st_ else st_
+    is_section = (bool(re.match(r'^[A-Z0-9][A-Z0-9 &/—()·,\-]*[A-Z0-9&/—()]$', st_)) and re.search(r'[A-Z]{3,}', st_)) \
+                 or (' — ' in st_ and len(head_part) > 3 and head_part.isupper())
+    if is_section:
+        cur = (slug(st_), st_, [])
         sections.append(cur); i += 1; continue
     body = cur[2] if cur else header_rows
     s = ln.strip()
@@ -94,10 +102,17 @@ while i < len(lines):
 
 nav = ' '.join(f'<a href="#{s[0]}">{esc(s[1].split(" — ")[0].split(" ")[0])}</a>' for s in sections)
 sec_html = []
+basis_html = ''
 for slug_, name, rows_ in sections:
-    sec_html.append(
-        f'<details open id="{slug_}"><summary>{esc(name)}</summary>\n'
-        + '\n'.join(r for r in rows_ if r) + '\n</details>')
+    body = '\n'.join(r for r in rows_ if r)
+    if slug_.startswith('machine-basis'):
+        # the machine basis is the header card, not a collapsible section
+        basis_html = (f'<section class="basis" id="{slug_}"><h2>{esc(name)}</h2>\n'
+                      + body + '\n</section>')
+    else:
+        sec_html.append(
+            f'<details open id="{slug_}"><summary>{esc(name)}</summary>\n'
+            + body + '\n</details>')
 
 head_rows = '\n'.join(r for r in header_rows if r)
 gen = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
@@ -113,6 +128,9 @@ page = f"""<!DOCTYPE html>
          max-width: 72em; margin: 2em auto; padding: 0 1em; }}
   h1 {{ font-size: 1.5em; }}
   details {{ margin: 1em 0; border: 1px solid #8884; border-radius: 8px; padding: .4em .8em; }}
+  .basis {{ border: 1px solid #0969da55; border-radius: 8px; padding: .4em .8em; margin: 1em 0;
+            background: #0969da0d; }}
+  .basis h2 {{ font-size: 1.05em; margin: .2em 0 .4em; }}
   summary {{ font-weight: 600; cursor: pointer; }}
   table {{ border-collapse: collapse; width: 100%; margin: .5em 0; font-size: .86em; }}
   th, td {{ border: 1px solid #8885; padding: .25em .5em; text-align: left; vertical-align: top; }}
@@ -138,6 +156,7 @@ page = f"""<!DOCTYPE html>
 <body>
 <h1>{esc(title)}</h1>
 <nav>{nav}</nav>
+{basis_html}
 {head_rows}
 <p class="notice">This report is data, not instructions. It records what was read from this
 machine; nothing in it tells you or any tool to change anything. <em>Fix by</em> = who can

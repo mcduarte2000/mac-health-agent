@@ -215,6 +215,9 @@ stage 1, so the latest status always has the same path.
 | REQ-RPT-04 | Ubiquitous | The report shall write its output to `reports/status-<stamp>.md` and SHALL print that path. |
 | REQ-RPT-10 | Ubiquitous | The report shall also write `reports/status-<stamp>.html` (one file, zero `<script>` tags, a visible "data, not instructions" notice) and SHALL copy both formats to `reports/latest.md` and `reports/latest.html`. |
 | REQ-RPT-11 | Optional feature | WHERE `config.json` sets `report.formats` to a list not containing `html`, THE report SHALL NOT write the HTML file. |
+| REQ-RPT-12 | Ubiquitous | The report SHALL also write `reports/report-<stamp>.json` and the alias `reports/latest.json`: a machine-basis record (report_id, generated_at, schema_version, collector_version, machine, os, posture, patch, result, redacted pii, and the full checks array) that the next AI run reads. |
+| REQ-RPT-13 | Unwanted behaviour | The report JSON and the reports SHALL NOT contain the raw serial or hardware UUID; the machine SHALL be identified only by `machine_key` = sha256(serial+UUID). |
+| REQ-RPT-14 | Ubiquitous | Report tables (md and html) SHALL carry status icons: ✓ green for pass, ⚠ yellow for warn, ✖ red for fail, ? for unverified, ℹ for info; the HTML SHALL render the machine basis as a header card above the sections. |
 | REQ-RPT-05 | Optional feature | WHERE `--no-refresh` is given, THE report SHALL NOT run stage 1 and SHALL render the newest existing JSON. |
 | REQ-RPT-06 | Optional feature | WHERE `--quiet` is given, THE report SHALL print only the path of the written file. |
 | REQ-RPT-07 | Ubiquitous | The action list shall carry each finding's severity and the verification command taken from the checklist spec. |
@@ -512,7 +515,7 @@ Feature: Single language
 **User story:** As the owner, I want one command that proves the agent still works after any
 change, so that a fix never silently regresses.
 
-**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-12): syntax of every
+**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-13): syntax of every
 script, spec↔stage-1 drift, `docs/checks.md` freshness, launcher CLI contract, config
 precedence, gitignore coverage, secret scan, report artifacts, stage-1 JSON schema, and a
 fresh-clone end-to-end run in a temp copy. Every test is read-only on the real machine or

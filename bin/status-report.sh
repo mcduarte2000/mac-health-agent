@@ -20,8 +20,9 @@
 # gate should use. The accepted count is always printed next to it so nothing hides.
 #
 # Writes reports/status-<stamp>.md and reports/status-<stamp>.html (via bin/report-html.sh,
-# single-file, no JavaScript), plus the stable aliases reports/latest.md and
-# reports/latest.html — "the latest status" always has the same path. Which formats are
+# plus reports/report-<stamp>.json — the machine-basis record the next AI run reads — and
+# the stable aliases reports/latest.md / .html / .json.
+# The html is single-file, no JavaScript. Which formats are
 # written is configurable: config.json report.formats (default ["md","html"]).
 # The .md is the audit trail and what run.command hands to the Vibe session.
 # Exit: 0 green, 1 warnings, 2 failures, 3 could not run (accepted risks
@@ -77,6 +78,83 @@ if [ -z "$json" ] || [ ! -f "$json" ]; then
 fi
 jq -e . "$json" >/dev/null 2>&1 || { echo "status-report: $json is not valid JSON" >&2; exit 3; }
 prev=$(ls -t reports/checks-*.json 2>/dev/null | sed -n '2p')
+
+# ---------------------------------------------------------------- report JSON
+# The machine-basis record the next AI run reads: reports/report-<stamp>.json plus the
+# stable alias reports/latest.json. Schema: docs/architecture.md §data contracts.
+# Privacy: the raw serial/UUID are read locally, hashed into machine_key, never written.
+SCHEMA_VERSION="1.0"
+COLLECTOR="dev-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+REPORT_ID="RPT-$(date +%Y%m%d-%H%M)-$(git rev-parse --short HEAD 2>/dev/null || echo local)"
+GEN_ISO=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+build_report_json() {   # $1 = checks json, $2 = out path
+  local hw model_name model_id chip cores_line gpu mem_bytes disk_gb arch serial uuid mkey
+  hw=$(system_profiler SPHardwareDataType 2>/dev/null)
+  model_name=$(printf '%s\n' "$hw" | awk -F': *' '/Model Name/{print $2; exit}')
+  model_id=$(printf '%s\n' "$hw" | awk -F': *' '/Model Identifier/{print $2; exit}')
+  chip=$(printf '%s\n' "$hw" | awk -F': *' '/^ *Chip/{print $2; exit}')
+  cores_line=$(printf '%s\n' "$hw" | awk -F': *' '/Total Number of Cores/{print $2; exit}')
+  gpu=$(system_profiler SPDisplaysDataType 2>/dev/null | awk -F': *' '/Total Number of Cores/{gsub(/[^0-9]/,"",$2); print $2; exit}')
+  mem_bytes=$(sysctl -n hw.memsize 2>/dev/null)
+  disk_gb=$(diskutil info disk0 2>/dev/null | awk '/Disk Size/{gsub(/[^0-9.]/,"",$3); print int($3+0.5); exit}')
+  arch=$(uname -m)
+  serial=$(printf '%s\n' "$hw" | awk -F': *' '/Serial Number/{print $2; exit}')
+  uuid=$(printf '%s\n' "$hw" | awk -F': *' '/Hardware UUID/{print $2; exit}')
+  mkey="sha256:$(printf '%s%s' "$serial" "$uuid" | shasum -a 256 2>/dev/null | awk '{print $1}')"
+  [ -n "$serial" ] || mkey="unavailable"
+  local p_cores e_cores
+  p_cores=$(printf '%s' "$cores_line" | sed -n 's/.*(\([0-9]*\) [Pp]erformance.*/\1/p')
+  e_cores=$(printf '%s' "$cores_line" | sed -n 's/.*and \([0-9]*\) [Ee]fficiency.*/\1/p')
+  local os_ver os_build kernel mdm
+  os_ver=$(sw_vers -productVersion); os_build=$(sw_vers -buildVersion); kernel="Darwin $(uname -r)"
+  mdm=$(profiles status 2>/dev/null | head -1 | grep -qi enrolled && echo enrolled || echo unknown)
+
+  jq -n --argjson checks "$(jq -c '.checks' "$1")" \
+    --arg report_id "$REPORT_ID" --arg gen "$GEN_ISO" --arg schema "$SCHEMA_VERSION" --arg collector "$COLLECTOR" \
+    --arg model_name "$model_name" --arg model_id "$model_id" --arg chip "$chip" \
+    --argjson p "${p_cores:-0}" --argjson e "${e_cores:-0}" --argjson gpu "${gpu:-0}" \
+    --argjson mem_gib "$(( (mem_bytes + 1073741823) / 1073741824 ))" \
+    --argjson storage_gb "${disk_gb:-0}" --arg arch "$arch" --arg mkey "$mkey" \
+    --arg os_ver "$os_ver" --arg os_build "$os_build" --arg kernel "$kernel" --arg mdm "$mdm" \
+    --arg user "$USER" \
+    --arg fv "$(jq -r '.checks[] | select(.id=="SEC-01") | .value' "$1")" \
+    --arg sip "$(jq -r '.checks[] | select(.id=="SEC-02") | .value' "$1")" \
+    --arg gk "$(jq -r '.checks[] | select(.id=="SEC-03") | .value' "$1")" \
+    --arg fw "$(jq -r '.checks[] | select(.id=="SEC-04") | .value' "$1")" \
+    --arg stealth "$(jq -r '.checks[] | select(.id=="SEC-05") | .value' "$1")" \
+    --arg ssv "$(jq -r '.checks[] | select(.id=="SEC-21") | .value' "$1")" \
+    --arg xprotect "$(jq -r '.checks[] | select(.id=="UPD-06") | .value' "$1")" \
+    --arg pending "$(jq -r '.checks[] | select(.id=="UPD-01") | .value' "$1")" \
+    '{
+      report_id: $report_id, generated_at: $gen, schema_version: $schema, collector_version: $collector,
+      machine: {
+        machine_name: $user, machine_key: $mkey, model_name: $model_name, model_identifier: $model_id,
+        soc: $chip, cores: {p: $p, e: $e, gpu: $gpu}, memory_gib: $mem_gib, storage_gb: $storage_gb, arch: $arch
+      },
+      os: {version: $os_ver, build: $os_build, kernel: $kernel},
+      posture: {filevault: $fv, sip: $sip, authenticated_root: $ssv, gatekeeper: $gk,
+                firewall: $fw, firewall_stealth: $stealth, mdm_enrolled: $mdm},
+      patch: {xprotect_version: $xprotect, pending_updates: ($pending | tonumber? // 0), last_check_at: $gen},
+      result: {
+        status: (if any($checks[]; .status == "fail") then "FAIL"
+                 elif any($checks[]; .status == "warn") then "WARN"
+                 elif any($checks[]; .status == "unverified") then "UNKNOWN" else "OK" end),
+        pass: ([ $checks[] | select(.status=="pass")] | length),
+        warn: ([ $checks[] | select(.status=="warn")] | length),
+        fail: ([ $checks[] | select(.status=="fail")] | length),
+        unverified: ([ $checks[] | select(.status=="unverified")] | length),
+        info: ([ $checks[] | select(.status=="info")] | length)
+      },
+      pii: {owner: $user, raw_serial: "redacted"},
+      checks: $checks
+    }' >"$2"
+}
+
+stamp_now="$(date +%Y-%m-%d-%H%M)"
+REPORT_JSON="reports/report-$stamp_now.json"
+build_report_json "$json" "$REPORT_JSON" || { echo "status-report: could not build report JSON" >&2; exit 3; }
+cp "$REPORT_JSON" reports/latest.json || exit 3
 
 touch "$ACCEPTED" 2>/dev/null || true
 acc_json=$(jq -R -s 'split("\n") | map(select(test("^[A-Z]+-[0-9]+"))) | map(split(" ")[0] | sub("#$";""))' "$ACCEPTED" 2>/dev/null || echo '[]')
@@ -139,7 +217,7 @@ rows() {                                  # rows <regex> <all|problems> — mark
   awk -F'\t' -v labfile="$LABELS" '
     BEGIN { while ((getline line < labfile) > 0) { split(line, a, "\t"); L[a[1]] = a[3]; R[a[1]] = a[5]; F[a[1]] = a[6] } close(labfile) }
     {
-      st = ($2 == "pass") ? "ok" : $2
+      st = ($2 == "pass") ? "✓ ok" : ($2 == "warn") ? "⚠ warn" : ($2 == "fail") ? "✖ fail" : ($2 == "info") ? "ℹ info" : "? unverified"
       lab = ($1 in L) ? L[$1] : $1
       rec = ($1 in R) ? R[$1] : "—"
       fix = ($1 in F) ? F[$1] : "owner"
@@ -168,7 +246,7 @@ accepted_list() {
   echo "|---|---|---|"
   jq -r --argjson acc "$acc_json" '
     .checks[] | select(.id as $i | $acc | index($i)) as $c
-    | "| \($c.id) | \($c.status) | \($c.detail | gsub("\|"; "\\|")) |"' "$json" 2>/dev/null | sed -n '1,12p'
+    | "| \($c.id) | \($c.status) | \($c.detail | gsub("\\|"; "\\\\|")) |"' "$json" 2>/dev/null | sed -n '1,12p'
 }
 
 delta() {
@@ -217,15 +295,16 @@ actions() {
   jq -r --argjson acc "$acc_json" '
     .checks[] | select(.status == "fail" or .status == "warn")
     | select((.id as $i | $acc | index($i)) == null)
-    | [.id, .detail] | @tsv' "$json" |
+    | [.id, .status, .detail] | @tsv' "$json" |
   awk -F'\t' -v labfile="$LABELS" '
     BEGIN { while ((getline line < labfile) > 0) { split(line, a, "\t"); S[a[1]] = a[2]; L[a[1]] = a[3]; C[a[1]] = a[4]; R[a[1]] = a[5]; F[a[1]] = a[6] } close(labfile) }
     {
       lab = ($1 in L) ? L[$1] : $1; rec = ($1 in R) ? R[$1] : "—"; fix = ($1 in F) ? F[$1] : "owner"
       ver = ($1 in C) ? C[$1] : ""
-      d = $2
+      d = $3
+      mark = ($2 == "fail") ? "✖" : "⚠"
       gsub(/\|/, "\\|", lab); gsub(/\|/, "\\|", rec); gsub(/\|/, "\\|", d); gsub(/\|/, "\\|", ver)
-      printf "| %s | %s | %s | %s | %s | %s | %s |\n", S[$1], $1, lab, substr(d, 1, 100), rec, fix, substr(ver, 1, 60)
+      printf "| %s %s | %s | %s | %s | %s | %s | %s |\n", mark, S[$1], $1, lab, substr(d, 1, 100), rec, fix, substr(ver, 1, 60)
     }' | sed -n "1,${MAX_ACTIONS}p"
 }
 
@@ -235,6 +314,32 @@ actions() {
   echo
   echo "$(date '+%Y-%m-%d %H:%M') · $(sw_vers -productName) $(sw_vers -productVersion) ($(sw_vers -buildVersion)) · up $(uptime | sed 's/.*up *//; s/,.*//')"
   echo "health $(score) · $(jq -r '(.checks | length)' "$json") checks · source $(basename "$json")"
+  echo "full machine-basis record: reports/latest.json"
+  echo
+  echo "MACHINE BASIS — $(jq -r '.report_id' "$REPORT_JSON")"
+  echo "| Group | Field | Value |"
+  echo "|---|---|---|"
+  jq -r --arg ikon_ok "✓" --arg ikon_bad "✖" --arg ikon_unk "?" '
+    def post($v): (if $v == "on" or $v == "enabled" then $ikon_ok + " " + $v
+                   elif $v == "unknown" or $v == "" then $ikon_unk + " " + ($v // "unknown")
+                   else $ikon_bad + " " + $v end);
+    (["report","report_id",.report_id], ["report","generated_at",.generated_at],
+     ["report","schema_version",.schema_version], ["report","collector_version",.collector_version],
+     ["machine","machine_name",.machine.machine_name], ["machine","machine_key",.machine.machine_key],
+     ["machine","model",.machine.model_name + " (" + .machine.model_identifier + ")"],
+     ["machine","soc",.machine.soc],
+     ["machine","cores",("\(.machine.cores.p)p+\(.machine.cores.e)e, gpu \(.machine.cores.gpu)")],
+     ["machine","memory_gib",(.machine.memory_gib | tostring)], ["machine","storage_gb",(.machine.storage_gb | tostring)],
+     ["machine","arch",.machine.arch],
+     ["os","version",.os.version + " (" + .os.build + ")"], ["os","kernel",.os.kernel],
+     ["posture","filevault",post(.posture.filevault)], ["posture","sip",post(.posture.sip)],
+     ["posture","authenticated_root",post(.posture.authenticated_root)], ["posture","gatekeeper",post(.posture.gatekeeper)],
+     ["posture","firewall",post(.posture.firewall)], ["posture","firewall_stealth",post(.posture.firewall_stealth)],
+     ["posture","mdm_enrolled",post(.posture.mdm_enrolled)],
+     ["patch","xprotect_version",(.patch.xprotect_version | tostring)], ["patch","pending_updates",(.patch.pending_updates | tostring)],
+     ["patch","last_check_at",.patch.last_check_at],
+     ["result","status",.result.status], ["result","counts",("pass \(.result.pass) · warn \(.result.warn) · fail \(.result.fail) · unverified \(.result.unverified) · info \(.result.info)")]
+    ) | [.[] | tostring] | "| \(.[0]) | \(.[1]) | \(.[2] | gsub("\\|"; "\\\\|")) |"' "$REPORT_JSON"
   echo
   echo "SECURITY & HARDENING — SEC / UPD / VUL"
   echo "  $(counts '^(SEC|UPD|VUL)-')"

@@ -107,6 +107,20 @@ else
   ok "$t"
 fi
 
+# T-13 report JSON: machine basis present, schema keys, serial redacted
+t="T-13 reports/latest.json: machine basis + schema + redacted serial"
+if [ -f reports/latest.json ] && jq -e '
+     .report_id and .generated_at and .schema_version and .collector_version and
+     .machine.model_identifier and .machine.machine_key and .machine.cores and
+     .os.version and .posture.filevault and .patch and .result.status and
+     (.checks | length) == (.result.pass + .result.warn + .result.fail + .result.unverified + .result.info) and
+     (.machine.machine_key | test("^sha256:")) and .pii.raw_serial == "redacted"
+   ' reports/latest.json >/dev/null 2>&1 && \
+   ! grep -qi 'hardware uuid' reports/latest.json && \
+   ! grep -qE '"[A-Z0-9]{12}"' reports/latest.json; then
+  ok "$t"
+else bad "$t" "run bin/status-report.sh first, or serial/UUID leaked"; fi
+
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then
   t="T-11 fresh clone: daily-check + status-report + --accept all work"

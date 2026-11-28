@@ -111,7 +111,7 @@ bin/daily-check.sh          bin/daily-run.sh
 **Exit codes, everywhere:** `0` all green · `1` warnings · `2` failures · `3` the checks
 could not run · `64` usage error (launcher, notifier).
 
-**Other artifacts:** `reports/status-<stamp>.md` + `status-<stamp>.html` and the stable aliases `reports/latest.md` / `reports/latest.html` (human page, refreshed by every `daily-run.sh`), `reports/YYYY-MM-DD.md`
+**Other artifacts:** `reports/status-<stamp>.md` + `status-<stamp>.html` and the stable aliases `reports/latest.md` / `reports/latest.html` (human page, refreshed by every `daily-run.sh`), `reports/report-<stamp>.json` + `reports/latest.json` (machine-basis record the next AI run reads — schema: report_id/generated_at/schema_version/collector_version/machine/os/posture/patch/result/pii(redacted)/checks), `reports/YYYY-MM-DD.md`
 (stage 2 report), `logs/*.log`, `state/daily-agent.json` (dedupe memory, disposable),
 `state/accepted-risks.txt` (`ID  # reason — accepted <date>`).
 

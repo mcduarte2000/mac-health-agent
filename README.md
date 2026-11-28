@@ -88,8 +88,10 @@ Every run ends by writing the human page in two formats plus stable aliases:
 
 ```
 reports/latest.md      ← open this (or hand it to an LLM)
-reports/latest.html    ← single file, no JavaScript, colour-coded, section nav
-reports/status-<stamp>.md / .html   ← timestamped audit trail
+reports/latest.html    ← single file, no JavaScript, colour-coded, section nav,
+                         machine-basis header card, ✓/⚠/✖ status icons
+reports/latest.json    ← machine-basis record for the next AI run (serial redacted to a hash)
+reports/status-<stamp>.md / .html / report-<stamp>.json   ← timestamped audit trail
 ```
 
 `bin/daily-run.sh` regenerates them after stage 1, so `latest.*` is always the newest run.
