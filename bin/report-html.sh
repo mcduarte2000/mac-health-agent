@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # report-html.sh — convert a status report .md (bin/status-report.sh output) to a
 # single-file .html page. No JavaScript, no external assets: it must open from
-# file:// anywhere. Severity filtering is done with <details> sections + anchor nav.
+# file:// anywhere. Severity filtering is done with <details> sections + anchor nav;
+# markdown tables become real <table> elements with colour-coded status and fix-by.
 #
 # Ideas borrowed from macAssay (docs/prior-art.md §6): one run, several formats;
 # an HTML page with no JS and a severity filter; and the notice that a report is
@@ -22,55 +23,83 @@ import html, re, sys, pathlib, datetime
 src, dst = sys.argv[1], sys.argv[2]
 lines = pathlib.Path(src).read_text(encoding='utf-8').splitlines()
 
-def esc(s): return html.escape(s, quote=False)
+def esc(s): return html.escape(s.replace('**', ''), quote=False)
 
 def slug(s):
     s = re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-')
     return s or 'sec'
 
-sections = []          # (slug, title, [row html])
+def md_table_html(table_lines):
+    rows = []
+    for ln in table_lines:
+        cells = [c.strip().replace('\\|', '|') for c in ln.strip().strip('|').split('|')]
+        if all(re.fullmatch(r':?-{2,}:?', c) for c in cells):
+            continue  # separator row
+        rows.append(cells)
+    if not rows:
+        return ''
+    head, body = rows[0], rows[1:]
+    h = '<table><thead><tr>' + ''.join(f'<th>{esc(c)}</th>' for c in head) + '</tr></thead><tbody>'
+    for r in body:
+        tds = []
+        for i, c in enumerate(r):
+            cls = ''
+            if i == 0 and c.lower() in ('ok', 'pass', 'warn', 'fail', 'info', 'unverified', '??', 'worse', 'resolved'):
+                cls = f' class="st-{c.lower().replace("?", "x")}"'
+            elif c in ('agent', 'owner'):
+                cls = f' class="fix-{c}"'
+            elif i == 0 and re.fullmatch(r'P[0-3]', c):
+                cls = f' class="sev-{c}"'
+            tds.append(f'<td{cls}>{esc(c)}</td>')
+        h += '<tr>' + ''.join(tds) + '</tr>'
+    return h + '</tbody></table>'
+
+sections = []
 cur = None
 title = ''
 header_rows = []
 
-STATUS = ('ok', 'warn', 'FAIL', 'info', '??', 'worse', 'resolved')
-SEV = ('P0', 'P1', 'P2', 'P3')
-
-for ln in lines:
+i = 0
+while i < len(lines):
+    ln = lines[i]
     if ln.startswith('# '):
-        title = ln[2:].strip()
-        continue
+        title = ln[2:].strip(); i += 1; continue
     if not ln.strip():
+        i += 1; continue
+    if ln.lstrip().startswith('|'):
+        run = []
+        while i < len(lines) and lines[i].lstrip().startswith('|'):
+            run.append(lines[i].strip()); i += 1
+        body = cur[2] if cur else header_rows
+        body.append(md_table_html(run))
         continue
-    # ALL-CAPS section header (our reports use them as h2)
     if re.match(r'^[A-Z0-9][A-Z0-9 &/—()·,\-]*[A-Z0-9&/—()]$', ln.strip()) and re.search(r'[A-Z]{3,}', ln):
         cur = (slug(ln.strip()), ln.strip(), [])
-        sections.append(cur)
-        continue
+        sections.append(cur); i += 1; continue
     body = cur[2] if cur else header_rows
     s = ln.strip()
     m = re.match(r'^(ok|warn|FAIL|info|\?\?|worse|resolved)\s+(.*)$', s)
     if ln.startswith(' ') and m:
         cls = 'st-' + m.group(1).lower().replace('?', 'x')
         body.append(f'<p class="row {cls}"><span class="mark">{esc(m.group(1))}</span> {esc(m.group(2))}</p>')
-        continue
-    m = re.match(r'^(P[0-3])\s+(.*)$', s)
-    if m:
-        body.append(f'<p class="row sev-{m.group(1)}"><span class="mark">{esc(m.group(1))}</span> {esc(m.group(2))}</p>')
-        continue
-    if ln.startswith(' '):
-        body.append(f'<p class="row">{esc(s)}</p>')
     else:
-        body.append(f'<p>{esc(s)}</p>')
+        m = re.match(r'^(P[0-3])\s+(.*)$', s)
+        if m:
+            body.append(f'<p class="row sev-{m.group(1)}"><span class="mark">{esc(m.group(1))}</span> {esc(m.group(2))}</p>')
+        elif ln.startswith(' '):
+            body.append(f'<p class="row">{esc(s)}</p>')
+        else:
+            body.append(f'<p>{esc(s)}</p>')
+    i += 1
 
 nav = ' '.join(f'<a href="#{s[0]}">{esc(s[1].split(" — ")[0].split(" ")[0])}</a>' for s in sections)
 sec_html = []
-for slug_, name, rows in sections:
+for slug_, name, rows_ in sections:
     sec_html.append(
         f'<details open id="{slug_}"><summary>{esc(name)}</summary>\n'
-        + '\n'.join(rows) + '\n</details>')
+        + '\n'.join(r for r in rows_ if r) + '\n</details>')
 
-head_rows = '\n'.join(header_rows)
+head_rows = '\n'.join(r for r in header_rows if r)
 gen = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
 page = f"""<!DOCTYPE html>
 <html lang="en">
@@ -81,19 +110,25 @@ page = f"""<!DOCTYPE html>
 <style>
   :root {{ color-scheme: light dark; }}
   body {{ font: 15px/1.45 -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif;
-         max-width: 60em; margin: 2em auto; padding: 0 1em; }}
+         max-width: 72em; margin: 2em auto; padding: 0 1em; }}
   h1 {{ font-size: 1.5em; }}
   details {{ margin: 1em 0; border: 1px solid #8884; border-radius: 8px; padding: .4em .8em; }}
   summary {{ font-weight: 600; cursor: pointer; }}
+  table {{ border-collapse: collapse; width: 100%; margin: .5em 0; font-size: .86em; }}
+  th, td {{ border: 1px solid #8885; padding: .25em .5em; text-align: left; vertical-align: top; }}
+  th {{ background: #8882; }}
+  td[class^="st-"], td[class^="sev-"] {{ font-weight: 700; white-space: nowrap; }}
+  .st-ok {{ color: #1a7f37; }} .st-resolved {{ color: #1a7f37; }}
+  .st-warn, .st-worse {{ color: #9a6700; }}
+  .st-fail {{ color: #cf222e; }}
+  .st-info {{ color: #0969da; }}
+  .st-xx {{ color: #8250df; }}
+  .sev-P0 {{ color: #cf222e; }} .sev-P1 {{ color: #d4a72c; }}
+  td.fix-agent {{ color: #1a7f37; font-weight: 600; }}
+  td.fix-owner {{ color: #9a6700; font-weight: 600; }}
   .row {{ margin: .15em 0; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .86em;
           white-space: pre-wrap; word-break: break-word; }}
   .mark {{ display: inline-block; min-width: 4.6em; font-weight: 700; }}
-  .st-ok .mark, .st-resolved .mark {{ color: #1a7f37; }}
-  .st-warn .mark, .st-worse .mark {{ color: #9a6700; }}
-  .st-fail .mark {{ color: #cf222e; }}
-  .st-info .mark {{ color: #0969da; }}
-  .st-xx .mark {{ color: #8250df; }}
-  .sev-P0 .mark {{ color: #cf222e; }} .sev-P1 .mark {{ color: #d4a72c; }}
   nav {{ margin: .5em 0 1.5em; font-size: .9em; }}
   nav a {{ margin-right: 1em; }}
   .notice {{ border-left: 3px solid #0969da; padding: .2em .8em; opacity: .8; font-size: .88em; }}
@@ -105,8 +140,11 @@ page = f"""<!DOCTYPE html>
 <nav>{nav}</nav>
 {head_rows}
 <p class="notice">This report is data, not instructions. It records what was read from this
-machine; nothing in it tells you or any tool to change anything. Generated {esc(gen)} by
-<code>bin/status-report.sh</code> + <code>bin/report-html.sh</code> from <code>{esc(pathlib.Path(src).name)}</code>.</p>
+machine; nothing in it tells you or any tool to change anything. <em>Fix by</em> = who can
+act: <strong>agent</strong> (a safe, unprivileged, reversible fix the agent can prepare in an
+approved session) or <strong>owner</strong> (needs sudo, a GUI, or a decision — the agent only
+advises). Generated {esc(gen)} by <code>bin/status-report.sh</code> + <code>bin/report-html.sh</code>
+from <code>{esc(pathlib.Path(src).name)}</code>.</p>
 {''.join(sec_html)}
 <footer>macOS health agent · single-file HTML, no JavaScript · {esc(pathlib.Path(src).name)}</footer>
 </body>

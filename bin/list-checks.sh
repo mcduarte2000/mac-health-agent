@@ -35,9 +35,12 @@ for line in spec.splitlines():
         continue
     m = re.match(r'^\| (SEC|UPD|VUL|HLT|BKP|SRV|CFG)-\d+ \|', line)
     if m and cur_sec:
-        cells = [c.strip() for c in line.split('|')[1:-1]]
-        if len(cells) >= 6:
-            rows.append((cur_sec, cur_title, cells[0], cells[1], cells[2], cells[3], cells[4]))
+        # protect escaped pipes (\|) before splitting, restore after
+        cells = [c.strip().replace('@P@', '|') for c in line.replace('\\|', '@P@').split('|')[1:-1]]
+        if len(cells) >= 8:
+            rows.append((cur_sec, cur_title, cells[0], cells[1], cells[2], cells[3], cells[4], cells[6], cells[7]))
+        else:
+            print(f'  spec row {line.split("|")[1].strip()} has {len(cells)} cells, expected 8 (missing Recommendation/Fix by)', file=sys.stderr)
 
 # ---- cross-check against stage-1 emits ----
 emitted = sorted(set(re.findall(r'\b(?:emit|unverified) ((?:SEC|UPD|VUL|HLT|BKP|SRV|CFG)-\d+)\b', check_src)))
@@ -55,6 +58,12 @@ if extra:
     for i in extra: print(f'    {i}', file=sys.stderr)
 if not extra:
     print('  no drift: every emitted ID has a spec row', file=sys.stderr)
+bad_meta = [r[2] for r in rows if r[8] not in ('agent', 'owner') or not r[7] or r[7] == '—' and r[8] == 'agent']
+for r in rows:
+    if r[8] not in ('agent', 'owner'):
+        print(f'  spec row {r[2]}: Fix by must be agent|owner, got {r[8]!r}', file=sys.stderr); 
+if any(r[8] not in ('agent','owner') or not r[7] for r in rows):
+    print('  spec metadata incomplete: every row needs a Recommendation and Fix by (agent|owner)', file=sys.stderr)
 
 if mode == '--check-only':
     sys.exit(0)
@@ -75,15 +84,15 @@ out.append('Stage 1 emits machine-verifiable rows as JSON (`reports/checks-*.jso
 out.append('Rows owned by the owner (`manual`) or by stage 2 appear here for completeness but are not emitted by stage 1.')
 out.append('')
 last = None
-for sec, title, cid, sev, chk, cmd, pas in rows:
+for sec, title, cid, sev, chk, cmd, pas, rec, fix in rows:
     if sec != last:
         if last is not None: out.append('')
         out.append(f'## {sec} — {title}')
         out.append('')
-        out.append('| ID | Sev if failing | Check | Reads / runs | Pass condition |')
-        out.append('|---|---|---|---|---|')
+        out.append('| ID | Sev if failing | Check | Reads / runs | Pass condition | Recommendation | Fix by |')
+        out.append('|---|---|---|---|---|---|---|')
         last = sec
-    out.append(f'| {cid} | {sev} | {md(chk)} | `{md(cmd)}` | {md(pas)} |')
+    out.append(f'| {cid} | {sev} | {md(chk)} | `{md(cmd)}` | {md(pas)} | {md(rec)} | {fix} |')
 out.append('')
 out.append('---')
 out.append('')

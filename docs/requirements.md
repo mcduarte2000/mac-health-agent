@@ -195,9 +195,12 @@ Feature: Apple release currency (VUL-01)
 performance plus what to do about it, so that I can decide in under a minute.
 
 **Summary:** `bin/status-report.sh` renders the newest stage-1 JSON into four blocks
-(security & hardening, backup, performance & capacity, services & configuration), a health
-score, a delta against the previous run, the owner's checklist progress, and an action list
-with severity and verification command. It saves `reports/status-<stamp>.md` plus
+(security & hardening, backup, performance & capacity, services & configuration), each a
+markdown **table with a header row** — Status, ID, Check, Value, Expected, **Recommendation**,
+**Fix by** (`agent` = safe unprivileged reversible fix the agent can prepare; `owner` = needs
+sudo/GUI/decision) — plus a health score, a delta against the previous run, the owner's
+checklist progress, and an actions table (with severity, observed state, recommendation,
+fix-by and verification command). It saves `reports/status-<stamp>.md` plus
 `reports/status-<stamp>.html` (single file, no JavaScript) and the stable aliases
 `reports/latest.md` / `reports/latest.html`. `bin/daily-run.sh` regenerates them after
 stage 1, so the latest status always has the same path.
@@ -509,7 +512,7 @@ Feature: Single language
 **User story:** As the owner, I want one command that proves the agent still works after any
 change, so that a fix never silently regresses.
 
-**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-11): syntax of every
+**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-12): syntax of every
 script, spec↔stage-1 drift, `docs/checks.md` freshness, launcher CLI contract, config
 precedence, gitignore coverage, secret scan, report artifacts, stage-1 JSON schema, and a
 fresh-clone end-to-end run in a temp copy. Every test is read-only on the real machine or

@@ -43,7 +43,7 @@ runs only on a small JSON, not on a shell transcript.
 **The contract between them:**
 
 | | Stage 1 (script) | Stage 2 (agent) |
-|---|---|---|
+|---|---|------|---|
 | Identity | Facts only | Judgement only |
 | Input | the machine, via read-only commands | stage 1 JSON + state + previous reports |
 | Output | `reports/checks-<stamp>.json` (schema §11), `logs/daily-check.log` | `reports/YYYY-MM-DD.md`, updated state, optional notification |
@@ -73,7 +73,7 @@ time.
 ## 2. Hard contract
 
 | Rule | Why |
-|---|---|
+|---|------|---|
 | **Read-only.** Only commands from the checklist, all of which are non-mutating. | A wrong daily agent that writes is worse than no agent. |
 | **No `sudo`, no password prompts.** | It runs unattended; a prompt means a hung job. |
 | **No state-changing tools enabled.** Run with `--enabled-tools` limited to the file system and search tools it needs. | Least privilege. |
@@ -160,6 +160,10 @@ Run in this order, stop early only on a hard failure of the environment itself.
 Rules for the checklist itself:
 
 - One row per check, stable `ID`, never reused after retirement.
+- Every row also carries **Recommendation** (what to do when it fails) and **Fix by**
+  (`agent` = safe, unprivileged, reversible — the agent can prepare it in an approved
+  session; `owner` = needs sudo, a GUI or a decision). These feed the report tables and
+  `docs/checks.md`. T-12 fails if a row lacks them.
 - Every row must have a **command** and a **pass condition**. No check without both.
 - `Auto` = `yes` if machine-verifiable, `manual` if only the owner can confirm, in
   which case the agent reports the known answer from state or `unverified`.
@@ -167,39 +171,39 @@ Rules for the checklist itself:
 
 ### SEC — security posture
 
-| ID | Sev if failing | Check | Command | Pass condition | Auto |
-|---|---|---|---|---|---|
-| SEC-01 | P0 | FileVault on | `fdesetup status` | `FileVault is On.` | yes |
-| SEC-02 | P0 | SIP enabled | `csrutil status` | `enabled` | yes |
-| SEC-03 | P1 | Gatekeeper on | `spctl --status` | `assessments enabled` | yes |
-| SEC-04 | P1 | App firewall on | `socketfilterfw --getglobalstate` | `enabled (State = 1)` | yes |
-| SEC-05 | P2 | Firewall stealth mode | `socketfilterfw --getstealthmode` | `enabled` | yes |
-| SEC-06 | P2 | No orphaned firewall path rule (see §5.1) | `socketfilterfw --listapps` pipeline in §5.1 | none outside the state allowlist | yes |
-| SEC-07 | P2 | Guest account off | `defaults read /Library/Preferences/com.apple.loginwindow GuestEnabled` | `0` | yes |
-| SEC-08 | P1 | No autologin | same domain, key `autoLoginUser` | key absent | yes |
-| SEC-09 | P1 | No unexpected remote listener | `lsof -nP -iTCP -sTCP:LISTEN` | only allowlist from state | yes |
-| SEC-10 | P1 | RealVNC not running | `pgrep -fl vncserver` | no output, or explicitly accepted in state | yes |
-| SEC-11 | P1 | FileVault personal recovery key escrowed | `sudo fdesetup haspersonalrecoverykey` | `true` recorded in state by owner | manual |
-| SEC-12 | P2 | Secure token enabled for user | `sudo sysadminctl -secureTokenStatus $USER` | `ENABLED` recorded in state | manual |
-| SEC-13 | P1 | No distrusted root CA in system bundle | `openssl crl2pkcs7 -nocrl -certfile /etc/ssl/cert.pem \| openssl pkcs7 -print_certs -noout \| grep -Eci 'AAA Certificate Services\|emSign ECC Root CA - G3'` | `0`, or accepted in state with a date | yes |
-| SEC-14 | P1 | DNS filtering active | `scutil --dns \| grep -c 127.0.0.1` | `>0` (NextDNS resolver present) | yes |
-| SEC-15 | P2 | `~/.ssh` private keys **and** credential files (`~/.netrc`, `~/.git-credentials`, `~/.docker/config.json`, `~/.kube/config`, `~/.config/gh/hosts.yml`, `~/.aws/credentials`) are 0600/0400 — `stat` modes only, contents never read | `stat -f %Lp` on each (key files detected by `head -1` = `*PRIVATE KEY*`) | all 600/400 | yes |
-| SEC-16 | P2 | No new quarantine-flagged app in `/Applications` since baseline | `xattr -l` on `/Applications/*.app`, count + newest by `stat -f %m` | no unrecognised additions | yes — **implemented 2026-11-28 as a measurement (info)**: the count and the newest app; the baseline diff stays in stage 2/state |
-| SEC-17 | P2 | Screen lock delay | `sysadminctl -screenLock status 2>&1` (note: prints to **stderr**) | delay ≤ 300 s, not off | yes |
-| SEC-18 | P1 | No dangerous `boot-args` | `nvram boot-args` | none, or none of `csr-active-config`/`kext-dev-mode=1`/`amfi*=0`/`-v`/`dart=0` | yes |
-| SEC-19 | P2 | Download quarantine (LSQuarantine) on | `defaults read com.apple.LaunchServices LSQuarantine` | not `0` (absent = default on) | yes |
-| SEC-20 | P2 | Library validation on | `defaults read /Library/Preferences/com.apple.security.libraryvalidation DisableLibraryValidation` | not `1` | yes |
-| SEC-21 | P1 | Authenticated root (SSV) on | `csrutil authenticated-root status` | `enabled` | yes |
-| SEC-22 | P1 | No world-writable apps | `find /Applications -maxdepth 2 -name '*.app' -perm -2` | none | yes |
-| SEC-23 | P1 | No `DYLD_INSERT_LIBRARIES` in launchd env | `launchctl getenv DYLD_INSERT_LIBRARIES` | empty | yes |
-| SEC-24 | P1 | No login hook | `defaults read com.apple.loginwindow LoginHook` | key absent | yes |
-| SEC-25 | P2 | `/etc/hosts` has only default entries | `awk` non-comment, non-`127.0.0.1`/`255.255.255.255`/`::1` lines | 0 extra entries | yes |
-| SEC-26 | P2 | No system proxy | `scutil --proxy` | no `*Enable = 1` | yes |
-| SEC-27 | P2 | User crontab empty or expected | `crontab -l` | no non-comment entries unless in state | yes |
-| SEC-28 | P0 | No UID-0 account besides root | `dscl . -list /Users UniqueID \| awk '$2==0 && $1!="root"'` | no output | yes |
-| SEC-29 | P2 | sudoers hygiene — names/modes only, contents never read | `ls /etc/sudoers.d` + `stat -f '%Lp %u' /etc/sudoers` | no extra files; `440 0` | yes |
-| SEC-30 | P2 | No tunnel tools running | `ps -axo comm= \| grep -E 'cloudflared\|ngrok\|frpc'` | no output | yes |
-| SEC-31 | P2 | No remote debugging ports | `ps -axwwo command= \| grep -E -- '--remote-debugging-port\|--inspect=' \| grep -v grep` | no output | yes |
+| ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Fix by |
+|---|---|---|---|---|------|---|
+| SEC-01 | P0 | FileVault on | `fdesetup status` | `FileVault is On.` | yes | Enable FileVault in System Settings → Privacy & Security. | owner |
+| SEC-02 | P0 | SIP enabled | `csrutil status` | `enabled` | yes | Never disable; re-enable from Recovery: csrutil enable. | owner |
+| SEC-03 | P1 | Gatekeeper on | `spctl --status` | `assessments enabled` | yes | sudo spctl --master-enable | owner |
+| SEC-04 | P1 | App firewall on | `socketfilterfw --getglobalstate` | `enabled (State = 1)` | yes | sudo socketfilterfw --setglobalstate on | owner |
+| SEC-05 | P2 | Firewall stealth mode | `socketfilterfw --getstealthmode` | `enabled` | yes | sudo socketfilterfw --setstealthmode on | owner |
+| SEC-06 | P2 | No orphaned firewall path rule (see §5.1) | `socketfilterfw --listapps` pipeline in §5.1 | none outside the state allowlist | yes | Remove stale app rules: socketfilterfw --remove <path>, one per orphan. | owner |
+| SEC-07 | P2 | Guest account off | `defaults read /Library/Preferences/com.apple.loginwindow GuestEnabled` | `0` | yes | sudo defaults write /Library/Preferences/com.apple.loginwindow GuestEnabled -bool false | owner |
+| SEC-08 | P1 | No autologin | same domain, key `autoLoginUser` | key absent | yes | sudo defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser | owner |
+| SEC-09 | P1 | No unexpected remote listener | `lsof -nP -iTCP -sTCP:LISTEN` | only allowlist from state | yes | Kill or firewall the unexpected listener; add to the state allowlist if expected. | owner |
+| SEC-10 | P1 | RealVNC not running | `pgrep -fl vncserver` | no output, or explicitly accepted in state | yes | Quit vncserver; uninstall RealVNC if unused. | owner |
+| SEC-11 | P1 | FileVault personal recovery key escrowed | `sudo fdesetup haspersonalrecoverykey` | `true` recorded in state by owner | manual | Owner confirms escrow (sudo fdesetup haspersonalrecoverykey) and records it in state. | owner |
+| SEC-12 | P2 | Secure token enabled for user | `sudo sysadminctl -secureTokenStatus $USER` | `ENABLED` recorded in state | manual | Owner checks sudo sysadminctl -secureTokenStatus and records it in state. | owner |
+| SEC-13 | P1 | No distrusted root CA in system bundle | `openssl crl2pkcs7 -nocrl -certfile /etc/ssl/cert.pem \| openssl pkcs7 -print_certs -noout \| grep -Eci 'AAA Certificate Services\|emSign ECC Root CA - G3'` | `0`, or accepted in state with a date | yes | Wait for a macOS update to regenerate /etc/ssl/cert.pem; use the Homebrew bundle meanwhile. | owner |
+| SEC-14 | P1 | DNS filtering active | `scutil --dns \| grep -c 127.0.0.1` | `>0` (NextDNS resolver present) | yes | Point DNS at the filtering resolver in Network settings. | owner |
+| SEC-15 | P2 | `~/.ssh` private keys **and** credential files (`~/.netrc`, `~/.git-credentials`, `~/.docker/config.json`, `~/.kube/config`, `~/.config/gh/hosts.yml`, `~/.aws/credentials`) are 0600/0400 — `stat` modes only, contents never read | `stat -f %Lp` on each (key files detected by `head -1` = `*PRIVATE KEY*`) | all 600/400 | yes | chmod 600 the listed keys and credential files. | agent |
+| SEC-16 | P2 | No new quarantine-flagged app in `/Applications` since baseline | `xattr -l` on `/Applications/*.app`, count + newest by `stat -f %m` | no unrecognised additions | yes — **implemented 2026-11-28 as a measurement (info)**: the count and the newest app; the baseline diff stays in stage 2/state | Review new quarantine-flagged apps; remove unrecognised ones. | owner |
+| SEC-17 | P2 | Screen lock delay | `sysadminctl -screenLock status 2>&1` (note: prints to **stderr**) | delay ≤ 300 s, not off | yes | sudo sysadminctl -screenLock on -password -delay 300 (or lower the delay). | owner |
+| SEC-18 | P1 | No dangerous `boot-args` | `nvram boot-args` | none, or none of `csr-active-config`/`kext-dev-mode=1`/`amfi*=0`/`-v`/`dart=0` | yes | sudo nvram boot-args="" to clear dangerous boot-args. | owner |
+| SEC-19 | P2 | Download quarantine (LSQuarantine) on | `defaults read com.apple.LaunchServices LSQuarantine` | not `0` (absent = default on) | yes | sudo defaults write com.apple.LaunchServices LSQuarantine -bool true | owner |
+| SEC-20 | P2 | Library validation on | `defaults read /Library/Preferences/com.apple.security.libraryvalidation DisableLibraryValidation` | not `1` | yes | sudo defaults delete /Library/Preferences/com.apple.security.libraryvalidation DisableLibraryValidation | owner |
+| SEC-21 | P1 | Authenticated root (SSV) on | `csrutil authenticated-root status` | `enabled` | yes | Re-enable from Recovery: csrutil authenticated-root enable. | owner |
+| SEC-22 | P1 | No world-writable apps | `find /Applications -maxdepth 2 -name '*.app' -perm -2` | none | yes | sudo chmod -R go-w on the listed .app bundles. | owner |
+| SEC-23 | P1 | No `DYLD_INSERT_LIBRARIES` in launchd env | `launchctl getenv DYLD_INSERT_LIBRARIES` | empty | yes | sudo launchctl unsetenv DYLD_INSERT_LIBRARIES | owner |
+| SEC-24 | P1 | No login hook | `defaults read com.apple.loginwindow LoginHook` | key absent | yes | sudo defaults delete com.apple.loginwindow LoginHook | owner |
+| SEC-25 | P2 | `/etc/hosts` has only default entries | `awk` non-comment, non-`127.0.0.1`/`255.255.255.255`/`::1` lines | 0 extra entries | yes | Inspect /etc/hosts and restore the default entries (sudo). | owner |
+| SEC-26 | P2 | No system proxy | `scutil --proxy` | no `*Enable = 1` | yes | Review or remove the proxy in Network settings. | owner |
+| SEC-27 | P2 | User crontab empty or expected | `crontab -l` | no non-comment entries unless in state | yes | crontab -e and remove entries that are not yours. | agent |
+| SEC-28 | P0 | No UID-0 account besides root | `dscl . -list /Users UniqueID \| awk '$2==0 && $1!="root"'` | no output | yes | Disable or remove the extra UID-0 account immediately (sudo dscl). | owner |
+| SEC-29 | P2 | sudoers hygiene — names/modes only, contents never read | `ls /etc/sudoers.d` + `stat -f '%Lp %u' /etc/sudoers` | no extra files; `440 0` | yes | Inspect /etc/sudoers.d names and modes; fix mode to 440 root:wheel (sudo). | owner |
+| SEC-30 | P2 | No tunnel tools running | `ps -axo comm= \| grep -E 'cloudflared\|ngrok\|frpc'` | no output | yes | Stop the tunnel tool unless it is expected. | owner |
+| SEC-31 | P2 | No remote debugging ports | `ps -axwwo command= \| grep -E -- '--remote-debugging-port\|--inspect=' \| grep -v grep` | no output | yes | Kill the process exposing the debugging port. | owner |
 
 #### 5.1 Note — how SEC-06 must be implemented (learned the hard way)
 
@@ -243,78 +247,78 @@ Without a seeded allowlist, day one produces 20 findings and the owner stops rea
 
 ### UPD — software currency
 
-| ID | Sev if failing | Check | Command | Pass condition | Auto |
-|---|---|---|---|---|---|
-| UPD-01 | P1 | macOS security updates installed | `softwareupdate --list` | no `Recommended: YES` security items older than 14 days | yes |
-| UPD-02 | P2 | Any update at all pending > 30 days | same | none older than 30 days | yes |
-| UPD-03 | P2 | Homebrew formulae drift | `brew outdated --quiet \| wc -l` | ≤ 10 (excludes pinned `openssl@3`) | yes |
-| UPD-04 | P2 | Homebrew casks drift | `brew outdated --cask --quiet` | none | yes |
-| UPD-05 | P2 | `brew doctor` clean except allowlist | `brew doctor` | only allowlisted warnings (state) | yes |
-| UPD-06 | INFO | XProtect config version | `pkgutil --pkgs \| grep -ci xprotect` | increasing over time, never decreasing | yes |
-| UPD-07 | INFO | Third-party Homebrew taps present | `ls "$(brew --prefix)/Library/Taps"` | count reported; each tap is a supply-chain trust decision | yes |
-| UPD-08 | P2 | Homebrew attestation/re redirect checks not disabled in env | `env \| grep -cE '^HOMEBREW_(NO_VERIFY_ATTESTATIONS\|NO_INSECURE_REDIRECT)=1'` | `0` | yes |
+| ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Fix by |
+|---|---|---|---|---|------|---|
+| UPD-01 | P1 | macOS security updates installed | `softwareupdate --list` | no `Recommended: YES` security items older than 14 days | yes | Install pending security updates (owner: softwareupdate, needs sudo + restart). | owner |
+| UPD-02 | P2 | Any update at all pending > 30 days | same | none older than 30 days | yes | Install or schedule pending updates. | owner |
+| UPD-03 | P2 | Homebrew formulae drift | `brew outdated --quiet \| wc -l` | ≤ 10 (excludes pinned `openssl@3`) | yes | brew upgrade the listed formulae (owner approves first). | owner |
+| UPD-04 | P2 | Homebrew casks drift | `brew outdated --cask --quiet` | none | yes | brew upgrade --cask the listed casks. | owner |
+| UPD-05 | P2 | `brew doctor` clean except allowlist | `brew doctor` | only allowlisted warnings (state) | yes | Read brew doctor output and fix the listed warnings. | owner |
+| UPD-06 | INFO | XProtect config version | `pkgutil --pkgs \| grep -ci xprotect` | increasing over time, never decreasing | yes | — (informational: version must only increase) | owner |
+| UPD-07 | INFO | Third-party Homebrew taps present | `ls "$(brew --prefix)/Library/Taps"` | count reported; each tap is a supply-chain trust decision | yes | Review each third-party tap; brew untap the ones you do not trust. | owner |
+| UPD-08 | P2 | Homebrew attestation/re redirect checks not disabled in env | `env \| grep -cE '^HOMEBREW_(NO_VERIFY_ATTESTATIONS\|NO_INSECURE_REDIRECT)=1'` | `0` | yes | unset HOMEBREW_NO_VERIFY_ATTESTATIONS / HOMEBREW_NO_INSECURE_REDIRECT. | agent |
 
 ### VUL — vulnerability watch (see §8)
 
-| ID | Sev if failing | Check | Method | Pass condition | Auto |
-|---|---|---|---|---|---|
-| VUL-01 | P0/P1 | New macOS security release affecting the installed major | `curl -s https://sofafeed.macadmins.io/v2/macos_data_feed.json` (SOFA) | installed version **and build** are the newest release | yes |
-| VUL-02 | P0/P1 | CISA KEV addition for software installed here | KEV catalogue + local inventory | no match | yes |
-| VUL-03 | P1 | Known-exploited advisory for an installed Homebrew formula | Homebrew/GitHub advisories | none | yes |
-| VUL-04 | P1 | Browser or VPN client below a security-release version | vendor release notes | current | yes |
-| VUL-05 | INFO | Advisory that does **not** apply here | — | recorded as not-applicable, never notified | yes |
+| ID | Sev if failing | Check | Method | Pass condition | Auto | Recommendation | Fix by |
+|---|---|---|---|---|------|---|
+| VUL-01 | P0/P1 | New macOS security release affecting the installed major | `curl -s https://sofafeed.macadmins.io/v2/macos_data_feed.json` (SOFA) | installed version **and build** are the newest release | yes | Install the newest macOS release (owner: softwareupdate — agent never installs). | owner |
+| VUL-02 | P0/P1 | CISA KEV addition for software installed here | KEV catalogue + local inventory | no match | yes | Update the matched software from the KEV entry (stage 2 researches, owner applies). | owner |
+| VUL-03 | P1 | Known-exploited advisory for an installed Homebrew formula | Homebrew/GitHub advisories | none | yes | Upgrade the matched Homebrew formula. | owner |
+| VUL-04 | P1 | Browser or VPN client below a security-release version | vendor release notes | current | yes | Update the browser/VPN client to the security release. | owner |
+| VUL-05 | INFO | Advisory that does **not** apply here | — | recorded as not-applicable, never notified | yes | — (recorded as not-applicable) | owner |
 
 ### HLT — hardware and capacity
 
-| ID | Sev if failing | Check | Command | Pass condition | Auto |
-|---|---|---|---|---|---|
-| HLT-01 | P0 <5%, P1 <15% | Disk free | `df -h /System/Volumes/Data` | ≥ 15% free | yes |
-| HLT-02 | P1 | Swap pressure | `sysctl vm.swapusage` | used < 80% of total | yes |
-| HLT-03 | P2 | Uptime | `uptime` | < 30 days | yes |
-| HLT-04 | P0 | SSD health | `diskutil info disk0 \| grep SMART` | `Verified` | yes |
-| HLT-05 | P1 | Battery condition | `system_profiler SPPowerDataType` | `Condition: Normal`, capacity ≥ 80% | yes |
-| HLT-06 | P1 | Thermal throttling | `pmset -g therm` | no `CPU_Speed_Limit < 100` | yes |
-| HLT-07 | P2 | New crash reports | `ls -lt ~/Library/Logs/DiagnosticReports/ \| head` | none newer than last run | yes |
-| HLT-08 | P2 | Load average sustained | `sysctl -n vm.loadavg` (single sample — two samples 60 s apart would double stage 1's runtime) | 1-min load < 2× cores | yes |
-| HLT-09 | P0 | No kernel panics in 30 days | `find /Library/Logs/DiagnosticReports -name '*.panic' -mtime -30` | none | yes |
-| HLT-10 | P2 | OOM/Jetsam reports in 7 days | `find /Library/Logs/DiagnosticReports -name 'JetsamEvent-*' -mtime -7 \| wc -l` | < 3 | yes |
+| ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Fix by |
+|---|---|---|---|---|------|---|
+| HLT-01 | P0 <5%, P1 <15% | Disk free | `df -h /System/Volumes/Data` | ≥ 15% free | yes | Free space: Trash, Downloads, brew cleanup, local snapshots — see the runbook. | owner |
+| HLT-02 | P1 | Swap pressure | `sysctl vm.swapusage` | used < 80% of total | yes | Quit the heaviest apps (ps -Ao %cpu,%mem,rss,comm -m); restart if swap stays >80%. | owner |
+| HLT-03 | P2 | Uptime | `uptime` | < 30 days | yes | Restart to clear uptime and swap. | owner |
+| HLT-04 | P0 | SSD health | `diskutil info disk0 \| grep SMART` | `Verified` | yes | SMART failure: back up now and replace the disk. | owner |
+| HLT-05 | P1 | Battery condition | `system_profiler SPPowerDataType` | `Condition: Normal`, capacity ≥ 80% | yes | Battery service if condition degrades below Normal. | owner |
+| HLT-06 | P1 | Thermal throttling | `pmset -g therm` | no `CPU_Speed_Limit < 100` | yes | Clear vents, reduce load; check thermals again. | owner |
+| HLT-07 | P2 | New crash reports | `ls -lt ~/Library/Logs/DiagnosticReports/ \| head` | none newer than last run | yes | Read the newest crash reports and the crashing app's updates. | agent |
+| HLT-08 | P2 | Load average sustained | `sysctl -n vm.loadavg` (single sample — two samples 60 s apart would double stage 1's runtime) | 1-min load < 2× cores | yes | Identify the load: ps -Ao %cpu,comm -r \| head. | agent |
+| HLT-09 | P0 | No kernel panics in 30 days | `find /Library/Logs/DiagnosticReports -name '*.panic' -mtime -30` | none | yes | Investigate panics (kexts/hardware); Apple service if recurrent. | owner |
+| HLT-10 | P2 | OOM/Jetsam reports in 7 days | `find /Library/Logs/DiagnosticReports -name 'JetsamEvent-*' -mtime -7 \| wc -l` | < 3 | yes | Reduce memory pressure; see HLT-02. | owner |
 
 ### BKP — backup
 
-| ID | Sev if failing | Check | Command | Pass condition | Auto |
-|---|---|---|---|---|---|
-| BKP-01 | P0 | Off-machine Time Machine destination exists | `tmutil destinationinfo` | a non-local destination | yes |
-| BKP-02 | P0 >7d, P1 >48h | Last successful backup age | `tmutil latestbackup` | ≤ 48 h | yes |
-| BKP-03 | P2 | Restore test age | state only | ≤ 90 days since last verified restore | manual |
-| BKP-04 | P1 | `~/Pictures` included in backup | `tmutil isexcluded ~/Pictures` | not excluded | yes |
-| BKP-05 | P2 | Time Machine AutoBackup flag on | `defaults read /Library/Preferences/com.apple.TimeMachine AutoBackup` | `1` (absent = no destination) | yes |
-| BKP-06 | INFO | Local APFS snapshots count | `tmutil listlocalsnapshots / \| wc -l` | reported; reclaimable via `tmutil deletelocalsnapshots` | yes |
+| ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Fix by |
+|---|---|---|---|---|------|---|
+| BKP-01 | P0 | Off-machine Time Machine destination exists | `tmutil destinationinfo` | a non-local destination | yes | Set an external/NAS destination: sudo tmutil setdestination <mount>. | owner |
+| BKP-02 | P0 >7d, P1 >48h | Last successful backup age | `tmutil latestbackup` | ≤ 48 h | yes | Run tmutil startbackup once a destination exists. | owner |
+| BKP-03 | P2 | Restore test age | state only | ≤ 90 days since last verified restore | manual | Owner records the date of the last verified restore test in state. | owner |
+| BKP-04 | P1 | `~/Pictures` included in backup | `tmutil isexcluded ~/Pictures` | not excluded | yes | sudo tmutil removeexclusion ~/Pictures | owner |
+| BKP-05 | P2 | Time Machine AutoBackup flag on | `defaults read /Library/Preferences/com.apple.TimeMachine AutoBackup` | `1` (absent = no destination) | yes | sudo tmutil enablebackup | owner |
+| BKP-06 | INFO | Local APFS snapshots count | `tmutil listlocalsnapshots / \| wc -l` | reported; reclaimable via `tmutil deletelocalsnapshots` | yes | Review, then tmutil deletelocalsnapshots to reclaim space. | owner |
 
 ### SRV — services and expected state
 
-| ID | Sev if failing | Check | Command | Pass condition | Auto |
-|---|---|---|---|---|---|
-| SRV-01 | P1 | Syncthing healthy if expected started | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8384/` | `200` | yes |
-| SRV-02 | P2 | Started services match the expected set | `brew services list` | no unexpected `started` | yes |
-| SRV-03 | P1 | No unrecognised launch agent appeared | diff `~/Library/LaunchAgents` + `/Library/LaunchAgents` + `/Library/LaunchDaemons` vs baseline | only known/allowlisted | yes |
-| SRV-04 | P2 | Login item count and names unchanged | `osascript -e 'tell application "System Events" to get the name of every login item'` | matches baseline | yes |
-| SRV-05 | INFO | Docker daemon state as expected | `docker ps -q` | matches baseline intent | yes |
+| ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Fix by |
+|---|---|---|---|---|------|---|
+| SRV-01 | P1 | Syncthing healthy if expected started | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8384/` | `200` | yes | brew services restart syncthing | owner |
+| SRV-02 | P2 | Started services match the expected set | `brew services list` | no unexpected `started` | yes | brew services stop the unexpected services. | owner |
+| SRV-03 | P1 | No unrecognised launch agent appeared | diff `~/Library/LaunchAgents` + `/Library/LaunchAgents` + `/Library/LaunchDaemons` vs baseline | only known/allowlisted | yes | launchctl bootout the unrecognised agents. | owner |
+| SRV-04 | P2 | Login item count and names unchanged | `osascript -e 'tell application "System Events" to get the name of every login item'` | matches baseline | yes | Remove unexpected login items in System Settings. | owner |
+| SRV-05 | INFO | Docker daemon state as expected | `docker ps -q` | matches baseline intent | yes | docker start/stop to match the intended state. | owner |
 
 ### CFG — configuration drift
 
-| ID | Sev if failing | Check | Command | Pass condition | Auto |
-|---|---|---|---|---|---|
-| CFG-01 | P2 | `python3` resolution unchanged | `readlink -f $(command -v python3)` | matches recorded baseline | yes |
-| CFG-02 | P2 | `node`, `git`, `brew` versions as recorded | `--version` each | baseline or newer | yes |
-| CFG-03 | P1 | `openssl@3` decision still unresolved | `brew outdated --quiet \| grep -x openssl@3` | consistent with state (`pinned`/`accepted`/`open`) | yes |
-| CFG-04 | P3 | Additions to the allowlists (listeners, agents, doctors) | diff vs state | stable | yes |
+| ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Fix by |
+|---|---|---|---|---|------|---|
+| CFG-01 | P2 | `python3` resolution unchanged | `readlink -f $(command -v python3)` | matches recorded baseline | yes | Restore the recorded python3 baseline or update the baseline in state. | owner |
+| CFG-02 | P2 | `node`, `git`, `brew` versions as recorded | `--version` each | baseline or newer | yes | Update the recorded tool versions in state. | owner |
+| CFG-03 | P1 | `openssl@3` decision still unresolved | `brew outdated --quiet \| grep -x openssl@3` | consistent with state (`pinned`/`accepted`/`open`) | yes | Decide the openssl@3 pin question and record it in state. | owner |
+| CFG-04 | P3 | Additions to the allowlists (listeners, agents, doctors) | diff vs state | stable | yes | Review the allowlist additions; keep or revert them in state. | owner |
 
 ## 6. Thresholds
 
 Centralised so a change is one edit, not a hunt.
 
 | Threshold | Warn | Critical |
-|---|---|---|
+|---|---|------|---|
 | Disk free | < 15% | < 5% |
 | Swap used | > 80% | > 95% |
 | Backup age | > 48 h | > 7 days |
@@ -332,7 +336,7 @@ number has a history.
 **Severity to delivery:**
 
 | Severity | Meaning | Delivery |
-|---|---|---|
+|---|---|------|---|
 | **P0** | Security or data-loss exposure right now | Notify immediately, any hour, one message per issue |
 | **P1** | Should be fixed this week | One daily digest, 08:00–09:00 |
 | **P2** | Housekeeping | Weekly digest (Mondays), or folded into the daily one if short |
@@ -428,12 +432,12 @@ happened once — the firewall was off at 17:50 and on at 18:25).
 **New since last run:** <n> · **Open:** <n> · **Unverified:** <n>
 
 ## Needs action (P0/P1)
-| ID | Finding | Since | Command |
-|---|---|---|---|
+| ID | Finding | Since | Command | Recommendation |
+|---|---|---|------|---|
 
 ## Watch (P2)
-| ID | Finding | Since |
-|---|---|---|
+| ID | Finding | Since | Recommendation |
+|---|---|------|---|
 
 ## Changed since yesterday
 - SEC-04 firewall: on → off
@@ -515,7 +519,7 @@ The primary place for these values is now `config.json` (copy `config.example.js
 environment variables still win over it, so tuning a single run needs no file edit:
 
 | Variable | Default | Why |
-|---|---|---|
+|---|---|------|---|
 | `MYMAC_AGENT_MODEL` | `mistral-medium-3.5` (verified to resolve here) | the daily analysis must not inherit the interactive default — that is `mistral-large-4-0` since 2026-11-28; list aliases with `/model` inside a session |
 | `MYMAC_AGENT_THINKING` | `low` | reasoning tokens dominate a cheap run; `--thinking` is a supported flag |
 | `MYMAC_AGENT_TOOLS` | `read_file write_file bash web_search` | tool schemas are resent on every request, so the allowlist is a direct input-token saving — and it keeps skills, subagents, cron and `ask_user_question` out of an unattended run |
@@ -571,7 +575,7 @@ Still open:
 ## 14. Changelog of this checklist
 
 | Date | Change | Provenance |
-|---|---|---|
+|---|---|------|---|
 | 2026-11-28 | v1 created: **48 checks** (SEC 16 · UPD 6 · VUL 5 · HLT 8 · BKP 4 · SRV 5 · CFG 4), thresholds, severity model, evolution protocol | owner request |
 | 2026-11-28 | **v2: two-stage architecture.** Stage 1 built as `bin/daily-check.sh` (41 machine checks, JSON + log, exit 0/1/2/3, ~2 min); stage 2 specified in `prompts/daily-agent.md`; `bin/daily-run.sh` sequences both; `bin/notify.sh` proven to deliver | owner: "script that logs, then an agent that validates and researches" |
 | 2026-11-28 | SEC-13 counts `^subject=` only — it was double-counting each root as subject+issuer (4 instead of 2) | first stage-1 run |
@@ -582,5 +586,7 @@ Still open:
 | 2026-11-28 | Repo split: `local/` (machine data) gitignored, `local.example/` committed; everything the owner reads is English | owner request |
 | 2026-11-28 | **Audit fixes:** `HLT-01` now computes from `df -k` raw blocks (df -h rounded 13.0% free up to "15/pass"); `HLT-08` actually warns above 2× cores (single sample); `SRV-03` counts with `ls -1 \| wc -l` — splitting on spaces miscounted filenames containing spaces (measured 10 vs 8); `CFG-02` was emitted twice (42 rows, 41 IDs) — now one row, 42/42; `SEC-16` implemented as a measurement; SOFA distinguishes unreachable from invalid JSON | full project audit, owner request |
 | 2026-11-28 | **+21 checks borrowed from macAssay's `docs/CHECKS.md`** (all verified unprivileged first): SEC-17 screen lock (`sysadminctl` prints to stderr — learned live), SEC-18 boot-args, SEC-19 LSQuarantine, SEC-20 library validation, SEC-21 authenticated root, SEC-22 world-writable apps, SEC-23 `DYLD_INSERT_LIBRARIES`, SEC-24 login hook, SEC-25 `/etc/hosts`, SEC-26 system proxy, SEC-27 crontab, SEC-28 UID-0 besides root, SEC-29 sudoers hygiene (names/modes only), SEC-30 tunnel procs, SEC-31 debug ports, UPD-07 third-party taps, UPD-08 Homebrew env, HLT-09 panics, HLT-10 Jetsam, BKP-05 AutoBackup, BKP-06 local snapshots; SEC-15 extended to credential-file modes (`stat` only). Stage 1 now **63 checks, ~19 s**; `docs/checks.md` is generated from this table by `bin/list-checks.sh` | `docs/prior-art.md` §macAssay; owner request |
+
+| 2026-11-28 | §5 tables gained **Recommendation** and **Fix by** columns (all 69 rows); status report blocks and ACTIONS are now markdown tables with header rows; `docs/checks.md` and the HTML report carry the same columns; `bin/list-checks.sh` validates the metadata (T-12) | owner request |
 
 <!-- Append a row for every check added, retired, or re-thresholded. -->

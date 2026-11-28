@@ -74,10 +74,12 @@ hits=$(git grep -lE 'BEGIN [A-Z ]*PRIVATE KEY|op:///[A-Za-z0-9]|[0-9A-Fa-f]{8}-[
 [ "$hits" = 0 ] && ok "$t" || bad "$t" "$hits tracked files matched secret patterns"
 
 # T-09 status page: latest.md + latest.html exist, html has no <script>, exit contract
-t="T-09 latest.md/latest.html written, HTML has zero <script>"
+t="T-09 latest.md/latest.html are tables with headers + Fix by; HTML has zero <script>"
 if [ -f reports/latest.md ] && [ -f reports/latest.html ] && \
    ! grep -q '<script' reports/latest.html && \
-   grep -q 'data, not instructions' reports/latest.html; then
+   grep -q 'data, not instructions' reports/latest.html && \
+   grep -q '| Status | ID | Check | Value | Expected | Recommendation | Fix by |' reports/latest.md && \
+   grep -q '<table>' reports/latest.html && grep -q 'class="fix-' reports/latest.html; then
   ok "$t"
 else bad "$t" "run bin/status-report.sh first"; fi
 
@@ -95,6 +97,15 @@ if [ -n "$json" ] && jq -e '
       unverified: ([.checks[]|select(.status=="unverified")]|length),
       info: ([.checks[]|select(.status=="info")]|length)})
 ' "$json" >/dev/null 2>&1; then ok "$t"; else bad "$t" "schema/count mismatch in $json"; fi
+
+# T-12 every spec row has a Recommendation and a Fix by of agent|owner
+t="T-12 spec rows complete (Recommendation + Fix by agent|owner on all 69)"
+out=$(bin/list-checks.sh --check-only 2>&1)
+if printf '%s' "$out" | grep -qE 'Fix by must be|metadata incomplete|cells, expected 8'; then
+  bad "$t" "$(printf '%s' "$out" | grep -E 'Fix by|metadata|cells' | head -3)"
+else
+  ok "$t"
+fi
 
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then

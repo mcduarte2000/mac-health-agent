@@ -108,13 +108,16 @@ awk '
     line = $0
     gsub(/[\\][|]/, "@P@", line)
     split(line, f, "|")
-    id = f[2]; sev = f[3]; lab = f[4]; cmd = f[5]
+    id = f[2]; sev = f[3]; lab = f[4]; cmd = f[5]; rec = f[8]; fix = f[9]
     gsub(/^[ \t]+|[ \t]+$/, "", id)
     gsub(/^[ \t]+|[ \t]+$/, "", lab)
     gsub(/^[ \t]+|[ \t]+$/, "", cmd)
-    gsub(/`/, "", lab); gsub(/`/, "", cmd); gsub(/@P@/, "|", cmd)
+    gsub(/^[ \t]+|[ \t]+$/, "", rec)
+    gsub(/^[ \t]+|[ \t]+$/, "", fix)
+    gsub(/`/, "", lab); gsub(/`/, "", cmd); gsub(/`/, "", rec)
+    gsub(/@P@/, "|", cmd); gsub(/@P@/, "|", rec)
     if (match(sev, /P[0-9]/)) sev = substr(sev, RSTART, 2)
-    print id "\t" sev "\t" lab "\t" cmd
+    print id "\t" sev "\t" lab "\t" cmd "\t" rec "\t" fix
   }' "$SPEC" >"$LABELS" 2>/dev/null
 
 # ---------------------------------------------------------------- render
@@ -126,18 +129,23 @@ counts() {                                # counts <regex> — non-accepted rows
       + " · \($r | map(select(.status=="fail")) | length) fail"' "$json"
 }
 
-rows() {                                  # rows <regex> <all|problems>
+rows() {                                  # rows <regex> <all|problems> — markdown table with header
+  echo "| Status | ID | Check | Value | Expected | Recommendation | Fix by |"
+  echo "|---|---|---|---|---|---|---|"
   jq -r --arg re "$1" --arg mode "$2" '
     .checks[] | select(.id | test($re))
     | select($mode == "all" or (.status == "fail" or .status == "warn" or .status == "unverified"))
     | [.id, .status, .value, .expected, .detail] | @tsv' "$json" |
   awk -F'\t' -v labfile="$LABELS" '
-    BEGIN { while ((getline line < labfile) > 0) { split(line, a, "\t"); L[a[1]] = a[3] } close(labfile) }
+    BEGIN { while ((getline line < labfile) > 0) { split(line, a, "\t"); L[a[1]] = a[3]; R[a[1]] = a[5]; F[a[1]] = a[6] } close(labfile) }
     {
-      mark = ($2 == "pass") ? "ok" : ($2 == "warn") ? "warn" : ($2 == "fail") ? "FAIL" : ($2 == "info") ? "info" : "??"
+      st = ($2 == "pass") ? "ok" : $2
       lab = ($1 in L) ? L[$1] : $1
-      printf "  %-4s %-8s %-38s %-24s %s\n", mark, $1, substr(lab, 1, 38), substr($3, 1, 24), substr($4, 1, 24)
-      if ($2 == "fail" || $2 == "warn" || $2 == "unverified") printf "       %-8s %s\n", "", substr($5, 1, 104)
+      rec = ($1 in R) ? R[$1] : "—"
+      fix = ($1 in F) ? F[$1] : "owner"
+      v = $3; e = $4
+      gsub(/\|/, "\\|", lab); gsub(/\|/, "\\|", v); gsub(/\|/, "\\|", e); gsub(/\|/, "\\|", rec)
+      printf "| %s | %s | %s | %s | %s | %s | %s |\n", st, $1, lab, v, e, rec, fix
     }'
 }
 
@@ -156,9 +164,11 @@ score() {
 }
 
 accepted_list() {
+  echo "| ID | Status | Detail |"
+  echo "|---|---|---|"
   jq -r --argjson acc "$acc_json" '
     .checks[] | select(.id as $i | $acc | index($i)) as $c
-    | "  \($c.id)  \($c.status)  \($c.detail)"' "$json" 2>/dev/null | sed -n '1,12p'
+    | "| \($c.id) | \($c.status) | \($c.detail | gsub("\|"; "\\|")) |"' "$json" 2>/dev/null | sed -n '1,12p'
 }
 
 delta() {
@@ -202,16 +212,20 @@ checklist() {
 }
 
 actions() {
+  echo "| Sev | ID | Check | State (observed) | Recommendation | Fix by | Verify with |"
+  echo "|---|---|---|---|---|---|---|"
   jq -r --argjson acc "$acc_json" '
     .checks[] | select(.status == "fail" or .status == "warn")
     | select((.id as $i | $acc | index($i)) == null)
     | [.id, .detail] | @tsv' "$json" |
   awk -F'\t' -v labfile="$LABELS" '
-    BEGIN { while ((getline line < labfile) > 0) { split(line, a, "\t"); S[a[1]] = a[2]; L[a[1]] = a[3]; C[a[1]] = a[4] } close(labfile) }
+    BEGIN { while ((getline line < labfile) > 0) { split(line, a, "\t"); S[a[1]] = a[2]; L[a[1]] = a[3]; C[a[1]] = a[4]; R[a[1]] = a[5]; F[a[1]] = a[6] } close(labfile) }
     {
-      printf "  %-3s %-8s %s\n", S[$1], $1, L[$1]
-      printf "       state:  %s\n", substr($2, 1, 100)
-      if (C[$1] != "") printf "       verify: %s\n", substr(C[$1], 1, 100)
+      lab = ($1 in L) ? L[$1] : $1; rec = ($1 in R) ? R[$1] : "—"; fix = ($1 in F) ? F[$1] : "owner"
+      ver = ($1 in C) ? C[$1] : ""
+      d = $2
+      gsub(/\|/, "\\|", lab); gsub(/\|/, "\\|", rec); gsub(/\|/, "\\|", d); gsub(/\|/, "\\|", ver)
+      printf "| %s | %s | %s | %s | %s | %s | %s |\n", S[$1], $1, lab, substr(d, 1, 100), rec, fix, substr(ver, 1, 60)
     }' | sed -n "1,${MAX_ACTIONS}p"
 }
 
