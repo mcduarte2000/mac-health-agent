@@ -195,7 +195,6 @@ awk '
     gsub(/^[ \t]+|[ \t]+$/, "", why)
     gsub(/^[ \t]+|[ \t]+$/, "", links)
     gsub(/^[ \t]+|[ \t]+$/, "", fix)
-      gsub(/[|]/, "\\|", d)
     gsub(/@P@/, "\\|", cmd); gsub(/@P@/, "\\|", rec); gsub(/@P@/, "\\|", why)
     if (match(sev, /P[0-9]/)) sev = substr(sev, RSTART, 2)
     print id "\t" sev "\t" lab "\t" cmd "\t" rec "\t" why "\t" links "\t" fix
@@ -225,6 +224,9 @@ rows() {                                  # rows <regex> <all|problems> — mark
       lnk = ($1 in K) ? K[$1] : "—"
       fix = ($2 == "pass") ? "—" : (($1 in F) ? F[$1] : "owner")   # nothing to fix when OK
       v = $3; e = $4
+      # For count-valued checks (e.g. "21" orphans, "3" world-writable apps) the
+      # detail carries the actual list — without it the number is not actionable.
+      if (v ~ /^[0-9]+$/ && $5 != "" && $5 != "—") v = v " — " $5
       gsub(/[|]/, "\\|", v); gsub(/[|]/, "\\|", e)
       printf "| %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", st, $1, lab, v, e, rec, why, lnk, fix
     }')
@@ -303,9 +305,11 @@ actions() {
   echo "| Sev | ID | Check | State (observed) | Recommendation | Why | Links | Fix by | Verify with |"
   echo "|---|---|---|---|---|---|---|---|---|"
   jq -r --argjson acc "$acc_json" '
-    .checks[] | select(.status == "fail" or .status == "warn")
-    | select((.id as $i | $acc | index($i)) == null)
-    | [.id, .status, .detail] | @tsv' "$json" |
+    [ .checks[] | select(.status == "fail" or .status == "warn")
+      | select((.id as $i | $acc | index($i)) == null)
+      | {id, status, value} ]
+    | sort_by(if .status == "fail" then 0 else 1 end)
+    | .[] | [.id, .status, .value] | @tsv' "$json" |
   awk -F'\t' -v labfile="$LABELS" '
     BEGIN { while ((getline line < labfile) > 0) { split(line, a, "\t"); S[a[1]] = a[2]; L[a[1]] = a[3]; C[a[1]] = a[4]; R[a[1]] = a[5]; W[a[1]] = a[6]; K[a[1]] = a[7]; F[a[1]] = a[8] } close(labfile) }
     {
@@ -413,7 +417,9 @@ cp "$mdfile" reports/latest.md || exit 3
 [ -n "$htmlfile" ] && cp "$htmlfile" reports/latest.html
 
 if [ "$quiet" -eq 1 ]; then
-  echo "$mdfile${htmlfile:+ $htmlfile}"
+  # REQ-RPT-06: exactly one line — the .md path. run.command feeds this to Vibe as an
+  # @-mention; printing the .html too made that consumer's [ -f "$md" ] fail.
+  echo "$mdfile"
 else
   cat "$TMP"
   echo

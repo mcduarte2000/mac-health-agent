@@ -123,7 +123,9 @@ fi
 
 # Listening sockets: report anything not bound to loopback for the agent to judge.
 listeners=$(lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR>1{print $1" "$9}' | sort -u)
-wide=$(printf '%s\n' "$listeners" | grep -cE '\*:|0\.0\.0\.0:\[' || true)
+wide=$(printf '%s\n' "$listeners" | grep -cE '(\*|0\.0\.0\.0|\[::\]):' || true)
+# `0.0.0.0:[` used to be in this pattern and can never match: lsof -nP prints
+# "*:port" for both IPv4 and IPv6 wildcards.
 emit SEC-09 info "$wide non-loopback" "review" "$(printf '%s' "$listeners" | tr '\n' ';')"
 
 if pgrep -fl vncserver >/dev/null 2>&1; then
@@ -272,9 +274,11 @@ else
 fi
 
 # SEC-24 login hook
-lh=$(defaults read com.apple.loginwindow LoginHook 2>/dev/null)
+lh=$(defaults read /Library/Preferences/com.apple.loginwindow LoginHook 2>/dev/null)
+# Explicit system path: `defaults read com.apple.loginwindow` reads the USER domain,
+# where this key never lives — a real system-wide hook would have been invisible.
 if [ -n "$lh" ]; then
-  emit SEC-24 fail "$lh" "unset" "login hook set — owner: sudo defaults delete com.apple.loginwindow LoginHook"
+  emit SEC-24 fail "$lh" "unset" "login hook set — owner: sudo defaults delete /Library/Preferences/com.apple.loginwindow LoginHook"
 else
   emit SEC-24 pass "unset" "unset" "no login hook"
 fi
@@ -297,8 +301,12 @@ fi
 
 # SEC-27 user crontab
 if crontab -l >/dev/null 2>&1; then
-  n_cr=$(crontab -l 2>/dev/null | grep -vcE '^[[:space:]]*(#|$)')
-  emit SEC-27 warn "$n_cr" "0" "user crontab has $n_cr entries — crontab -l"
+  n_cr=$(crontab -l 2>/dev/null | grep -vcE '^[[:space:]]*(#|$)' || true)
+  if [ "${n_cr:-0}" -gt 0 ]; then
+    emit SEC-27 warn "$n_cr" "0" "user crontab has $n_cr entries — crontab -l"
+  else
+    emit SEC-27 pass "no active entries" "none" "user crontab exists but has no non-comment entries"
+  fi
 else
   emit SEC-27 pass "none" "none" "no user crontab"
 fi
@@ -572,6 +580,9 @@ if [ -n "$latest" ]; then
     else
       emit BKP-02 pass "$age_h" "<=48" "backup age in hours"
     fi
+  else
+    # A destination exists but the path carried no timestamp: never go silent.
+    unverified BKP-02 "latest backuppath has no timestamp" "tmutil latestbackup"
   fi
 else
   emit BKP-02 fail "none" "<=48" "no backups found at all"
@@ -595,7 +606,9 @@ else
   emit BKP-05 info "unset" "on" "AutoBackup key absent (no destination configured)"
 fi
 
-snaps=$(tmutil listlocalsnapshots / 2>/dev/null | wc -l | tr -d ' ')
+snaps=$(tmutil listlocalsnapshots / 2>/dev/null | grep -c 'com.apple.TimeMachine' || true)
+# grep -c, not wc -l: tmutil always prints "Snapshots for disk /:" — counting lines
+# reported one phantom snapshot when there were none.
 emit BKP-06 info "${snaps:-0}" "expected" "local APFS snapshots — reclaimable with tmutil deletelocalsnapshots"
 
 # ---------------------------------------------------------------- SRV

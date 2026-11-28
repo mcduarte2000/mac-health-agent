@@ -36,7 +36,7 @@ bin/
   status-report.sh   stage-1 JSON → reports/status-<stamp>.md/.html + latest.* aliases
   report-html.sh     status .md → single-file .html (no JavaScript)
   list-checks.sh     regenerates docs/checks.md from the spec + cross-checks IDs
-  run-tests.sh       regression suite T-01…T-22 (docs/tests.md)
+  run-tests.sh       regression suite T-01…T-26 (docs/tests.md)
   release.sh         phased release: --preflight / --propose / --execute (owner-gated)
   notify.sh          one macOS notification
   lib-config.sh      config loader: env var > config.json > default

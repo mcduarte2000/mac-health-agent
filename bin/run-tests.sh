@@ -33,12 +33,10 @@ t="T-02 no drift between spec §5 and bin/daily-check.sh"
 out=$(bin/list-checks.sh --check-only 2>&1)
 if [ $? = 0 ] && printf '%s' "$out" | grep -q 'no drift'; then ok "$t"; else bad "$t" "$out"; fi
 
-# T-03 docs/checks.md is in sync with the spec (regenerate to temp, diff)
+# T-03 docs/checks.md is in sync with the spec (regenerate, then diff against git)
 t="T-03 docs/checks.md in sync with spec"
-tmpmd=$(mktemp -t checks) || exit 64
-bin/list-checks.sh >/dev/null 2>&1   # writes docs/checks.md
-if git diff --quiet -- docs/checks.md 2>/dev/null; then ok "$t"; else bad "$t" "docs/checks.md differs from a fresh generation (run bin/list-checks.sh and commit)"; fi
-rm -f "$tmpmd"
+bin/list-checks.sh >/dev/null 2>&1; rc=$?
+if [ "$rc" = 0 ] && git diff --quiet -- docs/checks.md 2>/dev/null; then ok "$t"; else bad "$t" "docs/checks.md differs from a fresh generation (run bin/list-checks.sh and commit)"; fi
 
 # T-04 run.command CLI contract: no TTY → 64, help → 0, bogus → 64
 t="T-04 run.command arg contract (non-TTY 64, help 0, bogus 64)"
@@ -55,13 +53,16 @@ if jq -e . config.example.json >/dev/null 2>&1 && \
 else bad "$t"; fi
 
 # T-06 config precedence: env > config.json > default (in a temp MYMAC_CONFIG)
+# Value-agnostic on purpose: the point is where each value CAME from, so changing the
+# built-in default in a future commit must not break this test.
 t="T-06 config precedence env > file > default"
 cfgtmp=$(mktemp -t cfg); printf '{"agent":{"_comment":"t","model":"from-file"}}' >"$cfgtmp.json"
 f=$(MYMAC_CONFIG="$cfgtmp.json" bin/effective-config.sh 2>/dev/null | grep -E 'agent\.model' | head -1)
 e=$(MYMAC_CONFIG="$cfgtmp.json" MYMAC_AGENT_MODEL=from-env bin/effective-config.sh 2>/dev/null | grep -E 'agent\.model' | head -1)
 d=$(MYMAC_CONFIG=/nonexistent.json bin/effective-config.sh 2>/dev/null | grep -E 'agent\.model' | head -1)
 rm -f "$cfgtmp" "$cfgtmp.json"
-if printf '%s' "$f" | grep -q 'from-file' && printf '%s' "$e" | grep -q 'from-env' && printf '%s' "$d" | grep -q 'mistral-medium-3.5'; then
+if printf '%s' "$f" | grep -q 'from-file' && printf '%s' "$e" | grep -q 'from-env' && \
+   [ -n "$d" ] && ! printf '%s' "$d" | grep -qE 'from-file|from-env'; then
   ok "$t"
 else bad "$t" "file='$f' env='$e' default='$d'"; fi
 
@@ -84,7 +85,8 @@ if [ -f reports/latest.md ] && [ -f reports/latest.html ] && \
    grep -q '<table>' reports/latest.html && grep -q 'class="fix-' reports/latest.html && \
    ! grep -qE '^\| ✓ ok \|.*\| (owner|agent) \|$' reports/latest.md && \
    awk -F'|' '{line=$0; gsub(/\\\|/,"@P@",line); n=split(line,a,"|"); if (line ~ /^\|/) { if (a[2] ~ / Status| Sev| ID| Phase| Group /) {hdr=n; next} if (hdr && n != hdr) bad=1 } } END {exit bad?1:0}' reports/latest.md && \
-   [ "$(grep -n '^ACTIONS' reports/latest.md | cut -d: -f1)" -lt "$(grep -n '^SECURITY' reports/latest.md | cut -d: -f1)" ] && \
+   [ "$(grep -n '^ACTIONS' reports/latest.md | cut -d: -f1)" -lt "$(grep -n '^SECURITY' reports/latest.md | cut -d: -f1)" ] 2>/dev/null && \
+   awk '/^ACTIONS/{f=1; next} /^SECURITY/{f=0} f && /^\| ⚠/ {seen_warn=1} f && /^\| ✖/ && seen_warn {bad=1} END{exit (bad?1:0)}' reports/latest.md && \
    grep -qE 'CHANGED SINCE [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}' reports/latest.md && \
    grep -q 'class="dash"' reports/latest.html; then   # no fixer on OK rows; uniform columns; ACTIONS first; readable date; dashboard
   ok "$t"
@@ -106,9 +108,9 @@ if [ -n "$json" ] && jq -e '
 ' "$json" >/dev/null 2>&1; then ok "$t"; else bad "$t" "schema/count mismatch in $json"; fi
 
 # T-12 every spec row has a Recommendation and a Fix by of agent|owner
-t="T-12 spec rows complete (Recommendation + Fix by agent|owner on all 69)"
+t="T-12 spec rows complete (Recommendation + Fix by agent|owner)"
 out=$(bin/list-checks.sh --check-only 2>&1)
-if printf '%s' "$out" | grep -qE 'Fix by must be|metadata incomplete|cells, expected 8'; then
+if printf '%s' "$out" | grep -qE 'Fix by must be|metadata incomplete|cells, expected'; then
   bad "$t" "$(printf '%s' "$out" | grep -E 'Fix by|metadata|cells' | head -3)"
 else
   ok "$t"
@@ -135,15 +137,18 @@ before=$(git status --porcelain | md5 2>/dev/null)
 after=$(git status --porcelain | md5 2>/dev/null)
 if [ "$rc" = 0 ] && [ "$before" = "$after" ]; then ok "$t"; else bad "$t" "rc=$rc or tree changed"; fi
 
-# T-15 theme switcher re-renders latest.html with a forced palette, then restores auto
+# T-15 theme switcher re-renders latest.html with a forced palette, then restores the
+# theme it found (not always "auto": the owner may have forced light or dark)
 t="T-15 bin/theme.sh dark/light/auto re-renders latest.html"
+theme0=$(bin/theme.sh 2>/dev/null | sed -n 's/^current theme: \([a-z]*\).*/\1/p')
+case "$theme0" in light|dark|auto) ;; *) theme0=auto ;; esac
 bin/theme.sh dark >/dev/null 2>&1 && grep -q 'theme=dark' reports/latest.html && \
 bin/theme.sh light >/dev/null 2>&1 && grep -q 'theme=light' reports/latest.html && \
 bin/theme.sh auto >/dev/null 2>&1 && grep -q 'theme=auto' reports/latest.html && \
 grep -q 'max-width: 160em' reports/latest.html && grep -q 'white-space: nowrap' reports/latest.html && \
    grep -q 'id="tt"' reports/latest.html && grep -q ':has(#tt:checked)' reports/latest.html && ! grep -q '<script' reports/latest.html
 rc=$?
-bin/theme.sh auto >/dev/null 2>&1
+bin/theme.sh "$theme0" >/dev/null 2>&1
 [ "$rc" = 0 ] && ok "$t" || bad "$t"
 
 # T-16 attributions file + token-based theming in the html
@@ -292,6 +297,77 @@ if [ -n "$block" ] && printf '%s' "$block" | grep -q 'SRV-03' && \
     ok "$t"
   else bad "$t" "script='$out' recount='$exp across 3 surfaces'"; fi
 else bad "$t" "anchor broke or a launchd surface went missing"; fi
+
+# T-23 BKP-06 snapshot count must exclude the tmutil header line
+t="T-23 BKP-06 snapshot count ignores the tmutil header"
+block=$(extract_block bin/daily-check.sh '^snaps=' '^emit BKP-06 ')
+if [ -n "$block" ] && printf '%s' "$block" | grep -q 'BKP-06'; then
+  bkp_case() (
+    emit() { printf '%s' "$3"; }
+    unverified() { emit "$1" unverified "?"; }
+    eval "$block"
+  )
+  out=$(bkp_case)
+  exp=$(tmutil listlocalsnapshots / 2>/dev/null | grep -c 'com.apple.TimeMachine')
+  if [ "$out" = "$exp" ]; then ok "$t"; else bad "$t" "script='$out' recount='$exp' (wc -l counts the header)"; fi
+else bad "$t" "anchor broke: BKP-06 block not found"; fi
+
+# T-24 SEC-24 must read the SYSTEM loginwindow domain (path-aware stub: only a
+# /Library/Preferences read can see a hook — the old user-domain read was blind to it)
+t="T-24 SEC-24 login hook check reads /Library/Preferences"
+block=$(extract_block bin/daily-check.sh '^lh=' '^fi$')
+if [ -n "$block" ] && printf '%s' "$block" | grep -q 'SEC-24'; then
+  lh_case() (
+    HOOK="$1"
+    defaults() {
+      case "$*" in
+        *"/Library/Preferences/com.apple.loginwindow"*) [ -n "$HOOK" ] && printf '%s' "$HOOK" || return 1 ;;
+        *) return 1 ;;
+      esac
+    }
+    emit() { printf '%s|%s|%s' "$1" "$2" "$3"; }
+    unverified() { emit "$1" unverified "?"; }
+    eval "$block"
+  )
+  a=$(lh_case /tmp/rogue-hook.sh)
+  b=$(lh_case '')
+  if [ "$a" = 'SEC-24|fail|/tmp/rogue-hook.sh' ] && [ "$b" = 'SEC-24|pass|unset' ]; then
+    ok "$t"
+  else bad "$t" "hook-present=$a no-hook=$b (user-domain read would miss the hook)"; fi
+else bad "$t" "anchor broke: SEC-24 block not found"; fi
+
+# T-25 SEC-27: a crontab with only comments is a pass, never a warn with 0 entries
+t="T-25 SEC-27 empty crontab passes (no warn with 0)"
+block=$(extract_block bin/daily-check.sh '^if crontab -l' '^fi$')
+if [ -n "$block" ] && printf '%s' "$block" | grep -q 'SEC-27'; then
+  cr_case() (
+    CRONFIX="$1"
+    crontab() {
+      case "$1" in
+        -l) if [ -n "$CRONFIX" ]; then printf '%s\n' "$CRONFIX"; else return 1; fi ;;
+        *) return 0 ;;
+      esac
+    }
+    emit() { printf '%s|%s|%s' "$1" "$2" "$3"; }
+    unverified() { emit "$1" unverified "?"; }
+    eval "$block"
+  )
+  a=$(cr_case '# only a comment')
+  b=$(cr_case '')
+  c=$(cr_case '0 3 * * * /usr/bin/true')
+  if [ "$a" = 'SEC-27|pass|no active entries' ] && [ "$b" = 'SEC-27|pass|none' ] && [ "$c" = 'SEC-27|warn|1' ]; then
+    ok "$t"
+  else bad "$t" "comments-only=$a no-crontab=$b one-entry=$c"; fi
+else bad "$t" "anchor broke: SEC-27 block not found"; fi
+
+# T-26 REQ-RPT-06: --quiet prints exactly one line, the .md path — run.command's
+# "open Vibe primed with the report" flow depends on it (it does [ -f "$md" ])
+t="T-26 status-report --quiet prints exactly one path line"
+out=$(bin/status-report.sh --no-refresh --quiet 2>/dev/null)
+nlines=$(printf '%s\n' "$out" | wc -l | tr -d ' ')
+if [ "$nlines" = 1 ] && printf '%s' "$out" | grep -qE '^reports/status-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{4}\.md$' && [ -f "$out" ]; then
+  ok "$t"
+else bad "$t" "got '$out' (want one existing reports/status-<stamp>.md line)"; fi
 
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then

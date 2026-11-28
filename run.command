@@ -121,6 +121,7 @@ run_vibe() {
   echo "  /exit or Ctrl+D comes back to this menu."
   hr
   md=$("$BIN/status-report.sh" --quiet) || true
+  md=${md%% *}
   if [ -z "$md" ] || [ ! -f "$md" ]; then
     echo "ERROR: could not generate the status report." >&2
     return 3
@@ -128,8 +129,9 @@ run_vibe() {
   echo "  state: $md"
   echo
 
-  # --workdir pins the session to this repo; --trust skips the trust prompt for this
-  # run only (the folder is not a git repo, so Vibe would ask on every launch).
+  # --workdir pins the session to this repo; --trust skips the per-folder trust prompt
+  # for this run only. The report path is relative and space-free, so the @-mention
+  # parses as one token even though the repo path contains a space.
   vibe --workdir "$PWD" --trust \
     "Current state of this machine is in @$md. Read it and tell me: what is priority this week, what can I close in 10 minutes, and what needs sudo from me. Change nothing without asking."
   rc=$?

@@ -50,7 +50,7 @@ Four constraints drove every decision:
 | Report | `bin/status-report.sh` | JSON → human page: blocks, score, delta, actions → `status-<stamp>.md` + `.html` + `latest.*` | stage 1 output, the spec, `local/` checklist |
 | HTML renderer | `bin/report-html.sh` | status .md → single-file .html, zero JavaScript, full-width tables, dashboard, light/dark/auto theme (REPORT_THEME) | python3 |
 | Theme switch | `bin/theme.sh` | re-renders reports/latest.html with a forced theme (light|dark|auto) | bash 3.2 |
-| Tests | `bin/run-tests.sh` | regression suite T-01…T-22, read-only or temp-clone only | bash 3.2, `jq`, `git`, python3 |
+| Tests | `bin/run-tests.sh` | regression suite T-01…T-26, read-only or temp-clone only | bash 3.2, `jq`, `git`, python3 |
 | Release | `bin/release.sh` | phased, owner-gated release: --preflight / --propose / --execute | bash 3.2, `git`, `gh` |
 | Installer | `install.sh` | requirements check + local setup + quick tests; `--check` read-only | bash 3.2 |
 | Contributing | `CONTRIBUTING.md` | dev setup, the check contract, tests, releases, PR rules | — |

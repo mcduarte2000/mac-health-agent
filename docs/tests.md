@@ -23,10 +23,10 @@ Exit code: `0` all pass · `1` at least one failure (failing test names are prin
 | T-03 | `docs/checks.md` is in sync with the spec | regenerate and `git diff --quiet` |
 | T-04 | Launcher CLI contract | non-TTY → 64, `--help` → 0, bogus arg → 64 |
 | T-05 | `config.example.json` is valid JSON and self-commenting | `jq -e .` + at least one `_comment` key exists |
-| T-06 | Config precedence env > `config.json` > default | temp `MYMAC_CONFIG` file + env var through `bin/effective-config.sh` |
+| T-06 | Config precedence env > `config.json` > default | temp `MYMAC_CONFIG` file + env var through `bin/effective-config.sh`; value-agnostic, so changing the built-in default never breaks it |
 | T-07 | Private paths are gitignored | `git check-ignore` lists all 6 of `local reports logs state config.json .DS_Store` |
 | T-08 | No secrets in tracked files | `git grep` for private keys, `op://` vault paths, UUIDs → 0 hits |
-| T-09 | The status page exists and the HTML is script-free | `reports/latest.md` + `latest.html` exist, no `<script`, contains the data-not-instructions notice |
+| T-09 | The status page exists, the HTML is script-free, ACTIONS comes first and is ordered fails-first | `reports/latest.md` + `latest.html` exist, no `<script`, data-not-instructions notice, ACTIONS before SECURITY, no ⚠ row above a ✖ row, uniform table columns |
 | T-10 | Stage-1 JSON schema and counts | newest `checks-*.json`: every row has `id/status/value/expected`, IDs match the ID grammar, status counts add up |
 | T-11 | Fresh clone works end to end (slow) | temp copy of the tree: `daily-check.sh` exits ≤3, `status-report.sh` writes `latest.md`+`latest.html`, `--accept` records once and refuses the second time (64), and the emitted JSON contains **no duplicate check IDs** (`sort \| uniq -d` must be empty — the CFG-02 double-emit class) |
 | T-12 | Every spec row is complete | `bin/list-checks.sh --check-only` must not report missing `Recommendation` / `Why` / `Links` / `Fix by` (`agent`\|`owner`) cells |
@@ -40,6 +40,10 @@ Exit code: `0` all pass · `1` at least one failure (failing test names are prin
 | T-20 | UPD-06 reads real XProtect versions | the real block + a stubbed `defaults`: both readable → `payloads 2103 · config 5287`, none readable → `unverified` (never a fake number), one readable → `?` fallback; a `pkgutil` shortcut fails the anchor |
 | T-21 | HLT-07 excludes the Retired folder | the real block with a throwaway `HOME`: 1 fresh + 1 Retired `.ips` → warn 1; only Retired → pass 0 (real `find`, so removing the exclusion fails the test) |
 | T-22 | SRV-03 counts all 3 launchd surfaces | the real block vs an independent `find`-based recount of `~/Library/LaunchAgents` + both `/Library` surfaces — must agree exactly |
+| T-23 | BKP-06 has no phantom snapshot | the real block vs `tmutil listlocalsnapshots / \| grep -c com.apple.TimeMachine`; `wc -l` counted the always-printed header line |
+| T-24 | SEC-24 reads the system loginwindow domain | path-aware `defaults` stub: only a `/Library/Preferences/com.apple.loginwindow` read can see the hook; the old bare-domain read was blind to a real system hook |
+| T-25 | SEC-27 passes on a comments-only crontab | `crontab` stub: no crontab → pass, comments only → pass, one entry → warn 1 (the old code warned with `0` entries) |
+| T-26 | `--quiet` prints exactly one line | `bin/status-report.sh --no-refresh --quiet` → one `reports/status-<stamp>.md` line that exists (REQ-RPT-06); `run.command vibe` turns it into an @-mention with `[ -f "$md" ]`, so a second path broke that flow |
 
 ## Adding a test
 
@@ -73,5 +77,7 @@ last line) and run it with stubbed commands (`csrutil`, `defaults`) or a throwaw
   design. Stage 2 is bounded by budgets, not by tests.
 - No network-offline test for VUL-01: simulating offline reliably is flaky; the code
   path (unreachable → `unverified`) is covered by review, not by this suite.
+- T-15 and T-26 write regenerable artifacts under `reports/` (latest.html, a status pair);
+  `reports/` is gitignored and rebuilt by every status run.
 - T-22 recounts the real `/Library` surfaces with `find` while the check itself uses
   `ls -1`; the two agree unless a filename contains a newline (pathological, ignored).
