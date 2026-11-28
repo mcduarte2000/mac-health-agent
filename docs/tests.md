@@ -1,8 +1,9 @@
 # Tests — regression suite
 
-`bin/run-tests.sh` is the automatic regression suite. It is **safe to run anytime**:
-every test is either read-only on the real machine or runs in a throwaway copy of the
-tree (`mktemp`), so no real `state/`, `reports/` or `config.json` is touched by a test.
+`bin/run-tests.sh` is the automatic regression suite. It is **safe to run
+anytime**: every test is either read-only on the real machine or runs in a
+throwaway copy of the tree (`mktemp`), so no real `state/`, `reports/` or
+`config.json` is touched by a test.
 
 ```bash
 bin/run-tests.sh           # full suite, ~25 s (includes one real stage-1 run in a temp clone)
@@ -10,9 +11,9 @@ bin/run-tests.sh --quick   # skip the slow fresh-clone test, ~5 s
 ./run.command tests        # same, from the menu
 ```
 
-Exit code: `0` all pass · `1` at least one failure (failing test names are printed) ·
-`64` setup/usage error. Run it before every push and after any change to `bin/`,
-`run.command`, `docs/daily-agent.md` §5 or `config.example.json`.
+Exit code: `0` all pass · `1` at least one failure (failing test names are
+printed) · `64` setup/usage error. Run it before every push and after any change
+to `bin/`, `run.command`, `docs/daily-agent.md` §5 or `config.example.json`.
 
 ## The tests
 
@@ -44,40 +45,46 @@ Exit code: `0` all pass · `1` at least one failure (failing test names are prin
 | T-24 | SEC-24 reads the system loginwindow domain | path-aware `defaults` stub: only a `/Library/Preferences/com.apple.loginwindow` read can see the hook; the old bare-domain read was blind to a real system hook |
 | T-25 | SEC-27 passes on a comments-only crontab | `crontab` stub: no crontab → pass, comments only → pass, one entry → warn 1 (the old code warned with `0` entries) |
 | T-26 | `--quiet` prints exactly one line | `bin/status-report.sh --no-refresh --quiet` → one `reports/status-<stamp>.md` line that exists (REQ-RPT-06); `run.command vibe` turns it into an @-mention with `[ -f "$md" ]`, so a second path broke that flow |
+| T-27 | Every tracked .md follows the documentation style (AGENTS.md; Google Markdown guide) | python lint over `git ls-files '*.md'`: exactly one H1, blank line before headings, prose ≤ 80 cols (links/tables/headings/code exempt), fenced code with language, no trailing whitespace, real ordered-list numbering |
 
 ## Adding a test
 
 1. Add a row to the table above (ID, what it proves, how).
-2. Add a block in `bin/run-tests.sh` using `ok "T-nn name"` / `bad "T-nn name" "detail"`.
-3. Keep the rule: **read-only on the real machine, or a temp clone**. A test that needs
-   real state is a manual check, not a test — put it in `docs/daily-agent.md` instead.
-4. Run the full suite; commit the doc and the script together.
+2. Add a block in `bin/run-tests.sh` using `ok "T-nn name"` / `bad "T-nn name"
+   "detail"`.
+1. Keep the rule: **read-only on the real machine, or a temp clone**. A test
+   that needs real state is a manual check, not a test — put it in
+   `docs/daily-agent.md` instead.
+1. Run the full suite; commit the doc and the script together.
 
 ## How the audit locks (T-19…T-22) work
 
-T-19…T-22 do not re-implement a check's logic — that would drift from the real code.
-They extract the **actual block** from `bin/daily-check.sh` (anchored on its first and
-last line) and run it with stubbed commands (`csrutil`, `defaults`) or a throwaway
-`HOME`. Consequences:
+T-19…T-22 do not re-implement a check's logic — that would drift from the real
+code. They extract the **actual block** from `bin/daily-check.sh` (anchored on
+its first and last line) and run it with stubbed commands (`csrutil`,
+`defaults`) or a throwaway `HOME`. Consequences:
 
 - The parsing logic under test is byte-for-byte the code that ships.
-- If a refactor moves or renames the block, the anchor breaks and the test **fails
-  loudly** ("anchor broke") instead of silently passing. Fix the anchor, not the test.
+- If a refactor moves or renames the block, the anchor breaks and the test
+  **fails loudly** ("anchor broke") instead of silently passing. Fix the anchor,
+  not the test.
 - Every one of these locks was mutation-tested: reintroducing the original bug
-  (weakened-SIP pass, pkgutil shortcut, missing Retired exclusion, single launchd
-  surface, duplicate emit) makes exactly the intended test fail.
+  (weakened-SIP pass, pkgutil shortcut, missing Retired exclusion, single
+  launchd surface, duplicate emit) makes exactly the intended test fail.
 
 ## Known limits
 
-- T-11 runs stage 1 for real inside the temp clone, so the suite takes ~20 s extra;
-  `--quick` skips it for fast iteration. T-11 is also the only test that catches
-  **duplicate check emissions** — `bin/list-checks.sh` compares ID *sets*, so the same
-  ID emitted twice does not show up as drift.
-- The suite does not test stage 2 (the Vibe agent): it spends network and tokens by
-  design. Stage 2 is bounded by budgets, not by tests.
-- No network-offline test for VUL-01: simulating offline reliably is flaky; the code
-  path (unreachable → `unverified`) is covered by review, not by this suite.
-- T-15 and T-26 write regenerable artifacts under `reports/` (latest.html, a status pair);
-  `reports/` is gitignored and rebuilt by every status run.
-- T-22 recounts the real `/Library` surfaces with `find` while the check itself uses
-  `ls -1`; the two agree unless a filename contains a newline (pathological, ignored).
+- T-11 runs stage 1 for real inside the temp clone, so the suite takes ~20 s
+  extra; `--quick` skips it for fast iteration. T-11 is also the only test that
+  catches **duplicate check emissions** — `bin/list-checks.sh` compares ID
+  *sets*, so the same ID emitted twice does not show up as drift.
+- The suite does not test stage 2 (the Vibe agent): it spends network and tokens
+  by design. Stage 2 is bounded by budgets, not by tests.
+- No network-offline test for VUL-01: simulating offline reliably is flaky; the
+  code path (unreachable → `unverified`) is covered by review, not by this
+  suite.
+- T-15 and T-26 write regenerable artifacts under `reports/` (latest.html, a
+  status pair); `reports/` is gitignored and rebuilt by every status run.
+- T-22 recounts the real `/Library` surfaces with `find` while the check itself
+  uses `ls -1`; the two agree unless a filename contains a newline
+  (pathological, ignored).

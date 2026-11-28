@@ -1,9 +1,10 @@
 # Requirements
 
-**Status:** implemented and verified on the reference Mac, 2026-11-28.
-**How to read this file:** each capability is one user story, followed by a one-paragraph
-summary, the requirements in **EARS** syntax, and **Gherkin** acceptance criteria. Every
-Gherkin step names the real command, so the scenarios can be executed as written.
+**Status:** implemented and verified on the reference Mac, 2026-11-28. **How to
+read this file:** each capability is one user story, followed by a one-paragraph
+summary, the requirements in **EARS** syntax, and **Gherkin** acceptance
+criteria. Every Gherkin step names the real command, so the scenarios can be
+executed as written.
 
 **EARS templates used**
 
@@ -19,13 +20,16 @@ Gherkin step names the real command, so the scenarios can be executed as written
 
 ## US-10 — One commented file for every variable
 
-**User story:** As a user of the published repo, I want all tunables in a single,
-self-explaining file, so that I can configure the agent without reading the scripts.
+**User story:** As a user of the published repo, I want all tunables in a
+single, self-explaining file, so that I can configure the agent without reading
+the scripts.
 
-**Summary:** `config.example.json` is the committed, fully commented template (docs live in
-reserved `"_comment"` keys, so the file stays valid JSON); the user copies it to
-`config.json`, which is gitignored. Resolution order is environment variable > `config.json`
-> built-in default. `bin/effective-config.sh` prints the resolved values and validates the file.
+**Summary:** `config.example.json` is the committed, fully commented template
+(docs live in reserved `"_comment"` keys, so the file stays valid JSON); the
+user copies it to `config.json`, which is gitignored. Resolution order is
+environment variable > `config.json`
+> built-in default. `bin/effective-config.sh` prints the resolved values and
+> validates the file.
 
 **Requirements (EARS)**
 
@@ -77,21 +81,24 @@ Feature: Configuration
     Then the notification is delivered
 ```
 
-**Out of scope, deliberately not implemented:** `VUL-02`…`VUL-05`, `UPD-02`, the `SEC-16`
-baseline diff (stage 2/state owns it), launchd scheduling, any auto-fix, passwordless
-`sudoers`, `curl | bash` distribution. See `docs/daily-agent.md` §13.
+**Out of scope, deliberately not implemented:** `VUL-02`…`VUL-05`, `UPD-02`, the
+`SEC-16` baseline diff (stage 2/state owns it), launchd scheduling, any
+auto-fix, passwordless `sudoers`, `curl | bash` distribution. See
+`docs/daily-agent.md` §13.
 
 ---
 
 ## US-01 — Deterministic health checks (stage 1)
 
-**User story:** As the owner of a Mac, I want a script that measures my machine's health
-with plain system commands, so that I get reproducible facts instead of an AI's recollection.
+**User story:** As the owner of a Mac, I want a script that measures my
+machine's health with plain system commands, so that I get reproducible facts
+instead of an AI's recollection.
 
-**Summary:** `bin/daily-check.sh` runs 63 read-only checks across security, updates,
-vulnerabilities, hardware, backup, services and configuration, and writes them as JSON plus
-a human log. It never needs `sudo`, never changes the machine, runs on `/bin/bash` 3.2 with
-only `jq` and `curl` added, and finishes in about 20 seconds.
+**Summary:** `bin/daily-check.sh` runs 63 read-only checks across security,
+updates, vulnerabilities, hardware, backup, services and configuration, and
+writes them as JSON plus a human log. It never needs `sudo`, never changes the
+machine, runs on `/bin/bash` 3.2 with only `jq` and `curl` added, and finishes
+in about 20 seconds.
 
 **Requirements (EARS)**
 
@@ -142,13 +149,15 @@ Feature: Stage 1 health checks
 
 ## US-02 — Apple release currency as a measured fact (`VUL-01`)
 
-**User story:** As the owner, I want to know whether my macOS version *and build* are the
-newest Apple security release, so that build-level drift is caught without a web search.
+**User story:** As the owner, I want to know whether my macOS version *and
+build* are the newest Apple security release, so that build-level drift is
+caught without a web search.
 
-**Summary:** one request to the SOFA feed (`sofafeed.macadmins.io/v2/macos_data_feed.json`)
-is compared against `sw_vers`, producing a deterministic `VUL-01` row with the CVE count and
-the actively-exploited count of the newest release. Offline degrades to `unverified`, never
-to a guess.
+**Summary:** one request to the SOFA feed
+(`sofafeed.macadmins.io/v2/macos_data_feed.json`) is compared against `sw_vers`,
+producing a deterministic `VUL-01` row with the CVE count and the
+actively-exploited count of the newest release. Offline degrades to
+`unverified`, never to a guess.
 
 **Requirements (EARS)**
 
@@ -191,19 +200,21 @@ Feature: Apple release currency (VUL-01)
 
 ## US-03 — Owner-facing status report
 
-**User story:** As the owner, I want one page that tells me the state of security, backup and
-performance plus what to do about it, so that I can decide in under a minute.
+**User story:** As the owner, I want one page that tells me the state of
+security, backup and performance plus what to do about it, so that I can decide
+in under a minute.
 
-**Summary:** `bin/status-report.sh` renders the newest stage-1 JSON into four blocks
-(security & hardening, backup, performance & capacity, services & configuration), each a
-markdown **table with a header row** — Status, ID, Check, Value, Expected, **Recommendation**,
-**Fix by** (`agent` = safe unprivileged reversible fix the agent can prepare; `owner` = needs
-sudo/GUI/decision) — plus a health score, a delta against the previous run, the owner's
-checklist progress, and an actions table (with severity, observed state, recommendation,
+**Summary:** `bin/status-report.sh` renders the newest stage-1 JSON into four
+blocks (security & hardening, backup, performance & capacity, services &
+configuration), each a markdown **table with a header row** — Status, ID, Check,
+Value, Expected, **Recommendation**, **Fix by** (`agent` = safe unprivileged
+reversible fix the agent can prepare; `owner` = needs sudo/GUI/decision) — plus
+a health score, a delta against the previous run, the owner's checklist
+progress, and an actions table (with severity, observed state, recommendation,
 fix-by and verification command). It saves `reports/status-<stamp>.md` plus
-`reports/status-<stamp>.html` (single file, no JavaScript) and the stable aliases
-`reports/latest.md` / `reports/latest.html`. `bin/daily-run.sh` regenerates them after
-stage 1, so the latest status always has the same path.
+`reports/status-<stamp>.html` (single file, no JavaScript) and the stable
+aliases `reports/latest.md` / `reports/latest.html`. `bin/daily-run.sh`
+regenerates them after stage 1, so the latest status always has the same path.
 
 **Requirements (EARS)**
 
@@ -273,11 +284,12 @@ Feature: Status report
 
 ## US-04 — Accepted risks
 
-**User story:** As the owner, I want to record a risk I consciously accept, so that the
-report stops nagging me about it without deleting the check.
+**User story:** As the owner, I want to record a risk I consciously accept, so
+that the report stops nagging me about it without deleting the check.
 
-**Summary:** `state/accepted-risks.txt` holds one `ID  # reason — accepted <date>` per line.
-Accepted rows leave the action list and the score but are always counted on screen.
+**Summary:** `state/accepted-risks.txt` holds one `ID  # reason — accepted
+<date>` per line. Accepted rows leave the action list and the score but are
+always counted on screen.
 
 **Requirements (EARS)**
 
@@ -317,15 +329,15 @@ Feature: Accepted risks
 
 ## US-05 — Bounded AI analysis (stage 2)
 
-**User story:** As the owner, I want an AI pass over the facts that judges severity, researches
-what the scripts cannot know, and notifies me only when something needs doing, so that the
-analysis is useful and cheap.
+**User story:** As the owner, I want an AI pass over the facts that judges
+severity, researches what the scripts cannot know, and notifies me only when
+something needs doing, so that the analysis is useful and cheap.
 
-**Summary:** `bin/daily-run.sh` runs stage 1, then `vibe --prompt-file prompts/daily-agent.md`
-headless with `--approval-policy auto-approve`, a pinned cheap model, `low` thinking, a
-four-tool allowlist, and hard budgets (12 turns, 60 000 tokens, 900 s). Writes are confined to
-`reports/`, `state/`, `logs/` and at most one `local/maintenance-log.md` entry. Green days are
-silent.
+**Summary:** `bin/daily-run.sh` runs stage 1, then `vibe --prompt-file
+prompts/daily-agent.md` headless with `--approval-policy auto-approve`, a pinned
+cheap model, `low` thinking, a four-tool allowlist, and hard budgets (12 turns,
+60 000 tokens, 900 s). Writes are confined to `reports/`, `state/`, `logs/` and
+at most one `local/maintenance-log.md` entry. Green days are silent.
 
 **Requirements (EARS)**
 
@@ -371,12 +383,12 @@ Feature: Stage 2 bounded analysis
 
 ## US-06 — Notification channel
 
-**User story:** As the owner, I want at most one short macOS notification when something needs
-me, so that I am interrupted without being spammed.
+**User story:** As the owner, I want at most one short macOS notification when
+something needs me, so that I am interrupted without being spammed.
 
-**Summary:** `bin/notify.sh` sends one notification via `osascript`, sanitizes the strings
-against AppleScript quoting, caps their length, and uses distinct exit codes for usage and
-delivery failure.
+**Summary:** `bin/notify.sh` sends one notification via `osascript`, sanitizes
+the strings against AppleScript quoting, caps their length, and uses distinct
+exit codes for usage and delivery failure.
 
 **Requirements (EARS)**
 
@@ -409,13 +421,18 @@ Feature: Notifications
 
 ## US-07 — Double-click launcher
 
-**User story:** As the owner, I want to double-click one file in Finder and get a menu of
-everything the agent can do, so that I never have to remember a command.
+**User story:** As the owner, I want to double-click one file in Finder and get
+a menu of everything the agent can do, so that I never have to remember a
+command.
 
-**Summary:** `run.command` is a bash 3.2 script with a fourteen-option menu and a shell
-interface (`status|fast|check|full|vibe|accept|notify|report|folder|config|checks|tests|install|theme|menu`). It needs no `sudo`
-and no dependencies, refuses to open the menu without a TTY, and passes the child's exit code
-through.
+**Summary:** `run.command` is a bash 3.2 script with a fourteen-option menu:
+
+```text
+status|fast|check|full|vibe|accept|notify|report|folder|config|checks|tests|install|theme|menu
+```
+
+It needs no `sudo` and no dependencies, refuses to open the menu without a TTY,
+and passes the child's exit code through.
 
 **Requirements (EARS)**
 
@@ -455,12 +472,13 @@ Feature: Launcher
 
 ## US-08 — Privacy: a public agent, a private machine
 
-**User story:** As the owner publishing this repo, I want the agent to be shareable while every
-fact about my machine stays on my machine, so that publishing can never leak my data.
+**User story:** As the owner publishing this repo, I want the agent to be
+shareable while every fact about my machine stays on my machine, so that
+publishing can never leak my data.
 
-**Summary:** `.gitignore` excludes `local/`, `reports/`, `logs/`, `state/` and `.DS_Store`;
-`local.example/` ships empty templates; no tracked file may contain serials, hardware UUIDs,
-tokens, account paths or report bodies.
+**Summary:** `.gitignore` excludes `local/`, `reports/`, `logs/`, `state/` and
+`.DS_Store`; `local.example/` ships empty templates; no tracked file may contain
+serials, hardware UUIDs, tokens, account paths or report bodies.
 
 **Requirements (EARS)**
 
@@ -495,11 +513,12 @@ Feature: Privacy by construction
 
 ## US-09 — English everywhere the owner reads
 
-**User story:** As the owner publishing this repo, I want every user-facing string in one
-language, so that the project stays consistent when it is public.
+**User story:** As the owner publishing this repo, I want every user-facing
+string in one language, so that the project stays consistent when it is public.
 
-**Summary:** the menu, the reports, the notifications, the scripts' output and all
-documentation are English; machine-specific records in `local/` are English too.
+**Summary:** the menu, the reports, the notifications, the scripts' output and
+all documentation are English; machine-specific records in `local/` are English
+too.
 
 **Requirements (EARS)**
 
@@ -520,16 +539,19 @@ Feature: Single language
 
 ## US-11 — Automatic regression tests
 
-**User story:** As the owner, I want one command that proves the agent still works after any
-change, so that a fix never silently regresses.
+**User story:** As the owner, I want one command that proves the agent still
+works after any change, so that a fix never silently regresses.
 
-**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-26): syntax of every
-script, spec↔stage-1 drift, `docs/checks.md` freshness, launcher CLI contract, config
-precedence, gitignore coverage, secret scan, report artifacts, stage-1 JSON schema, and a
-fresh-clone end-to-end run in a temp copy. The audit locks (T-17…T-22) guard the 2026-11-28
-fixes: they scan for corruption artifacts, validate spec table shape, and run the **real**
-check blocks from `bin/daily-check.sh` on fixtures so the fixed parsing logic cannot
-silently regress. Every test is read-only on the real machine or runs in a throwaway clone.
+**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-27):
+syntax of every script, spec↔stage-1 drift, `docs/checks.md` freshness, launcher
+CLI contract, config precedence, gitignore coverage, secret scan, report
+artifacts, stage-1 JSON schema, and a fresh-clone end-to-end run in a temp copy,
+plus a Markdown style lint over all tracked .md files (T-27).
+The audit locks (T-17…T-22) guard the 2026-11-28 fixes: they scan for corruption
+artifacts, validate spec table shape, and run the **real** check blocks from
+`bin/daily-check.sh` on fixtures so the fixed parsing logic cannot silently
+regress. Every test is read-only on the real machine or runs in a throwaway
+clone.
 
 **Requirements (EARS)**
 
@@ -543,6 +565,7 @@ silently regress. Every test is read-only on the real machine or runs in a throw
 | REQ-TST-06 | Unwanted behaviour | No test SHALL validate a re-implemented copy of a check's logic; the code under test SHALL be the code that ships. |
 | REQ-TST-07 | Ubiquitous | The suite SHALL reject spec table rows whose cell count is not exactly ten or whose first cell is not the check ID. |
 | REQ-TST-08 | Unwanted behaviour | The fresh-clone test SHALL fail WHERE stage 1 emits the same check ID twice. |
+| REQ-TST-09 | Ubiquitous | The suite SHALL lint every tracked Markdown file against the documentation style in AGENTS.md (Google Markdown style guide): single H1, heading spacing, prose ≤ 80 columns, fenced code with a language, no trailing whitespace, real ordered-list numbering. |
 
 **Acceptance criteria (Gherkin)**
 
@@ -580,12 +603,13 @@ Feature: Regression suite
 
 ## US-12 — History of corrected bugs
 
-**User story:** As a future maintainer (including future me), I want the list of bugs this
-project already had and how each was verified fixed, so that I do not reintroduce them.
+**User story:** As a future maintainer (including future me), I want the list of
+bugs this project already had and how each was verified fixed, so that I do not
+reintroduce them.
 
-**Summary:** `docs/bug-history.md` is an append-only table: date, where, symptom, root cause,
-fix, and how the fix was verified. It is linked from the README and fed by the spec §14
-changelog.
+**Summary:** `docs/bug-history.md` is an append-only table: date, where,
+symptom, root cause, fix, and how the fix was verified. It is linked from the
+README and fed by the spec §14 changelog.
 
 **Requirements (EARS)**
 
@@ -608,8 +632,8 @@ Feature: Bug history
 
 ## US-13 — Open licence for a public repo
 
-**User story:** As the owner publishing this repo, I want a permissive licence so others can
-reuse the agent, while machine data stays private by construction.
+**User story:** As the owner publishing this repo, I want a permissive licence
+so others can reuse the agent, while machine data stays private by construction.
 
 **Summary:** the repository ships a top-level `LICENSE` file with the MIT text
 (Copyright (c) 2026 Miguel Duarte), referenced from the README.
@@ -637,12 +661,13 @@ Feature: Licence
 
 ## US-14 — Contributor guide
 
-**User story:** As a contributor, I want one page that tells me how to set up, add a check,
-test and release, so that I can improve the agent without breaking its contracts.
+**User story:** As a contributor, I want one page that tells me how to set up,
+add a check, test and release, so that I can improve the agent without breaking
+its contracts.
 
-**Summary:** `CONTRIBUTING.md` (modelled on gfreedman/mac_audit's) covers dev setup, the
-project structure, the check contract (one spec row + one `emit`), testing rules, releases
-and the style guide.
+**Summary:** `CONTRIBUTING.md` (modelled on gfreedman/mac_audit's) covers dev
+setup, the project structure, the check contract (one spec row + one `emit`),
+testing rules, releases and the style guide.
 
 **Requirements (EARS)**
 
@@ -666,15 +691,16 @@ Feature: Contributing guide
 
 ## US-15 — Scripted, owner-gated releases
 
-**User story:** As the owner, I want one script that runs a release safely — preflight,
-proposal, tag, push, GitHub release — but only when I explicitly approve, so that nothing
-is ever published by accident.
+**User story:** As the owner, I want one script that runs a release safely —
+preflight, proposal, tag, push, GitHub release — but only when I explicitly
+approve, so that nothing is ever published by accident.
 
-**Summary:** `bin/release.sh` (modelled on gfreedman/mac_audit's `release.sh`) with modes
-`--preflight`, `--propose vX.Y.Z`, `--execute vX.Y.Z [--dry-run]`. `--execute` is the
-approval action. Versioning `vMAJOR.MINOR.BUGFIX — YYYY-MM-DD`; release text is the
-human-written `## vX.Y.Z — YYYY-MM-DD` section of `docs/releases.md`; `main` is cut from
-`dev` at the first release; idempotent on existing tags/releases.
+**Summary:** `bin/release.sh` (modelled on gfreedman/mac_audit's `release.sh`)
+with modes `--preflight`, `--propose vX.Y.Z`, `--execute vX.Y.Z [--dry-run]`.
+`--execute` is the approval action. Versioning `vMAJOR.MINOR.BUGFIX —
+YYYY-MM-DD`; release text is the human-written `## vX.Y.Z — YYYY-MM-DD` section
+of `docs/releases.md`; `main` is cut from `dev` at the first release; idempotent
+on existing tags/releases.
 
 **Requirements (EARS)**
 
@@ -717,15 +743,16 @@ Feature: Release script
 
 ## US-16 — One-command setup for the minimum requirements
 
-**User story:** As a new user cloning the repo, I want one script that tells me what the
-agent needs, sets up the local files, and proves everything works, so that I am running in
-minutes without reading the docs.
+**User story:** As a new user cloning the repo, I want one script that tells me
+what the agent needs, sets up the local files, and proves everything works, so
+that I am running in minutes without reading the docs.
 
-**Summary:** `install.sh` checks macOS + required tools (`jq`, `python3`, `git`; optional
-`gh`, `vibe`, Homebrew), creates `local/` and `config.json` from the examples if absent,
-`chmod +x` the scripts, and finishes with `bin/run-tests.sh --quick`. `--check` is read-only;
-`--install-missing` runs `brew install` for missing required tools only because the owner
-passed the flag — the script itself never pipes curl into bash.
+**Summary:** `install.sh` checks macOS + required tools (`jq`, `python3`, `git`;
+optional `gh`, `vibe`, Homebrew), creates `local/` and `config.json` from the
+examples if absent, `chmod +x` the scripts, and finishes with `bin/run-tests.sh
+--quick`. `--check` is read-only; `--install-missing` runs `brew install` for
+missing required tools only because the owner passed the flag — the script
+itself never pipes curl into bash.
 
 **Requirements (EARS)**
 
@@ -757,4 +784,3 @@ Feature: Installer
     When ./install.sh runs
     Then it exits 1 and prints "brew install jq" — without running brew
 ```
-

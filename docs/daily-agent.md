@@ -1,22 +1,24 @@
 # Daily Health Agent — Operating Spec
 
-**Status:** v2 — stage 1 and stage 2 exist and are tested; **not yet scheduled**.
-**Owner:** Miguel. **Created:** 2026-11-28, revised 2026-11-28. **Read with:**
-`AGENTS.md`, `local/maintenance-log.md`, `local/hardening-and-maintenance.md`.
+**Status:** v2 — stage 1 and stage 2 exist and are tested; **not yet
+scheduled**. **Owner:** Miguel. **Created:** 2026-11-28, revised 2026-11-28.
+**Read with:** `AGENTS.md`, `local/maintenance-log.md`,
+`local/hardening-and-maintenance.md`.
 
-This is the contract for the daily health system: a headless pair that decides whether
-this Mac is still correctly configured and tells the owner **only when something needs
-doing**. It is also the place where the checklist grows: when we learn something new,
-or when the world learns a new vulnerability, the change lands here first.
+This is the contract for the daily health system: a headless pair that decides
+whether this Mac is still correctly configured and tells the owner **only when
+something needs doing**. It is also the place where the checklist grows: when we
+learn something new, or when the world learns a new vulnerability, the change
+lands here first.
 
-Written in English, like everything else here: the checks, the report, the menu and the
-notifications are all English since the 2026-11-28 decision
-(`local/owner-preferences-and-decisions.md`). This file ships with the public repo, so it
-carries no machine-specific facts — those live in `local/`.
+Written in English, like everything else here: the checks, the report, the menu
+and the notifications are all English since the 2026-11-28 decision
+(`local/owner-preferences-and-decisions.md`). This file ships with the public
+repo, so it carries no machine-specific facts — those live in `local/`.
 
-## 0. Architecture — two stages, one responsibility each
+### 0. Architecture — two stages, one responsibility each
 
-```
+```text
                     ┌─────────────────────────────────────────┐
   08:00 (launchd)   │ STAGE 1  bin/daily-check.sh             │
   ──────────────────> deterministic · no LLM · no sudo       │
@@ -34,11 +36,11 @@ carries no machine-specific facts — those live in `local/`.
               reports/YYYY-MM-DD.md · state/daily-agent.json · one notification
 ```
 
-**Why the split** — the deterministic half is cheap, reproducible and works offline, so
-facts never depend on a model's mood. The AI half is what models are actually good at:
-reading a diff, noticing that two unrelated warnings add up to one problem, and
-researching whether today's CVE touches anything installed here. Expensive judgement
-runs only on a small JSON, not on a shell transcript.
+**Why the split** — the deterministic half is cheap, reproducible and works
+offline, so facts never depend on a model's mood. The AI half is what models are
+actually good at: reading a diff, noticing that two unrelated warnings add up to
+one problem, and researching whether today's CVE touches anything installed
+here. Expensive judgement runs only on a small JSON, not on a shell transcript.
 
 **The contract between them:**
 
@@ -51,26 +53,27 @@ runs only on a small JSON, not on a shell transcript.
 | Failure mode | reports `unverified`, never guesses | notifies once ("could not validate today") |
 | Needs network | only `softwareupdate`, `curl 127.0.0.1`, one SOFA request | yes, ≤ 2 searches, degrades to `unverified` |
 
-Stage 1 must stay useful alone: if the AI layer is disabled, the JSON and the log are
-still a complete health record.
+Stage 1 must stay useful alone: if the AI layer is disabled, the JSON and the
+log are still a complete health record.
 
-## 1. Mission and non-goals
+### 1. Mission and non-goals
 
-**Mission:** once a day, produce a trustworthy answer to one question — *"does this
-machine need attention today?"* — and deliver it in under a minute of the owner's
-time.
+**Mission:** once a day, produce a trustworthy answer to one question — *"does
+this machine need attention today?"* — and deliver it in under a minute of the
+owner's time.
 
 **Non-goals, deliberately:**
 
-- It does **not** fix anything. It observes, decides, and reports. All changes stay
-  with the owner (see approval tiers in `AGENTS.md`).
-- It does **not** run `sudo`. Privileged checks are reported as `unverified` with the
-  exact command for the owner.
-- It is **not** a monitoring daemon. No polling, no background processes between runs.
+- It does **not** fix anything. It observes, decides, and reports. All changes
+  stay with the owner (see approval tiers in `AGENTS.md`).
+- It does **not** run `sudo`. Privileged checks are reported as `unverified`
+  with the exact command for the owner.
+- It is **not** a monitoring daemon. No polling, no background processes between
+  runs.
 - It does **not** replace the monthly maintenance pass — it detects, it does not
   perform.
 
-## 2. Hard contract
+### 2. Hard contract
 
 | Rule | Why |
 |---|------|---|
@@ -83,9 +86,9 @@ time.
 | **Every claim carries its command.** | Auditable a year later. |
 | **No secrets, serials, UUIDs, or tokens in reports.** | Reports get committed. |
 
-## 3. Files it owns
+### 3. Files it owns
 
-```
+```bash
 docs/daily-agent.md            # this spec + the evolving checklist (source of truth)
 config.example.json            # commented configuration template; config.json is the gitignored copy
 bin/lib-config.sh              # config loader: env var > config.json > built-in default
@@ -107,14 +110,15 @@ state/accepted-risks.txt       # accepted findings, one `ID  # reason` per line
 ```
 
 `local/` is gitignored and holds everything that describes one machine:
-`local/machine.md`, `local/maintenance-log.md`, `local/owner-preferences-and-decisions.md`
-and `local/hardening-and-maintenance.md`. `local.example/` ships the templates. Nothing
-above may move machine facts into a tracked file.
+`local/machine.md`, `local/maintenance-log.md`,
+`local/owner-preferences-and-decisions.md` and
+`local/hardening-and-maintenance.md`. `local.example/` ships the templates.
+Nothing above may move machine facts into a tracked file.
 
-Stage 1 creates `reports/`, `logs/` and `state/` on first run. `logs/` is for humans
-and `tail`; `reports/` is the audit trail; `state/` is dedupe memory that must remain
-disposable — if it is lost, the agent rebuilds the baseline and says so. Never let
-state become the only record: the report must stand alone.
+Stage 1 creates `reports/`, `logs/` and `state/` on first run. `logs/` is for
+humans and `tail`; `reports/` is the audit trail; `state/` is dedupe memory that
+must remain disposable — if it is lost, the agent rebuilds the baseline and says
+so. Never let state become the only record: the report must stand alone.
 
 Both binaries are read-only and safe to run by hand at any time:
 
@@ -126,53 +130,54 @@ bin/status-report.sh          # security/hardening + performance, one page
 run.command                   # menu over all four: ./run.command status|vibe|check|full|notify|report
 ```
 
-`run.command` is the Finder entry point: it needs `chmod +x`, passes the exit code of
-whatever it ran straight through, and refuses to open the menu when stdin is not a TTY
-(so it is safe to call from a hook or a test).
+`run.command` is the Finder entry point: it needs `chmod +x`, passes the exit
+code of whatever it ran straight through, and refuses to open the menu when
+stdin is not a TTY (so it is safe to call from a hook or a test).
 
-`bin/status-report.sh` is the owner-facing view of stage 1: it refreshes the checks (or
-reuses the newest JSON with `--no-refresh`), groups the rows into security · backup ·
-performance · services, adds the blocking/planned progress of
-`local/hardening-and-maintenance.md`, and ends with an action list carrying each check's
-severity and its verification command — labels and severities are parsed from §5 of this
-file, so they never drift from the spec. `--quiet` prints only the path of the written
-`reports/status-<stamp>.md`, which is what `run.command vibe` hands to the session as its
-opening context.
+`bin/status-report.sh` is the owner-facing view of stage 1: it refreshes the
+checks (or reuses the newest JSON with `--no-refresh`), groups the rows into
+security · backup · performance · services, adds the blocking/planned progress
+of `local/hardening-and-maintenance.md`, and ends with an action list carrying
+each check's severity and its verification command — labels and severities are
+parsed from §5 of this file, so they never drift from the spec. `--quiet` prints
+only the path of the written `reports/status-<stamp>.md`, which is what
+`run.command vibe` hands to the session as its opening context.
 
-## 4. Daily procedure
+### 4. Daily procedure
 
 Run in this order, stop early only on a hard failure of the environment itself.
 
-1. **Bootstrap** — read `state/daily-agent.json` and the previous report. Note the
-   baseline values to compare against. Read this spec's checklist.
-2. **Posture** — run `SEC-*` checks.
-3. **Drift** — run `CFG-*` and `SRV-*` checks; diff against baseline (new launch
+1. **Bootstrap** — read `state/daily-agent.json` and the previous report. Note
+   the baseline values to compare against. Read this spec's checklist.
+1. **Posture** — run `SEC-*` checks.
+2. **Drift** — run `CFG-*` and `SRV-*` checks; diff against baseline (new launch
    agents, new listeners, changed versions, changed security toggles).
-4. **Capacity** — `HLT-*` and `BKP-*` checks with thresholds from §6.
-5. **Currency** — `UPD-*` checks.
-6. **Vulnerability watch** — `VUL-*` checks (§8). Bounded: ≤ 2 searches.
-7. **Decide** — score findings, apply §7, choose the notification tier.
-8. **Record** — write `reports/YYYY-MM-DD.md`, update `state/daily-agent.json`,
+1. **Capacity** — `HLT-*` and `BKP-*` checks with thresholds from §6.
+2. **Currency** — `UPD-*` checks.
+3. **Vulnerability watch** — `VUL-*` checks (§8). Bounded: ≤ 2 searches.
+4. **Decide** — score findings, apply §7, choose the notification tier.
+5. **Record** — write `reports/YYYY-MM-DD.md`, update `state/daily-agent.json`,
    append to `local/maintenance-log.md` **only** if something material changed
    (a check changed state, a threshold was crossed, a vulnerability affects us).
 
-## 5. The checklist (this is the part that evolves)
+### 5. The checklist (this is the part that evolves)
 
 Rules for the checklist itself:
 
 - One row per check, stable `ID`, never reused after retirement.
-- Every row also carries **Recommendation** (what to do when it fails), **Why** (why it
-  matters), **Links** (`[how-to](url) · [source](url)` — verifiable references, checked
-  with curl), and **Fix by** (`agent` = safe, unprivileged, reversible — the agent can
-  prepare it in an approved session; `owner` = needs sudo, a GUI or a decision; `—` when
-  the check passes). These feed the report tables and `docs/checks.md`. T-12 fails if a
-  row lacks them.
-- Every row must have a **command** and a **pass condition**. No check without both.
-- `Auto` = `yes` if machine-verifiable, `manual` if only the owner can confirm, in
-  which case the agent reports the known answer from state or `unverified`.
+- Every row also carries **Recommendation** (what to do when it fails), **Why**
+  (why it matters), **Links** (`[how-to](url) · [source](url)` — verifiable
+  references, checked with curl), and **Fix by** (`agent` = safe, unprivileged,
+  reversible — the agent can prepare it in an approved session; `owner` = needs
+  sudo, a GUI or a decision; `—` when the check passes). These feed the report
+  tables and `docs/checks.md`. T-12 fails if a row lacks them.
+- Every row must have a **command** and a **pass condition**. No check without
+  both.
+- `Auto` = `yes` if machine-verifiable, `manual` if only the owner can confirm,
+  in which case the agent reports the known answer from state or `unverified`.
 - Adding/retiring rows follows §9 and is recorded in the changelog at §14.
 
-### SEC — security posture
+#### SEC — security posture
 
 | ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Why | Links | Fix by |
 |---|---|---|---|---|---|---|---|---|---|
@@ -208,17 +213,18 @@ Rules for the checklist itself:
 | SEC-30 | P2 | No tunnel tools running | `ps -axo comm= \| grep -E 'cloudflared\|ngrok\|frpc'` | no output | yes | Stop the tunnel tool unless it is expected. | Tunnel tools expose local ports to the public internet. | [how-to](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) · [source](https://ngrok.com/docs) | owner |
 | SEC-31 | P2 | No remote debugging ports | `ps -axwwo command= \| grep -E -- '--remote-debugging-port\|--inspect=' \| grep -v grep` | no output | yes | Kill the process exposing the debugging port. | A remote debugging port lets anyone control that process. | [how-to](https://man.openbsd.org/ps.1) · [source](https://developer.chrome.com/docs/devtools/remote-debugging/) | owner |
 
-#### 5.1 Note — how SEC-06 must be implemented (learned the hard way)
+##### 5.1 Note — how SEC-06 must be implemented (learned the hard way)
 
-The naive version (`test -e` on every path from `--listapps`) is **wrong** and was
-written first: it reported 37 false orphans, including `/usr/bin/dig` and
+The naive version (`test -e` on every path from `--listapps`) is **wrong** and
+was written first: it reported 37 false orphans, including `/usr/bin/dig` and
 `/Applications/Roon.app`. Three traps:
 
-1. `--listapps` pads each path with a **trailing space** → `test -e` always fails.
-2. Paths are **percent-encoded** (`%20` for spaces, e.g. `App%20Store.app`).
-3. Entries under `/private/var/folders/…` (App Translocation) and
-   `/Library/SystemExtensions/…` (system extensions get a **new UUID directory on every
-   update**) are ephemeral by design.
+1. `--listapps` pads each path with a **trailing space** → `test -e` always
+   fails.
+1. Paths are **percent-encoded** (`%20` for spaces, e.g. `App%20Store.app`).
+2. Entries under `/private/var/folders/…` (App Translocation) and
+   `/Library/SystemExtensions/…` (system extensions get a **new UUID directory
+   on every update**) are ephemeral by design.
 
 Working command, verified 2026-11-28:
 
@@ -233,22 +239,24 @@ Working command, verified 2026-11-28:
     done
 ```
 
-**Result on 2026-11-28: 20 orphaned rules across 12 apps** — Roon (×3), OneDrive (×3),
-Zen (×2), Skype (×2), Teams classic (×2), Word, PowerPoint, Outlook, Excel, Defender,
-Strongbox, MacFamilyTree 10, plus the stale `Cellar/syncthing/2.0.14` path. Those are
-uninstalled apps whose firewall entries were never cleaned.
+**Result on 2026-11-28: 20 orphaned rules across 12 apps** — Roon (×3), OneDrive
+(×3), Zen (×2), Skype (×2), Teams classic (×2), Word, PowerPoint, Outlook,
+Excel, Defender, Strongbox, MacFamilyTree 10, plus the stale
+`Cellar/syncthing/2.0.14` path. Those are uninstalled apps whose firewall
+entries were never cleaned.
 
-Also note: `--listapps` lists a **second kind of entry that is not a path at all** —
-bundle IDs such as `com.spotify.client`, `org.videolan.vlc`,
+Also note: `--listapps` lists a **second kind of entry that is not a path at
+all** — bundle IDs such as `com.spotify.client`, `org.videolan.vlc`,
 `com.ACDSystems.ACDSeePhotoStudio10` (12 of them today). Resolving those needs
-`mdfind`/`lsregister`, which is slow and Spotlight-dependent. **v1 does not check
-them**; it reports the count so drift is visible.
+`mdfind`/`lsregister`, which is slow and Spotlight-dependent. **v1 does not
+check them**; it reports the count so drift is visible.
 
-**Implementation requirement:** seed `state.dailyAgent.allowed.firewall` with the
-orphans that are expected (there should be none) and with the ephemeral prefixes above.
-Without a seeded allowlist, day one produces 20 findings and the owner stops reading.
+**Implementation requirement:** seed `state.dailyAgent.allowed.firewall` with
+the orphans that are expected (there should be none) and with the ephemeral
+prefixes above. Without a seeded allowlist, day one produces 20 findings and the
+owner stops reading.
 
-### UPD — software currency
+#### UPD — software currency
 
 | ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Why | Links | Fix by |
 |---|---|---|---|---|---|---|---|---|---|
@@ -261,7 +269,7 @@ Without a seeded allowlist, day one produces 20 findings and the owner stops rea
 | UPD-07 | INFO | Third-party Homebrew taps present | `ls "$(brew --prefix)/Library/Taps"` | count reported; each tap is a supply-chain trust decision | yes | Review each third-party tap; brew untap the ones you do not trust. | Third-party taps are code you run as yourself, outside Homebrew's core audit. | [how-to](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap) · [source](https://docs.brew.sh/) | owner |
 | UPD-08 | P2 | Homebrew attestation/re redirect checks not disabled in env | `env \| grep -cE '^HOMEBREW_(NO_VERIFY_ATTESTATIONS\|NO_INSECURE_REDIRECT)=1'` | `0` | yes | unset HOMEBREW_NO_VERIFY_ATTESTATIONS / HOMEBREW_NO_INSECURE_REDIRECT. | Disabling attestations removes Homebrew's tamper check on downloads. | [how-to](https://docs.brew.sh/Manpage#brew) · [source](https://docs.brew.sh/FAQ) | agent |
 
-### VUL — vulnerability watch (see §8)
+#### VUL — vulnerability watch (see §8)
 
 | ID | Sev if failing | Check | Method | Pass condition | Auto | Recommendation | Why | Links | Fix by |
 |---|---|---|---|---|---|---|---|---|---|
@@ -271,7 +279,7 @@ Without a seeded allowlist, day one produces 20 findings and the owner stops rea
 | VUL-04 | P1 | Browser or VPN client below a security-release version | vendor release notes | current | yes | Update the browser/VPN client to the security release. | An outdated browser/VPN client exposes all its traffic. | [how-to](https://nvd.nist.gov) · [source](https://nvd.nist.gov/vuln/search) | owner |
 | VUL-05 | INFO | Advisory that does **not** apply here | — | recorded as not-applicable, never notified | yes | — (recorded as not-applicable) | Recorded so the watch can show what was checked and not applicable. | [how-to](https://nvd.nist.gov) · [source](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | owner |
 
-### HLT — hardware and capacity
+#### HLT — hardware and capacity
 
 | ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Why | Links | Fix by |
 |---|---|---|---|---|---|---|---|---|---|
@@ -286,7 +294,7 @@ Without a seeded allowlist, day one produces 20 findings and the owner stops rea
 | HLT-09 | P0 | No kernel panics in 30 days | `find /Library/Logs/DiagnosticReports -name '*.panic' -mtime -30` | none | yes | Investigate panics (kexts/hardware); Apple service if recurrent. | Kernel panics indicate hardware or third-party driver faults. | [how-to](https://support.apple.com/en-us/HT200553) · [source](https://developer.apple.com/documentation/xcode) | owner |
 | HLT-10 | P2 | OOM/Jetsam reports in 7 days | `find /Library/Logs/DiagnosticReports -name 'JetsamEvent-*' -mtime -7 \| wc -l` | < 3 | yes | Reduce memory pressure; see HLT-02. | Jetsam events are the kernel killing processes to free memory. | [how-to](https://developer.apple.com/documentation/os/os_log) · [source](https://developer.apple.com/library/archive/technotes/tn2151/) | owner |
 
-### BKP — backup
+#### BKP — backup
 
 | ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Why | Links | Fix by |
 |---|---|---|---|---|---|---|---|---|---|
@@ -297,7 +305,7 @@ Without a seeded allowlist, day one produces 20 findings and the owner stops rea
 | BKP-05 | P2 | Time Machine AutoBackup flag on | `defaults read /Library/Preferences/com.apple.TimeMachine AutoBackup` | `1` (absent = no destination) | yes | sudo tmutil enablebackup | AutoBackup off means backups only run when started by hand. | [how-to](https://ss64.com/mac/tmutil.html) · [source](https://support.apple.com/en-us/HT201250) | owner |
 | BKP-06 | INFO | Local APFS snapshots count | `tmutil listlocalsnapshots / \| grep -c com.apple.TimeMachine` | reported; reclaimable via `tmutil deletelocalsnapshots` | yes | Review, then tmutil deletelocalsnapshots to reclaim space. | Local snapshots consume space but are safe to reclaim after review. | [how-to](https://ss64.com/mac/tmutil.html) · [source](https://support.apple.com/en-us/HT201250) | owner |
 
-### SRV — services and expected state
+#### SRV — services and expected state
 
 | ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Why | Links | Fix by |
 |---|---|---|---|---|---|---|---|---|---|
@@ -307,7 +315,7 @@ Without a seeded allowlist, day one produces 20 findings and the owner stops rea
 | SRV-04 | P2 | Login item count and names unchanged | `osascript -e 'tell application "System Events" to get the name of every login item'` | matches baseline | yes | Remove unexpected login items in System Settings. | Login items run at every login, with no review. | [how-to](https://support.apple.com/en-us/HT202803) · [source](https://developer.apple.com/documentation/servicemanagement) | owner |
 | SRV-05 | INFO | Docker daemon state as expected | `docker ps -q` | matches baseline intent | yes | docker start/stop to match the intended state. | Docker should be in the state you intended, not drifted. | [how-to](https://docs.docker.com/engine/reference/commandline/ps/) · [source](https://docs.docker.com/) | owner |
 
-### CFG — configuration drift
+#### CFG — configuration drift
 
 | ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Why | Links | Fix by |
 |---|---|---|---|---|---|---|---|---|---|
@@ -316,7 +324,7 @@ Without a seeded allowlist, day one produces 20 findings and the owner stops rea
 | CFG-03 | P1 | `openssl@3` decision still unresolved | `brew outdated --quiet \| grep -x openssl@3` | consistent with state (`pinned`/`accepted`/`open`) | yes | Decide the openssl@3 pin question and record it in state. | The openssl@3 pin question must stay a recorded decision, not an accident. | [how-to](https://docs.brew.sh/FAQ) · [source](https://docs.brew.sh/FAQ) | owner |
 | CFG-04 | P3 | Additions to the allowlists (listeners, agents, doctors) | diff vs state | stable | yes | Review the allowlist additions; keep or revert them in state. | Allowlist growth should be reviewed, not accumulated silently. | [how-to](https://docs.brew.sh/Manpage#brew) · [source](https://docs.brew.sh/) | owner |
 
-## 6. Thresholds
+### 6. Thresholds
 
 Centralised so a change is one edit, not a hunt.
 
@@ -331,10 +339,10 @@ Centralised so a change is one edit, not a hunt.
 | Load (1 min) | > 2× cores | > 4× cores |
 | Battery capacity | < 80% | < 70% |
 
-Any threshold change here must also be reflected in `local/maintenance-log.md` so the
-number has a history.
+Any threshold change here must also be reflected in `local/maintenance-log.md`
+so the number has a history.
 
-## 7. Severity, notification and dedupe
+### 7. Severity, notification and dedupe
 
 **Severity to delivery:**
 
@@ -347,112 +355,122 @@ number has a history.
 
 **Rules:**
 
-1. **Silence means healthy.** A fully green day sends nothing — no "all good" pings.
-   The report file still exists.
-2. **Dedupe by signature**, not by message text: `{check_id}:{status}:{key_fact}`.
-   Notify when the signature changes, when it worsens, or when it recovers
-   (one recovery message, then silence).
-3. **Persistent issue escalation:** a P1 unchanged for 7 consecutive runs escalates to
-   P0 once, then stays quiet until it changes.
-4. **One message per day maximum** for P1/P2 — a digest, not a stream. P0 may exceed it.
-5. **Quiet hours 23:00–07:00** for everything except P0.
-6. **Every notification states:** what is wrong, why it matters, the exact command,
-   and the one file/section with detail. Never more than 5 lines.
-7. If the run itself fails (command missing, timeout, offline), send a single
+1. **Silence means healthy.** A fully green day sends nothing — no "all good"
+   pings. The report file still exists.
+1. **Dedupe by signature**, not by message text:
+   `{check_id}:{status}:{key_fact}`. Notify when the signature changes, when it
+   worsens, or when it recovers (one recovery message, then silence).
+1. **Persistent issue escalation:** a P1 unchanged for 7 consecutive runs
+   escalates to P0 once, then stays quiet until it changes.
+1. **One message per day maximum** for P1/P2 — a digest, not a stream. P0 may
+   exceed it.
+1. **Quiet hours 23:00–07:00** for everything except P0.
+2. **Every notification states:** what is wrong, why it matters, the exact
+   command, and the one file/section with detail. Never more than 5 lines.
+1. If the run itself fails (command missing, timeout, offline), send a single
    `P1: the agent could not validate X` message — a silent broken agent is worse
    than a noisy one.
 
-**Notification channel (v1):** macOS notification via
-`osascript -e 'display notification "…" with title "Mac health agent" sound name "Ping"'`
-plus the report path. Channel is an open decision (§13).
+**Notification channel (v1):** macOS notification via `osascript -e 'display
+notification "…" with title "Mac health agent" sound name "Ping"'` plus the
+report path. Channel is an open decision (§13).
 
-## 8. Vulnerability watch
+### 8. Vulnerability watch
 
 Sources, in priority order, with limits:
 
-1. **Apple Security Releases** (`support.apple.com/en-us/100100`) — anything affecting
-   the installed macOS major, Safari, or Xcode CLT.
-2. **CISA KEV catalogue** — only entries for software present in the local inventory.
-3. **Homebrew / GitHub Security Advisories** for installed formulae and casks.
-4. **Vendor release notes** for browsers, VPN, Proton Mail, Parallels.
+1. **Apple Security Releases** (`support.apple.com/en-us/100100`) — anything
+   affecting the installed macOS major, Safari, or Xcode CLT.
+1. **CISA KEV catalogue** — only entries for software present in the local
+   inventory.
+1. **Homebrew / GitHub Security Advisories** for installed formulae and casks.
+2. **Vendor release notes** for browsers, VPN, Proton Mail, Parallels.
 
 Rules that keep this useful instead of noisy:
 
-- **Relevance gate:** a finding is notified only if the affected software is installed
-  **and** the installed version is below the fixed version. Otherwise it becomes a
-  `VUL-05` not-applicable record.
+- **Relevance gate:** a finding is notified only if the affected software is
+  installed **and** the installed version is below the fixed version. Otherwise
+  it becomes a `VUL-05` not-applicable record.
 - **Cite the source URL and the date checked.** An unsourced threat is a rumour.
-- **Never report a CVE without mapping it to a local version.** "There is a CVE in
-  OpenSSL" is not actionable; "openssl@3 3.6.4 is affected by X, fixed in 3.6.5,
-  which your formula does not yet ship" is.
-- **Cap at 2 searches per run** (was 4 before VUL-01 became deterministic). If the budget
-  is spent, stop and say so.
-- **Offline is a valid outcome:** mark `VUL-*` as `unverified`, do not assume safety,
-  do not fail the whole run.
-- Every accepted finding becomes a dated line in `local/maintenance-log.md` with the
-  action taken or the decision to accept the risk.
+- **Never report a CVE without mapping it to a local version.** "There is a CVE
+  in OpenSSL" is not actionable; "openssl@3 3.6.4 is affected by X, fixed in
+  3.6.5, which your formula does not yet ship" is.
+- **Cap at 2 searches per run** (was 4 before VUL-01 became deterministic). If
+  the budget is spent, stop and say so.
+- **Offline is a valid outcome:** mark `VUL-*` as `unverified`, do not assume
+  safety, do not fail the whole run.
+- Every accepted finding becomes a dated line in `local/maintenance-log.md` with
+  the action taken or the decision to accept the risk.
 
-## 9. How the checklist evolves
+### 9. How the checklist evolves
 
-This is the mechanism the owner asked for: the checklist must get smarter over time.
+This is the mechanism the owner asked for: the checklist must get smarter over
+time.
 
 **When to add a check:**
 
-- a new fact about this machine is learned (a path, a service, a version) →
-  a `CFG-*` or `SRV-*` row;
-- an incident costs more than 10 minutes to diagnose → the detection becomes a row;
+- a new fact about this machine is learned (a path, a service, a version) → a
+  `CFG-*` or `SRV-*` row;
+- an incident costs more than 10 minutes to diagnose → the detection becomes a
+  row;
 - a hardening item from `local/hardening-and-maintenance.md` is completed → its
   *regression* check becomes a row (completed hardening must not silently undo);
-- a vulnerability affects this machine → a `VUL-*` row that catches the *class*, and a
-  `CFG-*` row pinning the fixed version;
+- a vulnerability affects this machine → a `VUL-*` row that catches the *class*,
+  and a `CFG-*` row pinning the fixed version;
 - a lesson in `local/maintenance-log.md` §Lessons learned implies something is
   detectable → a row.
 
-**How to add it:** pick the next free ID in the domain; fill every column; state the
-pass condition as a literal expected output, not a vibe; mark it `auto` or `manual`;
-add a line to the changelog (§14) with date, ID, and provenance (incident, lesson,
-CVE, or owner request).
+**How to add it:** pick the next free ID in the domain; fill every column; state
+the pass condition as a literal expected output, not a vibe; mark it `auto` or
+`manual`; add a line to the changelog (§14) with date, ID, and provenance
+(incident, lesson, CVE, or owner request).
 
-**How to retire it:** set the row's status to `retired` with the date and reason.
-Never delete a row — a future agent must be able to see that a check existed and why it
-went away. Never reuse an ID.
+**How to retire it:** set the row's status to `retired` with the date and
+reason. Never delete a row — a future agent must be able to see that a check
+existed and why it went away. Never reuse an ID.
 
-**Pruning rule:** if a check has been `retired` or `unverified` for 90 days, either
-fix it or drop it. A checklist full of dead weight stops being read.
+**Pruning rule:** if a check has been `retired` or `unverified` for 90 days,
+either fix it or drop it. A checklist full of dead weight stops being read.
 
-**After a completed hardening task:** convert the manual checkbox into an automatic
-regression check the same week, otherwise the setting will drift back (this already
-happened once — the firewall was off at 17:50 and on at 18:25).
+**After a completed hardening task:** convert the manual checkbox into an
+automatic regression check the same week, otherwise the setting will drift back
+(this already happened once — the firewall was off at 17:50 and on at 18:25).
 
-## 10. Report template
+### 10. Report template
 
 `reports/YYYY-MM-DD.md`:
 
 ```markdown
-# Daily check — YYYY-MM-DD HH:MM
+
+## Daily check — YYYY-MM-DD HH:MM
 
 **Verdict:** OK | ATTENTION | ACTION REQUIRED
 **New since last run:** <n> · **Open:** <n> · **Unverified:** <n>
 
-## Needs action (P0/P1)
+### Needs action (P0/P1)
+
 | ID | Finding | Since | Command | Recommendation |
 |---|---|---|------|---|
 
-## Watch (P2)
+### Watch (P2)
+
 | ID | Finding | Since | Recommendation |
 |---|---|------|---|
 
-## Changed since yesterday
+### Changed since yesterday
+
 - SEC-04 firewall: on → off
 
-## Unverified
+### Unverified
+
 - SEC-11 recovery key: needs `sudo fdesetup haspersonalrecoverykey`
 
-## Environment
+### Environment
+
 disk 63 GB free (85%) · swap 16.5/17.4 GB · load 8.6 · uptime 65 d · outstanding: 1 formula
 ```
 
-## 11. State schema
+### 11. State schema
 
 `state/daily-agent.json`:
 
@@ -476,19 +494,21 @@ disk 63 GB free (85%) · swap 16.5/17.4 GB · load 8.6 · uptime 65 d · outstan
 }
 ```
 
-State is disposable in principle — if it is lost, the agent rebuilds the baseline and
-says so in the report. It must never be the only copy of anything that matters.
+State is disposable in principle — if it is lost, the agent rebuilds the
+baseline and says so in the report. It must never be the only copy of anything
+that matters.
 
-## 12. Scheduling
+### 12. Scheduling
 
-**launchd, one job, because it runs whether or not a Vibe session is open.** The job
-calls one wrapper (`bin/daily-run.sh`) which sequences the two stages and logs
-everything to `logs/daily-run.log`.
+**launchd, one job, because it runs whether or not a Vibe session is open.** The
+job calls one wrapper (`bin/daily-run.sh`) which sequences the two stages and
+logs everything to `logs/daily-run.log`.
 
 Verified on 2026-11-28: `vibe` headless accepts `--prompt-file`, `--workdir`,
-`--output json`, `--approval-policy`, `--max-turns`, `--time-limit`, `--enabled-tools`,
-`--disabled-tools`; `/usr/bin/osascript`, `/usr/bin/jq`, `/usr/bin/sqlite3` exist;
-`terminal-notifier` is **not** installed; there is **no crontab**.
+`--output json`, `--approval-policy`, `--max-turns`, `--time-limit`,
+`--enabled-tools`, `--disabled-tools`; `/usr/bin/osascript`, `/usr/bin/jq`,
+`/usr/bin/sqlite3` exist; `terminal-notifier` is **not** installed; there is
+**no crontab**.
 
 ```xml
 <!-- ~/Library/LaunchAgents/local.mymac.daily.plist — NOT installed yet -->
@@ -511,15 +531,16 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.mymac.daily.plist
 launchctl kickstart -p gui/$(id -u)/local.mymac.daily   # test immediately
 ```
 
-**Stage 2 needs `--approval-policy auto-approve`** because nobody is there to answer a
-prompt. That is a real trade-off, mitigated by: a prompt that forbids `sudo` and any
-change to the machine, a 15-turn / 900-second budget, and writes confined to
-`reports/`, `state/`, `logs/` and one log entry.
+**Stage 2 needs `--approval-policy auto-approve`** because nobody is there to
+answer a prompt. That is a real trade-off, mitigated by: a prompt that forbids
+`sudo` and any change to the machine, a 15-turn / 900-second budget, and writes
+confined to `reports/`, `state/`, `logs/` and one log entry.
 
-### Cost controls (measured on 2026-11-28, `bin/daily-run.sh`)
+#### Cost controls (measured on 2026-11-28, `bin/daily-run.sh`)
 
-The primary place for these values is now `config.json` (copy `config.example.json`); the
-environment variables still win over it, so tuning a single run needs no file edit:
+The primary place for these values is now `config.json` (copy
+`config.example.json`); the environment variables still win over it, so tuning a
+single run needs no file edit:
 
 | Variable | Default | Why |
 |---|---|------|---|
@@ -529,53 +550,57 @@ environment variables still win over it, so tuning a single run needs no file ed
 | `MYMAC_AGENT_MAX_TURNS` | `12` | the first attempt died at the turn limit while still triaging |
 | `MYMAC_AGENT_MAX_TOKENS` | `60000` | cumulative run budget; exhaustion exits non-zero and the wrapper sends one P1 |
 
-The stage-2 prompt is part of the budget too: it names the three files to read, forbids
-exploration, and forbids re-measuring facts stage 1 just produced. `VUL-01` removed the
-largest remaining search — the Apple release check is now one SOFA request, and the
-prompt forbids searching Apple's pages or the KEV catalogue for macOS itself.
+The stage-2 prompt is part of the budget too: it names the three files to read,
+forbids exploration, and forbids re-measuring facts stage 1 just produced.
+`VUL-01` removed the largest remaining search — the Apple release check is now
+one SOFA request, and the prompt forbids searching Apple's pages or the KEV
+catalogue for macOS itself.
 
 Still to verify at install time, not assume:
 
 - **Credentials come from the macOS Keychain** ("Reading API keys from the macOS
-  Keychain"). A LaunchAgent runs in the user's GUI session, so this works while the
-  login keychain is unlocked; if it is locked, stage 2 fails and the wrapper sends one
-  P1. Verify on the first unattended run before trusting the schedule.
-- whether a notification fired from launchd is attributed sensibly (if not, install
-  `terminal-notifier` and swap the last line of `bin/notify.sh`);
-- what happens when the Mac is asleep at 08:00 — launchd defers to wake; confirm the
-  run is not double-fired on a late wake;
-- budget exhaustion exits non-zero: the wrapper treats that as "incomplete run" and
-  sends one P1, it does **not** mean the machine is unhealthy.
+  Keychain"). A LaunchAgent runs in the user's GUI session, so this works while
+  the login keychain is unlocked; if it is locked, stage 2 fails and the wrapper
+  sends one P1. Verify on the first unattended run before trusting the schedule.
+- whether a notification fired from launchd is attributed sensibly (if not,
+  install `terminal-notifier` and swap the last line of `bin/notify.sh`);
+- what happens when the Mac is asleep at 08:00 — launchd defers to wake; confirm
+  the run is not double-fired on a late wake;
+- budget exhaustion exits non-zero: the wrapper treats that as "incomplete run"
+  and sends one P1, it does **not** mean the machine is unhealthy.
 
-**Alternative:** a Vibe cron schedule (`0 8 * * *`) while a session is live. Simpler,
-but it silently does nothing when the session is not running — unacceptable for the
-"every day" promise, so it is the fallback, not the default.
+**Alternative:** a Vibe cron schedule (`0 8 * * *`) while a session is live.
+Simpler, but it silently does nothing when the session is not running —
+unacceptable for the "every day" promise, so it is the fallback, not the
+default.
 
-## 13. Open decisions for the owner
+### 13. Open decisions for the owner
 
-Answered by building it: the notification channel is macOS `osascript` (tested, works);
-stage 1 and stage 2 are separate processes with a JSON contract.
+Answered by building it: the notification channel is macOS `osascript` (tested,
+works); stage 1 and stage 2 are separate processes with a JSON contract.
 
 Still open:
 
-1. **Install the launchd job?** Nothing is scheduled yet. This is the one decision that
-   makes the system real, and it creates a persistent background job — so it is the
-   owner's call, not the agent's.
-2. **Delivery time** — 08:00 local, or on first wake after 08:00?
-3. ~~Tool restriction~~ **answered 2026-11-28:** the tool names are confirmed and the
-   unrestricted default is gone — stage 2 runs with `--enabled-tools read_file write_file
-   bash web_search`. What remains open is only whether `--approval-policy auto-approve` is
-   acceptable for an unattended run, given the prompt forbids `sudo` and writes are
-   confined to `reports/`, `state/` and `logs/`.
-4. **Digest appetite** — one message/day maximum, or a weekly P2 digest instead?
-5. **Scope** — Mac only, or also the NAS/router from `~/Documents/AI Projects/Homelab/`?
-   (Currently: Mac only.)
-6. **Vulnerability breadth** — Apple + KEV + Homebrew only, or add NVD per installed
-   package? (Currently the three; NVD mapping is noisy on a 208-formula install.)
-7. **Retention** — keep reports forever, or rotate after 90 days? (Currently: forever,
-   they are small and they are the audit trail.)
+1. **Install the launchd job?** Nothing is scheduled yet. This is the one
+   decision that makes the system real, and it creates a persistent background
+   job — so it is the owner's call, not the agent's.
+1. **Delivery time** — 08:00 local, or on first wake after 08:00?
+2. ~~Tool restriction~~ **answered 2026-11-28:** the tool names are confirmed
+   and the unrestricted default is gone — stage 2 runs with `--enabled-tools
+   read_file write_file bash web_search`. What remains open is only whether
+   `--approval-policy auto-approve` is acceptable for an unattended run, given
+   the prompt forbids `sudo` and writes are confined to `reports/`, `state/` and
+   `logs/`.
+1. **Digest appetite** — one message/day maximum, or a weekly P2 digest instead?
+2. **Scope** — Mac only, or also the NAS/router from `~/Documents/AI
+   Projects/Homelab/`? (Currently: Mac only.)
+1. **Vulnerability breadth** — Apple + KEV + Homebrew only, or add NVD per
+   installed package? (Currently the three; NVD mapping is noisy on a
+   208-formula install.)
+1. **Retention** — keep reports forever, or rotate after 90 days? (Currently:
+   forever, they are small and they are the audit trail.)
 
-## 14. Changelog of this checklist
+### 14. Changelog of this checklist
 
 | Date | Change | Provenance |
 |---|---|------|---|

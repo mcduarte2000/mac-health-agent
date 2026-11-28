@@ -1,12 +1,13 @@
 # Maintenance Log
 
-**This file is the machine's memory.** Append-only register of what an agent did,
-learned or observed on this Mac. Read it before acting; extend it before finishing.
+**This file is the machine's memory.** Append-only register of what an agent
+did, learned or observed on this Mac. Read it before acting; extend it before
+finishing.
 
 ## Current baseline
 
-Verified **YYYY-MM-DD**. Update whenever a fact changes; this block describes the machine
-as it is *now*.
+Verified **YYYY-MM-DD**. Update whenever a fact changes; this block describes
+the machine as it is *now*.
 
 | Fact | Value |
 |---|---|
@@ -27,13 +28,11 @@ as it is *now*.
 
 ## Lessons learned
 
-Machine-specific traps that cost time. Add to this list; it is the point of the file.
+Machine-specific traps that cost time. Add to this list; it is the point of the
+file.
 
 ## Entries
 
 ### YYYY-MM-DD HH:MM — Session N: <what>
 
-**Trigger:** …
-**Did:** …
-**Verified by:** …
-**Open:** …
+**Trigger:** … **Did:** … **Verified by:** … **Open:** …

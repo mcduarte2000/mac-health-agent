@@ -1,9 +1,9 @@
 # Attributions
 
-All code in this repository is original to this project (MIT, see [LICENSE](LICENSE)).
-The projects and data sources below inspired ideas, patterns or check lists — we borrowed
-concepts, not code, except where a license explicitly allows it. Each entry says what we
-took and under which license.
+All code in this repository is original to this project (MIT, see
+[LICENSE](LICENSE)). The projects and data sources below inspired ideas,
+patterns or check lists — we borrowed concepts, not code, except where a license
+explicitly allows it. Each entry says what we took and under which license.
 
 | Project / source | License | What we took | Where it shows up |
 |---|---|---|---|
@@ -17,5 +17,5 @@ took and under which license.
 | Apple Support / Apple Developer documentation | proprietary docs, linked not copied | Per-check how-to/source links (FileVault, SIP, Gatekeeper, firewall, Time Machine, XProtect…) | `docs/daily-agent.md` §5 Links column |
 | [Homebrew](https://brew.sh) documentation | BSD-2 | brew command references (outdated, doctor, taps, services, attestations) | UPD/HLT/CFG rows and links |
 
-If you believe something here is missing or mis-attributed, open an issue — this file is
-part of the public contract.
+If you believe something here is missing or mis-attributed, open an issue — this
+file is part of the public contract.

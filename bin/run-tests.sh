@@ -369,6 +369,47 @@ if [ "$nlines" = 1 ] && printf '%s' "$out" | grep -qE '^reports/status-[0-9]{4}-
   ok "$t"
 else bad "$t" "got '$out' (want one existing reports/status-<stamp>.md line)"; fi
 
+# T-27 documentation style (AGENTS.md "Documentation style", Google Markdown guide):
+# every tracked .md — one H1, blank lines around headings, prose <= 80 cols (links,
+# tables, headings, code exempt), fenced code with a language, no trailing
+# whitespace, real numbering in ordered lists
+t="T-27 markdown style lint on all tracked .md"
+lintprog=$(mktemp -t mdlint) || exit 64
+cat >"$lintprog" <<'PYEOF'
+import re, sys
+bad = 0
+for f in sys.stdin.read().split():
+    lines = open(f, encoding='utf-8').read().splitlines()
+    in_code = False; h1 = 0; prev = None; issues = []
+    for i, ln in enumerate(lines, 1):
+        if ln != ln.rstrip(): issues.append(f'{i}: trailing whitespace')
+        if ln.strip().startswith('```'):
+            if not in_code and ln.strip() == '```': issues.append(f'{i}: fence without language')
+            in_code = not in_code; continue
+        if in_code: continue
+        if re.match(r'^#+\s', ln):
+            if re.match(r'^#(?!#)\s', ln): h1 += 1
+            if i > 1 and lines[i-2].strip() != '': issues.append(f'{i}: no blank line before heading')
+        if len(ln) > 80 and not ln.lstrip().startswith(('|', '#')) and 'http' not in ln:
+            issues.append(f'{i}: prose line > 80 chars')
+        m = re.match(r'^(\s*)(\d+)\.\s', ln)
+        if m:
+            if prev and m.group(1) == prev[0] and int(m.group(2)) != prev[1] + 1:
+                issues.append(f'{i}: lazy list numbering')
+            prev = (m.group(1), int(m.group(2)))
+        else:
+            prev = None
+    if h1 != 1: issues.append(f'H1 count = {h1}, want exactly 1')
+    if issues:
+        bad += 1
+        print(f'{f}: ' + '; '.join(issues[:4]))
+sys.exit(1 if bad else 0)
+PYEOF
+out=$(git ls-files '*.md' | python3 "$lintprog")
+rc=$?
+rm -f "$lintprog"
+[ "$rc" = 0 ] && ok "$t" || bad "$t" "$(printf '%s' "$out" | head -3)"
+
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then
   t="T-11 fresh clone: daily-check + status-report + --accept all work"

@@ -1,14 +1,14 @@
 # macOS Health Agent
 
-A small, honest health agent for one Mac: **deterministic checks** produce facts,
-**a bounded AI pass** interprets them, and **silence means healthy**.
+A small, honest health agent for one Mac: **deterministic checks** produce
+facts, **a bounded AI pass** interprets them, and **silence means healthy**.
 
-Built for a machine you actually use — no dashboard, no daemon you cannot read, no
-`curl | bash`. Every check is a shell command with an ID, a pass condition and an exit
-code, so it works offline, in cron, and without an API key. The agent layer is optional
-and costs a bounded number of tokens.
+Built for a machine you actually use — no dashboard, no daemon you cannot read,
+no `curl | bash`. Every check is a shell command with an ID, a pass condition
+and an exit code, so it works offline, in cron, and without an API key. The
+agent layer is optional and costs a bounded number of tokens.
 
-```
+```text
  stage 1  bin/daily-check.sh    read-only · no sudo · ~20 s · JSON + log · exit 0/1/2/3
               │
               ├─► bin/status-report.sh   owner-facing page: security, backup, performance,
@@ -36,8 +36,7 @@ cp -r local.example local          # your machine's data lives here, gitignored
 ./run.command                      # double-click it too; same menu
 ```
 
-Requirements: macOS, `/bin/bash` (3.2 is fine), `jq`, `curl`. Stage 2 additionally needs
-the [Vibe](https://docs.mistral.ai/vibe/code/overview) CLI and an API key.
+Requirements: macOS, `/bin/bash` (3.2 is fine), `jq`, `curl`. Stage 2 additionally needs the [Vibe](https://docs.mistral.ai/vibe/code/overview) CLI and an API key.
 
 Prefer the shell:
 
@@ -67,9 +66,9 @@ Prefer the shell:
 | `local.example/` | Templates for `local/`: machine profile, maintenance log, preferences, hardening checklist |
 | `runbooks/` | Symptom → diagnose → fix → verify → rollback procedures |
 
-Exit codes are the same everywhere: **0** all green, **1** warnings, **2** failures
-(P0/P1), **3** the checks themselves could not run. Use them as a gate; use the report
-for humans.
+Exit codes are the same everywhere: **0** all green, **1** warnings, **2**
+failures (P0/P1), **3** the checks themselves could not run. Use them as a gate;
+use the report for humans.
 
 ## The menu
 
@@ -90,14 +89,14 @@ for humans.
 | 13 | Requirements check / first-run setup (`install.sh --check`) | instant |
 | 14 | Switch the report theme: light / dark / auto (`bin/theme.sh`) | instant |
 
-Accepted risks keep running as checks — they leave the action list and the health score,
-and they are always counted on screen, so nothing gets hidden.
+Accepted risks keep running as checks — they leave the action list and the
+health score, and they are always counted on screen, so nothing gets hidden.
 
 ## The latest status, always at the same path
 
 Every run ends by writing the human page in two formats plus stable aliases:
 
-```
+```text
 reports/latest.md      ← open this (or hand it to an LLM)
 reports/latest.html    ← single file, no JavaScript, colour-coded, section nav,
                          machine-basis header card, ✓/⚠/✖ status icons
@@ -105,18 +104,20 @@ reports/latest.json    ← machine-basis record for the next AI run (serial reda
 reports/status-<stamp>.md / .html / report-<stamp>.json   ← timestamped audit trail
 ```
 
-`bin/daily-run.sh` regenerates them after stage 1, so `latest.*` is always the newest run.
-Formats are configurable via `config.json` → `report.formats` (default `["md","html"]`).
-Every block is a table with a header — Status (✓/⚠/✖ icons), ID, Check, Value, Expected,
-**Recommendation**, **Why**, **Links** (how-to + verifiable source), **Fix by** (`agent` = the
-agent can prepare a safe unprivileged fix; `owner` = needs sudo/GUI/a decision; `—` when OK) —
-and the ACTIONS table adds the observed state and the verify command. Tables use the full
-page width and the Links column keeps `how-to`/`source` on one line. The HTML background
-follows the OS by default — flip it in-page with the ◐ theme button (top right, pure CSS
-checkbox hack, still zero JavaScript), or force it with `bin/theme.sh dark` (or
-`config.json` → `report.theme`). The look uses shadcn/ui-style CSS design tokens
-(light/dark palettes, radius, muted surfaces — MIT, see ATTRIBUTIONS.md). Every section
-lists all its checks, one row per check.
+`bin/daily-run.sh` regenerates them after stage 1, so `latest.*` is always the
+newest run. Formats are configurable via `config.json` → `report.formats`
+(default `["md","html"]`). Every block is a table with a header — Status (✓/⚠/✖
+icons), ID, Check, Value, Expected, **Recommendation**, **Why**, **Links**
+(how-to + verifiable source), **Fix by** (`agent` = the agent can prepare a safe
+unprivileged fix; `owner` = needs sudo/GUI/a decision; `—` when OK) — and the
+ACTIONS table adds the observed state and the verify command. Tables use the
+full page width and the Links column keeps `how-to`/`source` on one line. The
+HTML background follows the OS by default — flip it in-page with the ◐ theme
+button (top right, pure CSS checkbox hack, still zero JavaScript), or force it
+with `bin/theme.sh dark` (or `config.json` → `report.theme`). The look uses
+shadcn/ui-style CSS design tokens (light/dark palettes, radius, muted surfaces —
+MIT, see ATTRIBUTIONS.md). Every section lists all its checks, one row per
+check.
 
 ## Configuration
 
@@ -129,11 +130,12 @@ $EDITOR config.json                     # each section carries a "_comment" expl
 ```
 
 The file is plain JSON plus reserved `"_comment"` keys — that is how it stays
-self-explaining *and* machine-readable: `jq` ignores the comment keys when reading real
-values. **Never put API keys or tokens in it**; credentials belong to Vibe's `~/.vibe/.env`.
+self-explaining *and* machine-readable: `jq` ignores the comment keys when
+reading real values. **Never put API keys or tokens in it**; credentials belong
+to Vibe's `~/.vibe/.env`.
 
-Precedence for every value: **environment variable > `config.json` > built-in default**, so a
-one-off run overrides anything without editing the file, e.g.
+Precedence for every value: **environment variable > `config.json` > built-in
+default**, so a one-off run overrides anything without editing the file, e.g.
 `MYMAC_AGENT_MODEL=mistral-large-4-0 ./run.command full`.
 
 | Section | Keys | Consumed by |
@@ -145,17 +147,18 @@ one-off run overrides anything without editing the file, e.g.
 | `notify` | `title`, `quietHours` (`start`/`end`), `quietHoursExcept` | notifier — quiet hours suppress delivery except `P0` |
 | `schedule` | `hour`, `minute` | the launchd job you install by hand (§12 of the spec) |
 
-`bin/effective-config.sh` (menu option 10) prints the resolved value of every key and exits
-`1` with the parse error if `config.json` is not valid JSON; with no `config.json` the
-scripts use the built-in defaults unchanged.
+`bin/effective-config.sh` (menu option 10) prints the resolved value of every
+key and exits `1` with the parse error if `config.json` is not valid JSON; with
+no `config.json` the scripts use the built-in defaults unchanged.
 
 ## Releases
 
-Versioning is `vMAJOR.MINOR.BUGFIX` and every release carries its date
-(`vX.Y.Z — YYYY-MM-DD`). Each release is documented in
-[docs/releases.md](docs/releases.md) and published to git as an annotated tag plus a GitHub
-release with the same text. Releases are proposed by the agent and approved by the owner —
-never automatic. See [docs/releases.md](docs/releases.md) for the process and the pre-flight
+Versioning is `vMAJOR.MINOR.BUGFIX` and every release carries its date (`vX.Y.Z
+— YYYY-MM-DD`). Each release is documented in
+[docs/releases.md](docs/releases.md) and published to git as an annotated tag
+plus a GitHub release with the same text. Releases are proposed by the agent and
+approved by the owner — never automatic. See
+[docs/releases.md](docs/releases.md) for the process and the pre-flight
 checklist.
 
 ## Documentation
@@ -183,14 +186,14 @@ The repo ships **the agent**; your machine's data never leaves it:
 | `local/` | **no** | machine profile, maintenance history, your preferences, your hardening checklist |
 | `reports/`, `logs/`, `state/` | **no** | run output and dedupe memory |
 
-`.gitignore` enforces it. Nothing in a tracked file may describe a specific machine:
-no serials, hardware UUIDs, tokens, keys, home paths with an account name, or report
-bodies.
+`.gitignore` enforces it. Nothing in a tracked file may describe a specific
+machine: no serials, hardware UUIDs, tokens, keys, home paths with an account
+name, or report bodies.
 
 ## Cost control (stage 2)
 
-The unattended analysis is deliberately cheap. Every lever is an environment variable, so
-you can tune it without editing code:
+The unattended analysis is deliberately cheap. Every lever is an environment
+variable, so you can tune it without editing code:
 
 | Variable | Default | Effect |
 |---|---|---|
@@ -201,29 +204,27 @@ you can tune it without editing code:
 | `MYMAC_AGENT_MAX_TOKENS` | `60000` | cumulative budget for the whole run |
 | `MYMAC_SKIP_AGENT` | unset | set to `1` for stage 1 only |
 
-The prompt itself is part of the budget: it names the three files to read, forbids
-exploring, caps research at two searches, and tells the model not to re-measure facts the
-JSON already holds — including the newest Apple release, which `VUL-01` takes from the
-[SOFA](https://github.com/macadmins/sofa) feed instead of a web search.
+The prompt itself is part of the budget: it names the three files to read, forbids exploring, caps research at two searches, and tells the model not to re-measure facts the JSON already holds — including the newest Apple release, which `VUL-01` takes from the [SOFA](https://github.com/macadmins/sofa) feed instead of a web search.
 
 ## Adding a check
 
-Read `docs/daily-agent.md` §5 first, then add a row with an **ID, a command and a pass
-condition** — a check without all three is prose, not a check. Implement it in
-`bin/daily-check.sh`, record the change in §14, and prefer asserting the *effect*
-(`curl` returns 200) over the *presence* (the process is listed).
+Read `docs/daily-agent.md` §5 first, then add a row with an **ID, a command and
+a pass condition** — a check without all three is prose, not a check. Implement
+it in `bin/daily-check.sh`, record the change in §14, and prefer asserting the
+*effect* (`curl` returns 200) over the *presence* (the process is listed).
 
 ## Status and scope
 
 - Implemented: the SEC, UPD, VUL-01, HLT, BKP, SRV and CFG checks in
   `bin/daily-check.sh`; the report, the launcher, stage 2 and its prompt.
-- Specified, not built: `VUL-02` … `VUL-05` (KEV, Homebrew advisories, vendor versions,
-  not-applicable records) and `SEC-16`/`UPD-02`.
-- Not shipped on purpose: a launchd job (scheduling is your call — see §12 of the spec),
-  any auto-fix, any privileged helper.
+- Specified, not built: `VUL-02` … `VUL-05` (KEV, Homebrew advisories, vendor
+  versions, not-applicable records) and `SEC-16`/`UPD-02`.
+- Not shipped on purpose: a launchd job (scheduling is your call — see §12 of
+  the spec), any auto-fix, any privileged helper.
 
 ## Licence
 
-[MIT](LICENSE) — Copyright (c) 2026 Miguel Duarte. Reuse freely; the agent only ever
-reads your machine, and machine-specific data stays in gitignored `local/`. Ideas borrowed
-from other open-source projects are listed in [ATTRIBUTIONS.md](ATTRIBUTIONS.md).
+[MIT](LICENSE) — Copyright (c) 2026 Miguel Duarte. Reuse freely; the agent only
+ever reads your machine, and machine-specific data stays in gitignored `local/`.
+Ideas borrowed from other open-source projects are listed in
+[ATTRIBUTIONS.md](ATTRIBUTIONS.md).

@@ -1,8 +1,9 @@
 # Bug History — every bug found in this project and how it was fixed
 
-Append-only. Newest last. Each row: what was wrong, how it showed up, the fix, and how
-the fix was verified. Sources: `docs/daily-agent.md` §14 changelog, the session commits,
-and `local/maintenance-log.md` (private). This file contains no machine data.
+Append-only. Newest last. Each row: what was wrong, how it showed up, the fix,
+and how the fix was verified. Sources: `docs/daily-agent.md` §14 changelog, the
+session commits, and `local/maintenance-log.md` (private). This file contains no
+machine data.
 
 | Date | Where | Symptom | Root cause | Fix | Verified by |
 |---|---|---|---|---|---|
@@ -36,6 +37,7 @@ and `local/maintenance-log.md` (private). This file contains no machine data.
 | 2026-11-28 | report (md/html) | "HARDENING CHECKLIST — local/..." unclear what the numbers mean | plain text lines `Phase · 10/13` under a file-path title | section retitled "owner progress in …" and rendered as a Phase/Progress table with a TOTAL row | live run |
 
 ## Rule that came out of this list
+
 | 2026-11-28 | tests | duplicate check emissions (CFG-02 class) were invisible to the suite — `list-checks.sh` compares ID **sets**, so emitting the same ID twice does not show up as drift | fresh-clone test now runs `jq … | sort \| uniq -d` over the emitted JSON and fails on any duplicate | T-11 (mutation-tested: a re-added `emit SRV-02` duplicate makes it fail with rc7=0) |
 | 2026-11-28 | tests | a spec row corrupted into 11 cells with an empty first cell was only caught as vague "drift" — `list-checks.sh` flags rows with **fewer** than 10 cells, never more | T-18 validates the exact shape: exactly 10 cells and the ID in the first cell | T-18 (mutation-tested: re-adding the mangled row fails with the row number) |
 
@@ -49,6 +51,7 @@ and `local/maintenance-log.md` (private). This file contains no machine data.
 | 2026-11-28 | tests | five test defects found by the final audit: T-06 hardcoded `mistral-medium-3.5` (a default change would fail it); T-12 grepped `cells, expected 8` while the message says 10; T-03 created an unused temp file and ignored the generator's exit code; T-15 always restored theme=auto, discarding a forced theme; the new T-09 ordering assertion was inverted | assertions coupled to values/messages instead of behaviour | value-agnostic default check, `cells, expected` prefix, rc checked, original theme restored, ordering logic fixed | full suite green (25 tests) plus one mutation per lock |
 
 | 2026-11-28 | run.command / status-report | "open Vibe primed with the report" always failed with "ERROR: could not generate the status report" | `status-report.sh --quiet` printed the .md **and** .html paths on one line (violating REQ-RPT-06), so `md=$(…)` held two words and `[ -f "$md" ]` was false | `--quiet` prints only the .md path; `run_vibe` also takes `${md%% *}` defensively | T-26 (quiet contract) + `run.command vibe` exercised with a stub `vibe` binary: state line printed, @-mention received as one token |
-Every fix above was found by **running the thing**, not by reading it. The regression
-suite (`docs/tests.md`) exists so each of these stays fixed: if a fix regresses, a test
-fails, not a user.
+| 2026-11-28 | docs | tracked .md files violated the project style: multiple H1s, ragged >80-col prose, bare code fences, lazy `1.` list numbering; no rule existed in AGENTS.md | style was never codified, and nothing checked it | AGENTS.md gained a Documentation style section (Google Markdown guide + Why/What/How for human docs); all 16 .md files reflowed to comply; T-27 lints them on every run; list-checks.sh emits compliant checks.md | T-27, mutation-tested (extra H1 / long line / trailing space each fail the lint). The first T-27 draft read its file list from a heredoc that stole python's stdin and passed vacuously — fixed by piping the list into a temp program file |
+Every fix above was found by **running the thing**, not by reading it. The
+regression suite (`docs/tests.md`) exists so each of these stays fixed: if a fix
+regresses, a test fails, not a user.
