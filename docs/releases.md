@@ -44,20 +44,27 @@ entry in this file carries the same date. Example: `v1.2.3 — 2026-11-28`.
    ```
 4. **Register.** Append the row to the table below in the same commit as the release notes.
 
-### One-time prerequisites (owner, blast radius)
+### One-time prerequisites — status 2026-11-28
 
-The remote is chosen: **https://github.com/mcduarte2000/mac-health-agent** — the GitHub repo
-already exists (verified 2026-11-28 via `gh api repos/mcduarte2000/mac-health-agent`, public,
-owned by `mcduarte2000`). The folder is not a local git repository yet, and **nothing is
-pushed until the owner says the work is done**. When that happens:
+Done: the GitHub repo exists and is public (`gh api repos/mcduarte2000/mac-health-agent`),
+the local repo is initialised, `origin` is
+`https://github.com/mcduarte2000/mac-health-agent.git`, and the **first push went to `dev`**
+(commit `d8666e1`, 21 files, verified with `git ls-remote` and the GitHub branches API).
 
-```bash
-git init && git add -A && git commit -m "initial import"
-git remote add origin https://github.com/mcduarte2000/mac-health-agent.git
-git push -u origin <branch>          # only on the owner's explicit go-ahead
-```
+Remaining, owner-gated: every further push, every tag, every `gh release create`. The agent
+asks before each one.
 
-The agent will not push, tag or create a release without an explicit go-ahead.
+## Branch strategy
+
+- **`dev` is the working branch.** All work lands there; the first push (`d8666e1`,
+  2026-11-28) created it on `origin`.
+- `main` is created from `dev` when the first release is cut, so the released state is
+  always a tagged commit.
+- Tags and GitHub releases are created **from `dev`, after owner approval of the release
+  text** — the tag message and the release notes are identical.
+- Pre-flight before every push or tag (run, don't assume):
+  `git status --porcelain` shows only intended files, and
+  `git check-ignore local reports logs state config.json` lists all five.
 
 ## Release text template
 
@@ -80,4 +87,4 @@ One-line summary.
 
 | Version | Date | Highlights | Tag |
 |---|---|---|---|
-| — | — | no releases yet; `v1.0.0 — 2026-11-28` proposed, pending owner approval; nothing pushed | — |
+| — | — | no releases yet; `v1.0.0 — 2026-11-28` proposed, pending owner approval. First push to `dev` done (`d8666e1`, 2026-11-28) | — |
