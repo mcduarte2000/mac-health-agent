@@ -1,0 +1,111 @@
+#!/bin/bash
+# daily-run.sh — the scheduled entry point for the daily health agent.
+#
+# Two stages, one log (docs/daily-agent.md §0 and §12):
+#   stage 1  bin/daily-check.sh            deterministic, read-only, ~20 s
+#   stage 2  vibe -p prompts/daily-agent.md  judgement + research, bounded
+#
+# Usage:
+#   bin/daily-run.sh              # both stages
+#   bin/daily-run.sh --no-agent   # stage 1 only (safe, free, useful for testing)
+#
+# Stage 2 is tuned for cost, because it runs unattended:
+#   All stage-2 knobs can also live in config.json (see config.example.json, section
+#   "agent"): env var > config.json > built-in default. MYMAC_AGENT_MODEL etc. still win.
+#   MYMAC_AGENT_THINKING  thinking level, default "low" — reasoning tokens are the
+#                         single biggest lever on a bounded analysis task
+#   MYMAC_AGENT_TOOLS     tools it may use, default "read_file write_file bash web_search".
+#                         Tool schemas are sent on every request, so a short list is a
+#                         direct input-token saving; it also keeps skills, subagents,
+#                         cron and ask-user-question out of an unattended run.
+#   MYMAC_AGENT_MAX_TURNS   default 12
+#   MYMAC_AGENT_MAX_TOKENS  cumulative budget for the whole run, default 60000
+#   MYMAC_VIBE_ARGS         full override of the stage-2 arguments
+#   MYMAC_SKIP_AGENT=1      same as --no-agent
+#
+# Exit: stage-1 code if stage 2 is skipped, otherwise stage-2 code.
+
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$ROOT/bin/lib-config.sh"
+mkdir -p "$ROOT/logs" "$ROOT/reports" "$ROOT/state" || exit 3
+LOG="$ROOT/logs/daily-run.log"
+stamp() { date '+%Y-%m-%d %H:%M:%S'; }
+
+skip_agent=0
+[ "${1:-}" = "--no-agent" ] && skip_agent=1
+[ "${MYMAC_SKIP_AGENT:-0}" = "1" ] && skip_agent=1
+[ "$(cfg_bool '.agent.skipAgent' false)" = true ] && skip_agent=1
+
+# Precedence for every knob: environment variable > config.json > built-in default.
+AGENT_MODEL="${MYMAC_AGENT_MODEL:-$(cfg '.agent.model' 'mistral-medium-3.5')}"
+AGENT_THINKING="${MYMAC_AGENT_THINKING:-$(cfg '.agent.thinking' 'low')}"
+AGENT_TOOLS_DEFAULT="$(cfg '.agent.tools | join(" ")' 'read_file write_file bash web_search')"
+AGENT_MAX_TURNS="${MYMAC_AGENT_MAX_TURNS:-$(cfg '.agent.maxTurns' 12)}"
+AGENT_MAX_TOKENS="${MYMAC_AGENT_MAX_TOKENS:-$(cfg '.agent.maxTokens' 60000)}"
+AGENT_TIME_LIMIT="$(cfg '.agent.timeLimitSec' 900)"
+
+echo "=== run $(stamp) ===" >>"$LOG"
+
+# ---------------------------------------------------------------- stage 1
+"$ROOT/bin/daily-check.sh" --quiet >>"$LOG" 2>&1
+rc=$?
+echo "$(stamp) stage1 exit=$rc" >>"$LOG"
+
+if [ "$rc" -eq 3 ]; then
+  # The script itself could not run — that is a P1 for the owner.
+  "$ROOT/bin/notify.sh" "Mac health agent" "P1: the base checks did not run today. See logs/daily-run.log." || true
+  echo "$(stamp) stage1 FAILED, notified" >>"$LOG"
+  exit 3
+fi
+
+report=$(ls -t "$ROOT"/reports/checks-*.json 2>/dev/null | head -1)
+echo "$(stamp) report=$report" >>"$LOG"
+
+if [ "$skip_agent" -eq 1 ]; then
+  echo "$(stamp) stage2 skipped (--no-agent)" >>"$LOG"
+  exit "$rc"
+fi
+
+# ---------------------------------------------------------------- stage 2
+if ! command -v vibe >/dev/null 2>&1; then
+  echo "$(stamp) stage2 SKIPPED: vibe not installed" >>"$LOG"
+  exit "$rc"
+fi
+
+# Unattended runs cannot answer an approval prompt, so auto-approve is required. The
+# mitigations are the strict prompt (read-only, no sudo, writes confined to reports/,
+# state/ and logs/), the token budget and the tool allowlist — not hope.
+default_args=(--prompt-file "$ROOT/prompts/daily-agent.md"
+              --workdir "$ROOT"
+              --trust
+              --output text
+              --approval-policy auto-approve
+              --thinking "$AGENT_THINKING"
+              --max-turns "$AGENT_MAX_TURNS"
+              --max-tokens "$AGENT_MAX_TOKENS"
+              --time-limit "$AGENT_TIME_LIMIT")
+
+# A cheap alias for a bounded analysis task instead of the interactive default
+# (config.json agent.model, env MYMAC_AGENT_MODEL wins).
+default_args+=(--model "$AGENT_MODEL")
+
+for t in ${MYMAC_AGENT_TOOLS:-$AGENT_TOOLS_DEFAULT}; do
+  default_args+=(--enabled-tools "$t")
+done
+
+# shellcheck disable=SC2206
+args=(${MYMAC_VIBE_ARGS:-"${default_args[@]}"})
+echo "$(stamp) stage2 start model=$AGENT_MODEL thinking=$AGENT_THINKING config=$CFG_FILE" >>"$LOG"
+
+vibe "${args[@]}" >>"$LOG" 2>&1
+rc2=$?
+echo "$(stamp) stage2 exit=$rc2" >>"$LOG"
+
+if [ "$rc2" -ne 0 ]; then
+  # Budget exhausted or the run broke. One message, not a stream.
+  "$ROOT/bin/notify.sh" "Mac health agent" "P1: today's analysis did not finish (exit $rc2). See logs/daily-run.log." || true
+fi
+
+exit "$rc2"

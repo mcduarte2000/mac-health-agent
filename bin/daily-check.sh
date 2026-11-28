@@ -1,0 +1,477 @@
+#!/bin/bash
+# daily-check.sh — deterministic, read-only health checks for this Mac.
+#
+# Stage 1 of the daily agent: runs without sudo, without an LLM, and without network
+# access except where a check explicitly needs it (softwareupdate, curl localhost).
+# Writes a machine-readable JSON report and a human log; the AI agent (stage 2) reads
+# the JSON, interprets it, researches vulnerabilities, and notifies.
+#
+# Contract: see docs/daily-agent.md §0. Exit codes: 0 all pass, 1 warnings,
+# 2 failures (P0-class), 3 the script itself could not complete.
+#
+# Usage: bin/daily-check.sh [--quiet]
+
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$ROOT/bin/lib-config.sh"
+SKIP_CHECKS=$(cfg '.checks.skip | join(",")' '')
+REPORTS="$ROOT/reports"
+LOGS="$ROOT/logs"
+STATE="$ROOT/state"
+mkdir -p "$REPORTS" "$LOGS" "$STATE" || exit 3
+
+STAMP="$(date +%Y-%m-%d-%H%M)"
+TODAY="$(date +%Y-%m-%d)"
+TMP="$(mktemp -t dailycheck)" || exit 3
+trap 'rm -f "$TMP"' EXIT
+
+started=$(date +%s)
+QUIET=0
+[ "${1:-}" = "--quiet" ] && QUIET=1
+
+# ---------------------------------------------------------------- helpers
+# emit <id> <status> <value> <expected> <detail>
+emit() {
+  local id="$1" status="$2" value="${3:-}" expected="${4:-}" detail="${5:-}"
+  # checks.skip from config.json: a skipped ID emits no row at all
+  case ",${SKIP_CHECKS}," in *",$id,"*) return 0 ;; esac
+  # TSV is the wire format; strip tabs/newlines so the record cannot break.
+  value=$(printf '%s' "$value" | tr '\t\n' '  ' | cut -c1-400)
+  expected=$(printf '%s' "$expected" | tr '\t\n' '  ' | cut -c1-200)
+  detail=$(printf '%s' "$detail" | tr '\t\n' '  ' | cut -c1-500)
+  printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$status" "$value" "$expected" "$detail" >>"$TMP"
+}
+
+# have <command> — true if the binary exists
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# unverified <id> <reason> <command-the-owner-can-run>
+unverified() { emit "$1" "unverified" "unknown" "n/a" "$2 — owner: $3"; }
+
+# ---------------------------------------------------------------- SEC
+if have fdesetup; then
+  if fdesetup status 2>/dev/null | grep -q "FileVault is On"; then
+    emit SEC-01 pass "on" "on" "fdesetup status"
+  else
+    emit SEC-01 fail "off" "on" "FileVault must be on: sudo fdesetup enable"
+  fi
+else
+  unverified SEC-01 "fdesetup missing" "fdesetup status"
+fi
+
+if csrutil status 2>/dev/null | grep -q "enabled"; then
+  emit SEC-02 pass "enabled" "enabled" "csrutil status"
+else
+  emit SEC-02 fail "$(csrutil status 2>/dev/null)" "enabled" "SIP must stay enabled"
+fi
+
+if spctl --status 2>/dev/null | grep -q "assessments enabled"; then
+  emit SEC-03 pass "enabled" "enabled" "spctl --status"
+else
+  emit SEC-03 warn "disabled" "enabled" "spctl --status"
+fi
+
+FW=/usr/libexec/ApplicationFirewall/socketfilterfw
+if [ -x "$FW" ]; then
+  if "$FW" --getglobalstate 2>/dev/null | grep -qi "enabled"; then
+    emit SEC-04 pass "enabled" "enabled" "socketfilterfw --getglobalstate"
+  else
+    emit SEC-04 fail "disabled" "enabled" "sudo socketfilterfw --setglobalstate on"
+  fi
+  if "$FW" --getstealthmode 2>/dev/null | grep -qi "enabled"; then
+    emit SEC-05 pass "enabled" "enabled" "stealth mode on"
+  else
+    emit SEC-05 warn "disabled" "enabled" "sudo socketfilterfw --setstealthmode on"
+  fi
+  # Orphaned path rules. Traps documented in docs/daily-agent.md §5.1:
+  # trailing space per line, %20 encoding, ephemeral paths.
+  # NB: bash 3.2 (macOS) cannot parse `case` inside $( ... ) — use [[ ]] here.
+  orphans=$("$FW" --listapps 2>/dev/null | grep -E "^[0-9]+ : " \
+    | sed 's/^[0-9]* : //; s/[[:space:]]*$//' \
+    | while IFS= read -r p; do
+        [ -z "$p" ] && continue
+        [[ "$p" == /* ]] || continue
+        dec=$(printf '%s' "$p" | sed 's/%20/ /g')
+        [[ "$dec" == /private/var/folders/* ]] && continue
+        [[ "$dec" == /Library/SystemExtensions/* ]] && continue
+        [ -e "$dec" ] || echo "$dec"
+      done)
+  n_orphans=$(printf '%s' "$orphans" | grep -c . || true)
+  if [ "$n_orphans" -eq 0 ]; then
+    emit SEC-06 pass "0" "0" "no orphaned firewall path rules"
+  else
+    emit SEC-06 warn "$n_orphans" "0" "orphaned: $(printf '%s' "$orphans" | tr '\n' ';')"
+  fi
+else
+  unverified SEC-06 "socketfilterfw missing" "ls /usr/libexec/ApplicationFirewall"
+fi
+
+guest=$(defaults read /Library/Preferences/com.apple.loginwindow GuestEnabled 2>/dev/null || echo "0")
+if [ "$guest" = "0" ]; then
+  emit SEC-07 pass "0" "0" "guest account disabled"
+else
+  emit SEC-07 warn "1" "0" "guest account enabled"
+fi
+
+if defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser >/dev/null 2>&1; then
+  emit SEC-08 fail "$(defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser 2>/dev/null)" "absent" "autologin is set"
+else
+  emit SEC-08 pass "absent" "absent" "no autologin"
+fi
+
+# Listening sockets: report anything not bound to loopback for the agent to judge.
+listeners=$(lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR>1{print $1" "$9}' | sort -u)
+wide=$(printf '%s\n' "$listeners" | grep -cE '\*:|0\.0\.0\.0:\[' || true)
+emit SEC-09 info "$wide non-loopback" "review" "$(printf '%s' "$listeners" | tr '\n' ';')"
+
+if pgrep -fl vncserver >/dev/null 2>&1; then
+  emit SEC-10 warn "running" "stopped" "RealVNC server is running"
+else
+  emit SEC-10 pass "stopped" "stopped" "no VNC server process"
+fi
+
+unverified SEC-11 "needs root" "sudo fdesetup haspersonalrecoverykey"
+unverified SEC-12 "needs root" "sudo sysadminctl -secureTokenStatus \$USER"
+
+# SEC-13: distrusted roots in the system bundle (macOS-owned; only an OS update fixes it)
+if [ -r /etc/ssl/cert.pem ] && have openssl; then
+  bad_ca=$(openssl crl2pkcs7 -nocrl -certfile /etc/ssl/cert.pem 2>/dev/null \
+    | openssl pkcs7 -print_certs -noout 2>/dev/null \
+    | grep -Eci "^subject=.*(AAA Certificate Services|emSign ECC Root CA - G3)" || true)
+  if [ "$bad_ca" -eq 0 ]; then
+    emit SEC-13 pass "0" "0" "no distrusted roots in /etc/ssl/cert.pem"
+  else
+    emit SEC-13 warn "$bad_ca" "0" "distrusted roots present; brew bundle at /opt/homebrew/etc/ca-certificates/cert.pem is the clean one"
+  fi
+else
+  unverified SEC-13 "cannot read bundle" "openssl crl2pkcs7 -nocrl -certfile /etc/ssl/cert.pem"
+fi
+
+dns_local=$(scutil --dns 2>/dev/null | grep -c "nameserver\[0\] : 127.0.0.1" || true)
+if [ "$dns_local" -gt 0 ]; then
+  emit SEC-14 pass "$dns_local" ">0" "local resolver present (NextDNS)"
+else
+  emit SEC-14 warn "0" ">0" "no local DNS resolver"
+fi
+
+bad_keys=""
+for f in "$HOME"/.ssh/*; do
+  [ -f "$f" ] || continue
+  case "$(head -1 "$f" 2>/dev/null)" in
+    *"PRIVATE KEY"*)
+      p=$(stat -f %Lp "$f" 2>/dev/null)
+      [ "$p" = "600" ] || bad_keys="$bad_keys$(basename "$f"):$p "
+      ;;
+  esac
+done
+if [ -z "$bad_keys" ]; then
+  emit SEC-15 pass "ok" "600" "private keys are 600"
+else
+  emit SEC-15 warn "$bad_keys" "600" "chmod 600 the listed keys"
+fi
+
+# SEC-16 — apps in /Applications carrying the quarantine flag. The *diff* against the
+# baseline belongs to stage 2/state; stage 1 measures the count and the newest app.
+q_count=0
+q_apps=""
+for app in /Applications/*.app; do
+  [ -e "$app" ] || continue
+  if xattr -l "$app" 2>/dev/null | grep -q 'com.apple.quarantine'; then
+    q_count=$((q_count + 1))
+    q_apps="$q_apps $(basename "$app")"
+  fi
+done
+newest_app=$(find /Applications -maxdepth 1 -name '*.app' -exec stat -f '%m %N' {} \; 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
+emit SEC-16 info "$q_count quarantined; newest: ${newest_app:-none}" "baseline" "quarantine-flagged apps in /Applications:${q_apps:- none}"
+
+# ---------------------------------------------------------------- UPD
+if have softwareupdate; then
+  rec=$(softwareupdate --list 2>/dev/null | grep -c "Recommended: YES" || true)
+  if [ "${rec:-0}" -eq 0 ]; then
+    emit UPD-01 pass "0" "0" "no recommended updates pending"
+  else
+    emit UPD-01 warn "$rec" "0" "softwareupdate --list — see reports for detail"
+  fi
+else
+  unverified UPD-01 "softwareupdate missing" "softwareupdate --list"
+fi
+
+if have brew; then
+  outdated=$(brew outdated --quiet 2>/dev/null | grep -c . || true)
+  openssl_open=$(brew outdated --quiet 2>/dev/null | grep -cx "openssl@3" || true)
+  real_outdated=$((outdated - openssl_open))
+  if [ "$real_outdated" -le 10 ]; then
+    emit UPD-03 pass "$real_outdated" "<=10" "excluding openssl@3 (pinned by decision)"
+  else
+    emit UPD-03 warn "$real_outdated" "<=10" "brew outdated --quiet"
+  fi
+  if [ "$openssl_open" -eq 1 ]; then
+    emit CFG-03 info "open" "decided" "openssl@3 shows outdated (installed 3.6.4 > formula 3.5.9)"
+  else
+    emit CFG-03 pass "settled" "decided" "openssl@3 no longer flagged"
+  fi
+  cask=$(brew outdated --cask --quiet 2>/dev/null | grep -c . || true)
+  if [ "$cask" -eq 0 ]; then
+    emit UPD-04 pass "0" "0" "casks current"
+  else
+    emit UPD-04 warn "$cask" "0" "$(brew outdated --cask --quiet 2>/dev/null | tr '\n' ' ')"
+  fi
+  docwarn=$(brew doctor 2>&1 | grep -c "^Warning:" || true)
+  emit UPD-05 info "$docwarn" "allowlist" "brew doctor warnings — agent compares with allowlist"
+  brew --version 2>/dev/null | head -1 >/dev/null
+else
+  unverified UPD-03 "brew missing" "brew outdated --quiet | wc -l"
+fi
+
+xprotect=$(pkgutil --pkgs 2>/dev/null | grep -ci xprotect || true)
+emit UPD-06 info "$xprotect" "increasing" "XProtect config packages installed"
+
+# ---------------------------------------------------------------- VUL
+# SOFA (macadmins/sofa) mirrors Apple's security releases as JSON: one request gives the
+# newest release for our macOS major, its build, and the CVE list with the
+# actively-exploited flag. That makes VUL-01 a fact instead of a web search. Being
+# offline is a valid outcome — it degrades to `unverified`, never to a guess.
+SOFA_URL="${MYMAC_SOFA_URL:-$(cfg '.sofa.url' 'https://sofafeed.macadmins.io/v2/macos_data_feed.json')}"
+SOFA_TIMEOUT="$(cfg '.sofa.timeoutSec' 12)"
+if have curl && have jq; then
+  inst_v=$(sw_vers -productVersion)
+  inst_b=$(sw_vers -buildVersion)
+  major=${inst_v%%.*}
+  feed=$(curl -s -m "$SOFA_TIMEOUT" "$SOFA_URL" 2>/dev/null)
+  sofa=""
+  if [ -n "$feed" ] && printf '%s' "$feed" | jq -e '.OSVersions' >/dev/null 2>&1; then
+    sofa=$(printf '%s' "$feed" | jq -r --arg major "$major" '
+      [ .OSVersions[] | select(.Latest.ProductVersion | startswith($major + ".")) ] | first
+      | if . == null then "none" else
+          .Latest as $l | (.SecurityReleases[0]) as $r
+          | [ $l.ProductVersion, $l.Build, ($l.ReleaseDate[0:10]),
+              (($r.CVEs // []) | length),
+              ([($r.CVEs // [])[] | select(.ActivelyExploited == true)] | length) ]
+          | @tsv
+        end' 2>/dev/null)
+  fi
+  if [ -z "$feed" ]; then
+    unverified VUL-01 "SOFA feed unreachable" "curl -s $SOFA_URL | jq '.OSVersions[0].Latest'"
+  elif ! printf '%s' "$feed" | jq -e '.OSVersions' >/dev/null 2>&1; then
+    unverified VUL-01 "SOFA feed returned invalid JSON" "curl -s $SOFA_URL | jq -e '.OSVersions'"
+  elif [ -z "$sofa" ] || [ "$sofa" = "none" ]; then
+    unverified VUL-01 "no SOFA entry for macOS $major" "curl -s $SOFA_URL | jq '.OSVersions[].Latest.ProductVersion'"
+  else
+    latest_v=$(printf '%s' "$sofa" | cut -f1)
+    latest_b=$(printf '%s' "$sofa" | cut -f2)
+    released=$(printf '%s' "$sofa" | cut -f3)
+    cves=$(printf '%s' "$sofa" | cut -f4)
+    expl=$(printf '%s' "$sofa" | cut -f5)
+    case "$expl" in ''|*[!0-9]*) expl=0 ;; esac
+    summary="newest $latest_v/$latest_b ($released) · $cves CVEs in it, $expl actively exploited"
+    if [ "$inst_v" = "$latest_v" ] && [ "$inst_b" = "$latest_b" ]; then
+      emit VUL-01 pass "$inst_v/$inst_b" "newest" "$summary"
+    elif [ "$inst_v" = "$latest_v" ]; then
+      emit VUL-01 warn "$inst_v/$inst_b" "$latest_v/$latest_b" "same version, different build — verify: $summary"
+    elif [ "$expl" -gt 0 ]; then
+      emit VUL-01 fail "$inst_v/$inst_b" "$latest_v/$latest_b" "behind a release with exploited CVEs — $summary"
+    else
+      emit VUL-01 warn "$inst_v/$inst_b" "$latest_v/$latest_b" "newer release available — $summary"
+    fi
+  fi
+else
+  unverified VUL-01 "curl or jq missing" "curl -s $SOFA_URL | jq '.OSVersions[0].Latest'"
+fi
+
+# ---------------------------------------------------------------- HLT
+# Precise, not df -h's rounded integer: 13.0% free must not round up to "15 / pass".
+# df -k gives 1K blocks; compute used percent from the raw numbers (floored).
+disk_k=$(df -k /System/Volumes/Data 2>/dev/null | awk 'NR==2{print $2, $4}')
+total_k=${disk_k%% *}
+free_k=${disk_k##* }
+used_pct=$(awk -v t="${total_k:-0}" -v f="${free_k:-0}" 'BEGIN{ if (t>0) printf "%d", ((t-f)/t)*100; else print 100 }')
+free_pct=$((100 - used_pct))
+if [ "$free_pct" -lt 5 ]; then
+  emit HLT-01 fail "$free_pct" ">=15" "disk critically full (${used_pct}% used)"
+elif [ "$free_pct" -lt 15 ]; then
+  emit HLT-01 warn "$free_pct" ">=15" "disk low (${used_pct}% used)"
+else
+  emit HLT-01 pass "$free_pct" ">=15" "disk free percent"
+fi
+
+swap=$(sysctl -n vm.swapusage 2>/dev/null || echo "")
+swap_pct=0
+if [ -n "$swap" ]; then
+  s_total=$(printf '%s' "$swap" | sed -E 's/total = ([0-9.]+)M.*/\1/')
+  s_used=$(printf '%s' "$swap" | sed -E 's/.*used = ([0-9.]+)M.*/\1/')
+  swap_pct=$(awk -v u="$s_used" -v t="$s_total" 'BEGIN{ if (t>0) printf "%d", (u/t)*100; else print 0 }')
+fi
+if [ "$swap_pct" -ge 95 ]; then
+  emit HLT-02 fail "$swap_pct" "<80" "swap saturated: $swap"
+elif [ "$swap_pct" -ge 80 ]; then
+  emit HLT-02 warn "$swap_pct" "<80" "swap pressure: $swap"
+else
+  emit HLT-02 pass "$swap_pct" "<80" "swap used percent"
+fi
+
+up_raw=$(uptime 2>/dev/null)
+up_days=$(printf '%s' "$up_raw" | sed -nE 's/.* up ([0-9]+) days.*/\1/p')
+[ -z "$up_days" ] && up_days=0
+if [ "$up_days" -ge 90 ]; then
+  emit HLT-03 warn "$up_days" "<30" "uptime days"
+elif [ "$up_days" -ge 30 ]; then
+  emit HLT-03 warn "$up_days" "<30" "uptime days — a restart clears swap"
+else
+  emit HLT-03 pass "$up_days" "<30" "uptime days"
+fi
+
+smart=$(diskutil info disk0 2>/dev/null | awk -F: '/SMART Status/{gsub(/^ +| +$/,"",$2); print $2}')
+if [ "$smart" = "Verified" ]; then
+  emit HLT-04 pass "$smart" "Verified" "SSD SMART status"
+else
+  emit HLT-04 fail "${smart:-unknown}" "Verified" "diskutil info disk0"
+fi
+
+batt_cap=$(system_profiler SPPowerDataType 2>/dev/null | awk -F: '/Maximum Capacity/{gsub(/[ %]/,"",$2); print $2}')
+batt_cond=$(system_profiler SPPowerDataType 2>/dev/null | awk -F: '/Condition:/{gsub(/^ +| +$/,"",$2); print $2}')
+if [ "${batt_cap:-100}" -ge 80 ] && [ "${batt_cond:-Normal}" = "Normal" ]; then
+  emit HLT-05 pass "${batt_cap}%/${batt_cond}" ">=80%/Normal" "battery"
+elif [ -n "${batt_cap:-}" ]; then
+  emit HLT-05 warn "${batt_cap}%/${batt_cond}" ">=80%/Normal" "battery capacity or condition degraded"
+else
+  unverified HLT-05 "no battery data" "system_profiler SPPowerDataType"
+fi
+
+if pmset -g therm 2>/dev/null | grep -q "CPU_Speed_Limit"; then
+  emit HLT-06 warn "throttling" "100" "$(pmset -g therm 2>/dev/null | grep CPU_Speed_Limit | tr -d ' ')"
+else
+  emit HLT-06 pass "ok" "100" "no thermal throttling recorded"
+fi
+
+crashes=$(find "$HOME/Library/Logs/DiagnosticReports" -name "*.ips" -mtime -2 2>/dev/null | grep -c . || true)
+if [ "$crashes" -gt 0 ]; then
+  emit HLT-07 warn "$crashes" "0" "crash reports in the last 48h"
+else
+  emit HLT-07 pass "0" "0" "no recent crash reports"
+fi
+
+load1=$(sysctl -n vm.loadavg 2>/dev/null | tr -d '{}' | awk '{print $1}')
+cores=$(sysctl -n hw.ncpu 2>/dev/null || echo 8)
+# Single sample, not the spec's two samples 60 s apart — that would double stage 1's
+# runtime. Recorded in §14.
+load1=$(sysctl -n vm.loadavg 2>/dev/null | awk '{gsub(/[{}]/,""); print $1}')
+cores=$(sysctl -n hw.ncpu 2>/dev/null || echo 1)
+load1=${load1:-0}
+if awk -v l="$load1" -v c="$cores" 'BEGIN{exit !(l > 2*c)}'; then
+  emit HLT-08 warn "${load1}/${cores}" "<2x cores" "1-min load above 2x cores (single sample)"
+else
+  emit HLT-08 pass "${load1}/${cores}" "<2x cores" "1-min load (single sample)"
+fi
+
+# ---------------------------------------------------------------- BKP
+dest=$(tmutil destinationinfo 2>/dev/null)
+if printf '%s' "$dest" | grep -q "Kind *: *Local"; then
+  emit BKP-01 fail "local only" "external" "only a local Time Machine destination exists"
+elif printf '%s' "$dest" | grep -q "Name"; then
+  emit BKP-01 pass "$(printf '%s' "$dest" | awk -F: '/Name/{gsub(/^ +/,"",$2); print $2; exit}')" "external" "Time Machine destination present"
+else
+  emit BKP-01 fail "none" "external" "no Time Machine destination configured"
+fi
+
+latest=$(tmutil latestbackup 2>/dev/null || echo "")
+if [ -n "$latest" ]; then
+  bdate=$(printf '%s' "$latest" | sed -nE 's/.*\/([0-9]{4}-[0-9]{2}-[0-9]{2})-([0-9]{6}).*/\1 \2/p')
+  if [ -n "$bdate" ]; then
+    bts=$(date -j -f "%Y-%m-%d %H%M%S" "$bdate" +%s 2>/dev/null || echo 0)
+    age_h=$(( ( $(date +%s) - bts ) / 3600 ))
+    if [ "$age_h" -gt 168 ]; then
+      emit BKP-02 fail "$age_h" "<=48" "latest backup is ${age_h}h old"
+    elif [ "$age_h" -gt 48 ]; then
+      emit BKP-02 warn "$age_h" "<=48" "latest backup is ${age_h}h old"
+    else
+      emit BKP-02 pass "$age_h" "<=48" "backup age in hours"
+    fi
+  fi
+else
+  emit BKP-02 fail "none" "<=48" "no backups found at all"
+fi
+
+if tmutil isexcluded "$HOME/Pictures" 2>/dev/null | grep -q "\[Excluded\]"; then
+  emit BKP-04 warn "excluded" "included" "Pictures is excluded from backup"
+else
+  emit BKP-04 pass "included" "included" "Pictures is in the backup set"
+fi
+
+# ---------------------------------------------------------------- SRV
+code=$(curl -s -m 3 -o /dev/null -w "%{http_code}" http://127.0.0.1:8384/ 2>/dev/null || echo "000")
+if [ "$code" = "200" ]; then
+  emit SRV-01 pass "$code" "200" "syncthing responding"
+else
+  emit SRV-01 warn "$code" "200" "syncthing not answering on 8384"
+fi
+
+started_services=$(brew services list 2>/dev/null | awk '$2=="started"{print $1}' | tr '\n' ' ')
+emit SRV-02 info "${started_services:-none}" "expected" "brew services started"
+
+n_agents=$(ls -1 "$HOME/Library/LaunchAgents" 2>/dev/null | wc -l | tr -d ' ')
+emit SRV-03 info "$n_agents" "expected" "user launch agents (diff against state)"
+
+items=$(osascript -e 'tell application "System Events" to get the name of every login item' 2>/dev/null || echo "")
+if [ -z "$items" ]; then
+  unverified SRV-04 "osascript/Automation permission" "osascript -e 'tell application \"System Events\" to get the name of every login item'"
+else
+  emit SRV-04 info "$(printf '%s' "$items" | tr ',' ';')" "expected" "login items"
+fi
+
+if have docker && docker info >/dev/null 2>&1; then
+  emit SRV-05 info "$(docker ps -q 2>/dev/null | grep -c . || echo 0)" "expected" "running containers"
+else
+  emit SRV-05 info "daemon down" "expected" "docker daemon not running"
+fi
+
+# ---------------------------------------------------------------- CFG
+py=$(readlink -f "$(command -v python3 2>/dev/null)" 2>/dev/null || echo "missing")
+emit CFG-01 info "$py" "baseline" "python3 resolution"
+
+node_v=$(node --version 2>/dev/null || echo "missing")
+git_v=$(git --version 2>/dev/null | awk '{print $3}')
+emit CFG-02 info "node $node_v; git $git_v; $(brew --version 2>/dev/null | head -1)" "baseline" "toolchain versions (node, git, brew)"
+
+emit CFG-04 info "$(df -h /System/Volumes/Data 2>/dev/null | awk 'NR==2{print $4" free"}')" "baseline" "disk headroom"
+
+# ---------------------------------------------------------------- assemble
+duration=$(( $(date +%s) - started ))
+json="$REPORTS/checks-$STAMP.json"
+
+jq -R -s --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg host "$(scutil --get LocalHostName 2>/dev/null)" \
+      --arg date "$TODAY" --argjson dur "$duration" '
+  def rows: split("\n") | map(select(length>0)) | map(split("\t"))
+            | map({id: .[0], status: .[1], value: (.[2]//""), expected: (.[3]//""), detail: (.[4]//"")});
+  rows as $r
+  | {
+      schema: 1,
+      generatedAt: $ts,
+      localDate: $date,
+      host: $host,
+      durationSec: $dur,
+      counts: ($r | group_by(.status) | map({key: .[0].status, value: length}) | from_entries),
+      checks: $r
+    }' <"$TMP" >"$json" || { echo "daily-check: jq failed to build $json" >&2; exit 3; }
+
+fails=$(jq -r '.counts.fail // 0' "$json")
+warns=$(jq -r '.counts.warn // 0' "$json")
+
+# Human log: one line per run, then the non-green rows.
+{
+  printf '%s  %s  fails=%s warns=%s  %ss\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$json" "$fails" "$warns" "$duration"
+  jq -r '.checks[] | select(.status=="fail" or .status=="warn") | "    \(.id) \(.status) value=\(.value) expected=\(.expected) — \(.detail)"' "$json"
+} >>"$LOGS/daily-check.log"
+
+if [ "$QUIET" -eq 0 ]; then
+  printf 'daily-check: %s (%ss)\n' "$json" "$duration"
+  printf '  pass=%s warn=%s fail=%s unverified=%s info=%s\n' \
+    "$(jq -r '.counts.pass // 0' "$json")" "$warns" "$fails" \
+    "$(jq -r '.counts.unverified // 0' "$json")" "$(jq -r '.counts.info // 0' "$json")"
+  jq -r '.checks[] | select(.status=="fail") | "  FAIL  \(.id)  \(.value) (expected \(.expected))"' "$json"
+  jq -r '.checks[] | select(.status=="warn") | "  WARN  \(.id)  \(.value) (expected \(.expected))"' "$json"
+fi
+
+if [ "$fails" -gt 0 ]; then exit 2; fi
+if [ "$warns" -gt 0 ]; then exit 1; fi
+exit 0

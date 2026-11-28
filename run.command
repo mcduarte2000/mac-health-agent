@@ -1,0 +1,268 @@
+#!/bin/bash
+# run.command — double-clickable launcher for this project's scripts.
+#
+# Finder: double-click it. Shell: pass an action instead of using the menu.
+#   ./run.command status    # security, backup, performance + health score (~20 s)
+#   ./run.command fast      # same report from the last JSON, nothing is measured
+#   ./run.command check     # raw stage 1, every check printed
+#   ./run.command full      # stage 1 + stage 2 (Vibe agent), unattended, token-bounded
+#   ./run.command vibe      # fresh report, then an interactive Vibe session primed with it
+#   ./run.command accept    # record a risk as accepted (state/accepted-risks.txt)
+#   ./run.command notify    # one test notification
+#   ./run.command report    # newest agent report, runs nothing
+#   ./run.command folder    # open reports/ in Finder
+#   ./run.command config    # print the effective configuration (env > config.json > defaults)
+#   ./run.command menu      # force the menu even without a TTY
+#
+# Nothing here needs sudo. `status`, `fast`, `check`, `report` and `folder` only read the
+# machine and write under reports/ and logs/. `accept` writes one line of state. `vibe`
+# opens an interactive session in this folder (trusted for this invocation) seeded with
+# the fresh report. `full` is unattended: stage 2 spends network and tokens, bounded by
+# bin/daily-run.sh (12 turns, 60k tokens, 900 s, four tools). See docs/daily-agent.md §12.
+#
+# bash 3.2 compatible on purpose — /bin/bash is 3.2.57 on macOS.
+
+set -uo pipefail
+
+cd "$(dirname "$0")" || exit 1
+
+BIN="bin"
+LOG="logs/daily-run.log"
+
+hr() { printf '%s\n' "────────────────────────────────────────────────────────────"; }
+
+usage() {
+  echo "usage: $(basename "$0") [status|fast|check|full|vibe|accept|notify|report|folder|config|menu]" >&2
+  echo "  with no argument, and a TTY, it opens the menu" >&2
+}
+
+pause() {
+  printf '\nEnter to return to the menu… '
+  read -r _ || true
+}
+
+require() {                       # require <path> — refuse to run a missing script
+  if [ ! -x "$1" ]; then
+    echo "ERROR: $1 is missing or not executable." >&2
+    echo "       Restore it with: chmod +x \"$1\"" >&2
+    return 1
+  fi
+}
+
+explain_rc() {                    # explain_rc <exit code> — the §0 contract
+  case "$1" in
+    0) echo "  → exit 0: all green." ;;
+    1) echo "  → exit 1: warnings (P2), nothing urgent." ;;
+    2) echo "  → exit 2: failures (P0/P1), see above." ;;
+    3) echo "  → exit 3: the checks themselves could not run." ;;
+    *) echo "  → exit $1." ;;
+  esac
+}
+
+# ---------------------------------------------------------------- actions
+run_status() {
+  local rc
+  require "$BIN/status-report.sh" || return 3
+  "$BIN/status-report.sh"
+  rc=$?
+  return "$rc"
+}
+
+run_fast() {
+  local rc
+  require "$BIN/status-report.sh" || return 3
+  "$BIN/status-report.sh" --no-refresh
+  rc=$?
+  return "$rc"
+}
+
+run_check() {
+  local rc                   # declare BEFORE the command: `local rc` would reset $?
+  require "$BIN/daily-check.sh" || return 3
+  echo "▶ Stage 1 — deterministic health checks (read-only, ~20 s)"
+  hr
+  "$BIN/daily-check.sh"
+  rc=$?
+  hr
+  explain_rc "$rc"
+  echo "  report: $(ls -t reports/checks-*.json 2>/dev/null | head -1)"
+  return "$rc"
+}
+
+run_full() {
+  local rc
+  require "$BIN/daily-run.sh" || return 3
+  echo "▶ Stage 1 + stage 2 — bin/daily-run.sh"
+  echo "  Stage 2 is the Vibe agent: network, API credits, up to ~15 min, no output on"
+  echo "  screen — everything goes to $LOG and is shown at the end."
+  echo "  Budget: ${MYMAC_AGENT_MAX_TURNS:-12} turns · ${MYMAC_AGENT_MAX_TOKENS:-60000} tokens · model ${MYMAC_AGENT_MODEL:-default} · thinking ${MYMAC_AGENT_THINKING:-low}"
+  hr
+  "$BIN/daily-run.sh"
+  rc=$?
+  hr
+  explain_rc "$rc"
+  if [ -f "$LOG" ]; then
+    echo "  last lines of $LOG:"
+    tail -n 12 "$LOG" | sed 's/^/    /'
+  fi
+  return "$rc"
+}
+
+run_vibe() {
+  local md rc
+  require "$BIN/status-report.sh" || return 3
+  if ! command -v vibe >/dev/null 2>&1; then
+    echo "ERROR: vibe is not on PATH." >&2
+    return 3
+  fi
+
+  echo "▶ Vibe in this folder, primed with the current state"
+  echo "  building the report first (read-only, ~20 s), then opening the session."
+  echo "  /exit or Ctrl+D comes back to this menu."
+  hr
+  md=$("$BIN/status-report.sh" --quiet) || true
+  if [ -z "$md" ] || [ ! -f "$md" ]; then
+    echo "ERROR: could not generate the status report." >&2
+    return 3
+  fi
+  echo "  state: $md"
+  echo
+
+  # --workdir pins the session to this repo; --trust skips the trust prompt for this
+  # run only (the folder is not a git repo, so Vibe would ask on every launch).
+  vibe --workdir "$PWD" --trust \
+    "Current state of this machine is in @$md. Read it and tell me: what is priority this week, what can I close in 10 minutes, and what needs sudo from me. Change nothing without asking."
+  rc=$?
+  hr
+  echo "  Vibe exited ($rc)."
+  return "$rc"
+}
+
+run_accept() {
+  local id reason rc
+  require "$BIN/status-report.sh" || return 3
+  echo "▶ Accept a risk — it stays a finding, it just leaves the action list"
+  echo "  Current non-green checks:"
+  "$BIN/status-report.sh" --no-refresh --quiet >/dev/null 2>&1 || true
+  jq -r '.checks[] | select(.status=="fail" or .status=="warn") | "  \(.id)  \(.value)"' \
+    "$(ls -t reports/checks-*.json 2>/dev/null | head -1)" 2>/dev/null | sed -n '1,12p'
+  hr
+  printf '  Check ID to accept (empty to cancel): '
+  read -r id || return 0
+  [ -z "$id" ] && { echo "  cancelled."; return 0; }
+  printf '  Why (one line, recorded verbatim): '
+  read -r reason || return 0
+  "$BIN/status-report.sh" --accept "$id" "${reason:-no reason given}"
+  rc=$?
+  return "$rc"
+}
+
+run_config() {
+  local rc
+  require "$BIN/effective-config.sh" || return 3
+  "$BIN/effective-config.sh"
+  rc=$?
+  return "$rc"
+}
+
+run_notify() {
+  local rc
+  require "$BIN/notify.sh" || return 3
+  echo "▶ Test notification"
+  "$BIN/notify.sh" "Mac health agent" "Test from run.command — $(date '+%H:%M')"
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
+    echo "  → sent (Notification Centre keeps a copy)."
+  else
+    echo "  → notify.sh failed with exit $rc."
+  fi
+  return "$rc"
+}
+
+run_report() {
+  local json md
+  json=$(ls -t reports/checks-*.json 2>/dev/null | head -1)
+  md=$(ls -t reports/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].md 2>/dev/null | head -1)
+
+  echo "▶ Latest agent report"
+  hr
+  if [ -z "$json" ]; then
+    echo "  No checks yet. Run option 1."
+  else
+    echo "  $json"
+    jq -r '"  generated \(.generatedAt) · pass=\(.counts.pass//0) warn=\(.counts.warn//0) fail=\(.counts.fail//0) unverified=\(.counts.unverified//0) info=\(.counts.info//0)"' "$json" 2>/dev/null
+    jq -r '.checks[] | select(.status=="fail" or .status=="warn")
+           | "  \(.status|ascii_upcase)  \(.id)  \(.value) (expected \(.expected)) — \(.detail)"' "$json" 2>/dev/null \
+      | cut -c1-150 | sed -n '1,20p'
+  fi
+  hr
+  if [ -z "$md" ]; then
+    echo "  No agent report (stage 2) yet — only stage 1 has run."
+  else
+    echo "  $md — first 30 lines:"
+    sed -n '1,30p' "$md" | sed 's/^/  /'
+    echo "  …rest: less \"$md\"   ·   open reports/"
+  fi
+}
+
+# ---------------------------------------------------------------- menu
+main_menu() {
+  local choice
+  while true; do
+    clear 2>/dev/null || true
+    hr
+    echo "  macOS health agent — launcher    $(date '+%Y-%m-%d %H:%M')"
+    hr
+    echo "  1) Machine status — security, backup, performance, health score (~20 s)"
+    echo "  2) Same report, nothing measured (instant)"
+    echo "  3) Raw health checks — every check printed (~20 s)"
+    echo "  4) Full daily run — checks + Vibe analysis (~15 min, tokens)"
+    echo "  5) Open Vibe here, primed with the status report"
+    echo "  6) Accept a risk (recorded, stops the nagging)"
+    echo "  7) Test notification"
+    echo "  8) Latest agent report"
+    echo "  9) Open reports folder"
+    echo " 10) Effective configuration (what the scripts will use)"
+    echo "  q) Quit"
+    hr
+    printf '  Choice: '
+    read -r choice || break
+    case "$choice" in
+      1) run_status ;;
+      2) run_fast ;;
+      3) run_check ;;
+      4) run_full ;;
+      5) run_vibe ;;
+      6) run_accept ;;
+      7) run_notify ;;
+      8) run_report ;;
+      9) open reports 2>/dev/null || echo "  no reports/ yet" ;;
+      10) run_config ;;
+      q|Q|"") break ;;
+      *) echo "  Invalid option." ;;
+    esac
+    pause
+  done
+}
+
+# A fresh clone has no local/ — say so once, at the top of the menu.
+if [ ! -d local ]; then
+  echo "note: local/ is missing — copy local.example/ to local/ (gitignored, machine data)." >&2
+fi
+
+case "${1:-}" in
+  status)         run_status; exit $? ;;
+  fast)           run_fast;   exit $? ;;
+  check)          run_check;  exit $? ;;
+  full)           run_full;   exit $? ;;
+  vibe)           run_vibe;   exit $? ;;
+  accept)         run_accept; exit $? ;;
+  notify)         run_notify; exit $? ;;
+  report)         run_report; exit 0 ;;
+  folder)         open reports 2>/dev/null || { echo "no reports/ yet" >&2; exit 1; } ;;
+  config)         run_config; exit $? ;;
+  menu)           main_menu ;;
+  "")             if [ -t 0 ]; then main_menu; else usage; exit 64; fi ;;
+  -h|--help|help) usage; exit 0 ;;
+  *)              usage; exit 64 ;;
+esac

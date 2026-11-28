@@ -1,0 +1,111 @@
+# Prior Art — what already exists, what we take, what we reject
+
+Surveyed 2026-11-28, to answer "has someone already built this?" for
+`bin/daily-check.sh`, `bin/status-report.sh`, `docs/daily-agent.md` and
+`prompts/daily-agent.md`. Everything below was read from the project's own README or
+repository (fetched over the network, not recalled). Append new sources at the end, and
+mark an adopted idea with the date it landed — this file is the audit trail for "why we
+built it this way".
+
+## What exists
+
+| Project | What it is | Where it overlaps |
+|---|---|---|
+| [pereljon/macAssay](https://github.com/pereljon/macAssay) | Read-only macOS health + security audit, `/bin/bash` 3.2 only, Markdown/JSON/OCSF/HTML/CSV report **written for an LLM to act on** | Closest project to ours. 35+ sources merged, judged findings (HIGH/MEDIUM/LOW/INFO), `--compare`, `--accepted`, `--fail-on`, `--quick --offline` |
+| [gfreedman/mac_audit](https://github.com/gfreedman/mac_audit) | 69 checks, narrated per finding, ASCII dashboard, **0–100 health score** | Same audience, opposite philosophy: interactive fixes, Homebrew install, printable UI |
+| [N4M3Z/check-mac](https://github.com/N4M3Z/check-mac) | "Security smoke test" against drduh's guide; each check in its own `checks/*.sh` | Status vocabulary (✓ ✗ ! ℹ ? ⚙), `Unknown` treated as first-class, ADRs for scope, Nagios-style `--strict` |
+| [macadmins/sofa](https://github.com/macadmins/sofa) | Machine-readable feed of Apple software releases + CVE counts + KEV/exploit status (`/v2/macos_data_feed.json`) | Replaces our ad-hoc CVE research with a `curl` + `jq` fact |
+| [usnistgov/macos_security](https://github.com/usnistgov/macos_security) | mSCP: baselines in YAML → generated compliance scripts and docs | "One baseline, machine-generated checks" — the same argument our §5 table makes by hand |
+| [scottnailon/macos-health-check](https://github.com/scottnailon/macos-health-check) | One-command health check with interactive fixes | Distribution idea only (`curl \| bash`); we refuse it |
+| [tw93/Mole](https://github.com/tw93/Mole), [alessio-signorini/mac-cleanup](https://github.com/alessio-signorini/mac-cleanup) | Cleaners: dry-run first, move to Trash, explicit allowlists | Relevant only if we ever write `bin/reclaim.sh` |
+| [eiler2005/praefectus-ai](https://github.com/eiler2005/praefectus-ai) | "AI sysadmin under contract": mandate, scope, guardrails, deterministic playbooks, journal | Validates our shape (AGENTS.md contract + spec + log). Delta: their actions are Ansible playbooks, ours are read-only |
+
+Our design already matches the consensus on the important parts: read-only, one fact per
+check, `unverified`/`Unknown` instead of a guess, an ID that never changes, JSON for the
+machine and Markdown for the human. Nothing found does the two-stage split (deterministic
+facts → bounded judgement), so that stays our differentiator.
+
+## Steal — P1, cheap, high value
+
+### 1. SOFA release check — **adopted 2026-11-28 as `VUL-01`**
+
+**Why:** stage 1 never compares this Mac to the vendor's release list, so *build*-level
+drift is invisible; `UPD-01` only counts what `softwareupdate` offers.
+
+**Verified on this machine 2026-11-28:**
+
+```sh
+curl -s https://sofafeed.macadmins.io/v2/macos_data_feed.json > /tmp/sofa.json
+jq -r '.OSVersions[0].Latest | "\(.ProductVersion) \(.Build) \(.ReleaseDate)"' /tmp/sofa.json
+# → 27.2.1 26B8132 2026-11-09
+sw_vers -buildVersion        # → 26B131
+```
+
+Version **matches** the latest release, build **does not** — exactly the kind of thing a
+check must report as `verify`, not as pass. CVE data comes from the same call:
+`[.OSVersions[0].SecurityReleases[0].CVEs[] | select(.ActivelyExploited==true)] | length`
+→ **8 CVEs, 1 actively exploited** for 27.2.1.
+
+**Cost:** ~25 lines in `bin/daily-check.sh`, one row in `docs/daily-agent.md` §5, one
+§14 changelog line. One `curl` replaces most of stage 2's vulnerability searching.
+
+### 2. One number in the status report (`mac_audit`) — **adopted 2026-11-28**
+
+Weighted score from the existing counts (fail = 0, warn = 0.6, unverified = 0.4,
+pass = 1) printed as `saúde 71/100` in `bin/status-report.sh`. ~10 lines of awk, no new
+check. Decorative only: never a threshold to act on, or the score gets optimised instead
+of the machine.
+
+### 3. `--compare` — new and resolved since the last run (`macAssay`) — **adopted 2026-11-28, on by default**
+
+Diff the current JSON against the previous `reports/checks-*.json` by check ID:
+`novo` / `resolvido` / `mantém-se`. ~20 lines. Turns the report from a snapshot into a
+delta, which is what the owner actually reads.
+
+### 4. Accepted risks file (`macAssay`) — **adopted 2026-11-28** (`status-report.sh --accept`)
+
+`state/accepted-risks.txt`, one `ID  # reason` per line; the report moves those rows to a
+short "aceites" list instead of the action table. Fills the `allowed.*` fields the spec
+already declares but nobody seeds, and stops SEC-05 / SEC-06 nagging *with the reason on
+record* — not by deleting the check.
+
+## Steal — P2, worth one evening
+
+5. **`--only <regex>` / `--quick`** (`check-mac`): run one check, or skip the network and
+   `du` ones. Cheaper than their "one file per check" and enough for debugging a single ID.
+6. **`--strict`** (`check-mac`, Nagios codes): exit non-zero on `unverified` too, for use
+   as a gate. Our 0/1/2/3 already distinguishes; this is a flag, not a rewrite.
+7. **Scope ADR** (`check-mac/docs/decisions/`): record what we deliberately do **not**
+   check — the TCC database (needs Full Disk Access + root), secure-boot policy,
+   Activation Lock, kernel extensions, persistence. Stops the same gap being re-litigated.
+8. **Assert effect, not presence**: the cleanest criticism of every health-check script,
+   ours included — "the agent wrote a health check that passed while the database was on
+   fire" ([dev.to](https://dev.to/jeff_pdc/the-agent-wrote-a-health-check-that-passed-while-the-database-was-on-fire-1717)).
+   `SRV-01` already curls `127.0.0.1:8384` for a 200 instead of trusting launchd; any
+   future service check must do the same.
+
+## Reject — with the reason
+
+- **`curl | bash` distribution** (`macos-health-check`): remote code execution against the
+  machine that holds the only copy of 114 GB of photos.
+- **Installing a passwordless `sudoers` drop-in** (`macAssay --install-sudoers`) to unlock
+  privileged checks: macAssay's own README documents the hole — "your account can run the
+  listed commands as root without a password, at any time, not only during an audit". Our
+  `unverified … owner: <command>` already gets the same facts with none of that.
+- **Interactive auto-fix** (`mac_audit`, `macos-health-check`): AGENTS.md forbids unattended
+  change; the fix belongs in the owner's hands with the command printed.
+- **OCSF / HTML / CSV output**: five formats is a maintenance tax for one reader.
+- **MDM/DDM "managed" awareness** (`macAssay`, `check-mac`): this Mac is not enrolled;
+  revisit only if that changes.
+- **Remote-over-SSH mode**: the Homelab repo owns other machines.
+- **Parallel checks**: the whole run is 17 s, dominated by `softwareupdate` — the
+  complexity buys nothing.
+
+## Prompt-side notes
+
+`praefectus-ai` is the same contract we use (AGENTS.md + guardrails + journal) for Linux
+hosts; nothing to import beyond the reminders that (a) the prompt must name what it may
+**not** do, and (b) reports are the memory. Both are already §2 and §10 of
+`docs/daily-agent.md`. The one habit worth copying from every project above: a check is
+a row with an **ID, a command, a pass condition and an auto/manual flag** — which is
+exactly §5's rule, so keep enforcing it instead of adding prose checks.

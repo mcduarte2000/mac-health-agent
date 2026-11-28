@@ -1,0 +1,10 @@
+# Machine data — never published. Everything below describes one physical Mac:
+# its baseline, its history, its measurements, its reports.
+local/
+reports/
+logs/
+state/
+config.json
+
+# macOS noise
+.DS_Store

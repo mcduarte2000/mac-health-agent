@@ -1,0 +1,181 @@
+# macOS Health Agent
+
+A small, honest health agent for one Mac: **deterministic checks** produce facts,
+**a bounded AI pass** interprets them, and **silence means healthy**.
+
+Built for a machine you actually use — no dashboard, no daemon you cannot read, no
+`curl | bash`. Every check is a shell command with an ID, a pass condition and an exit
+code, so it works offline, in cron, and without an API key. The agent layer is optional
+and costs a bounded number of tokens.
+
+```
+ stage 1  bin/daily-check.sh    read-only · no sudo · ~20 s · JSON + log · exit 0/1/2/3
+              │
+              ├─► bin/status-report.sh   owner-facing page: security, backup, performance,
+              │                          health score, delta since last run, actions
+              │
+ stage 2  bin/daily-run.sh → vibe -p prompts/daily-agent.md
+              judgement · ≤2 searches · ≤4 bash calls · 12 turns · 60k tokens
+              └─► reports/YYYY-MM-DD.md · state/daily-agent.json · one notification
+```
+
+## Quick start
+
+```bash
+git clone <this-repo> ~/mac-health && cd ~/mac-health
+cp -r local.example local          # your machine's data lives here, gitignored
+./run.command                      # double-click it too; same menu
+```
+
+Requirements: macOS, `/bin/bash` (3.2 is fine), `jq`, `curl`. Stage 2 additionally needs
+the [Vibe](https://docs.mistral.ai/vibe/code/overview) CLI and an API key.
+
+Prefer the shell:
+
+```bash
+./run.command status     # the report (~20 s)
+./run.command check      # raw stage 1, every check printed
+./run.command full       # stage 1 + AI analysis, unattended
+```
+
+## What is in the box
+
+| File | Role |
+|---|---|
+| `run.command` | Double-clickable menu over everything below. No dependencies, bash 3.2. |
+| `bin/lib-config.sh` | Shared config loader: `config.json` (gitignored) with env > file > default precedence |
+| `bin/effective-config.sh` | Prints the resolved configuration; validates `config.json` |
+| `config.example.json` | The commented template — copy it to `config.json` to configure |
+| `bin/daily-check.sh` | Stage 1: 42 checks over security, updates, vulnerabilities, hardware, backup, services, config drift → `reports/checks-<stamp>.json` |
+| `bin/status-report.sh` | Renders stage 1 for a human: four blocks, health score, delta, checklist progress, actions with severities |
+| `bin/daily-run.sh` | The scheduled entry point: stage 1, then stage 2 under a token budget |
+| `bin/notify.sh` | One macOS notification, five lines at most |
+| `prompts/daily-agent.md` | Stage 2 instructions: triage, diff, bounded research, notify-or-stay-silent |
+| `docs/daily-agent.md` | The spec: architecture, the full check table, thresholds, severity, how the checklist evolves |
+| `docs/prior-art.md` | What other Mac audit projects do, what is taken, what is rejected and why |
+| `local.example/` | Templates for `local/`: machine profile, maintenance log, preferences, hardening checklist |
+| `runbooks/` | Symptom → diagnose → fix → verify → rollback procedures |
+
+Exit codes are the same everywhere: **0** all green, **1** warnings, **2** failures
+(P0/P1), **3** the checks themselves could not run. Use them as a gate; use the report
+for humans.
+
+## The menu
+
+| Option | What it does | Cost |
+|---|---|---|
+| 1 | Machine status — security, backup, performance, health score | ~20 s, read-only |
+| 2 | Same report from the last JSON, nothing measured | instant |
+| 3 | Raw health checks, every row printed | ~20 s |
+| 4 | Full daily run — checks + AI analysis | ~15 min, tokens |
+| 5 | Open Vibe here, primed with the status report | one session |
+| 6 | Accept a risk — recorded in `state/accepted-risks.txt` with a reason | instant |
+| 7 | Test notification | instant |
+| 8 | Latest agent report | instant |
+| 9 | Open `reports/` in Finder | instant |
+
+Accepted risks keep running as checks — they leave the action list and the health score,
+and they are always counted on screen, so nothing gets hidden.
+
+## Configuration
+
+Every tunable lives in **one commented JSON file**:
+
+```bash
+cp config.example.json config.json      # config.json is gitignored — your copy stays local
+$EDITOR config.json                     # each section carries a "_comment" explaining it
+./run.command config                    # print what the scripts will actually use
+```
+
+The file is plain JSON plus reserved `"_comment"` keys — that is how it stays
+self-explaining *and* machine-readable: `jq` ignores the comment keys when reading real
+values. **Never put API keys or tokens in it**; credentials belong to Vibe's `~/.vibe/.env`.
+
+Precedence for every value: **environment variable > `config.json` > built-in default**, so a
+one-off run overrides anything without editing the file, e.g.
+`MYMAC_AGENT_MODEL=mistral-large-4-0 ./run.command full`.
+
+| Section | Keys | Consumed by |
+|---|---|---|
+| `sofa` | `url`, `timeoutSec` | check `VUL-01` (env `MYMAC_SOFA_URL`) |
+| `checks` | `skip` — list of check IDs to emit no row for | stage 1 |
+| `report` | `scoreWeights` (`pass`/`warn`/`unverified`), `maxActionRows` | status report |
+| `agent` | `model`, `thinking`, `tools`, `maxTurns`, `maxTokens`, `timeLimitSec`, `skipAgent` | stage 2 (env `MYMAC_AGENT_*`) |
+| `notify` | `title`, `quietHours` (`start`/`end`), `quietHoursExcept` | notifier — quiet hours suppress delivery except `P0` |
+| `schedule` | `hour`, `minute` | the launchd job you install by hand (§12 of the spec) |
+
+`bin/effective-config.sh` (menu option 10) prints the resolved value of every key and exits
+`1` with the parse error if `config.json` is not valid JSON; with no `config.json` the
+scripts use the built-in defaults unchanged.
+
+## Releases
+
+Versioning is `vMAJOR.MINOR.BUGFIX` and every release carries its date
+(`vX.Y.Z — YYYY-MM-DD`). Each release is documented in
+[docs/releases.md](docs/releases.md) and published to git as an annotated tag plus a GitHub
+release with the same text. Releases are proposed by the agent and approved by the owner —
+never automatic. See [docs/releases.md](docs/releases.md) for the process and the pre-flight
+checklist.
+
+## Documentation
+
+| File | Read it for |
+|---|---|
+| [docs/requirements.md](docs/requirements.md) | what the system must do: user stories, EARS requirements, Gherkin acceptance criteria |
+| [docs/architecture.md](docs/architecture.md) | how it is built: components, data contracts, budgets, the privacy boundary |
+| [docs/daily-agent.md](docs/daily-agent.md) | the operating contract of the daily agent, and the checklist that evolves |
+| [docs/prior-art.md](docs/prior-art.md) | what other Mac-audit projects do, and what was rejected |
+| [docs/releases.md](docs/releases.md) | release policy, process and register |
+
+## Private by construction
+
+The repo ships **the agent**; your machine's data never leaves it:
+
+| Path | Committed? | Holds |
+|---|---|---|
+| `bin/`, `prompts/`, `docs/`, `run.command`, `local.example/` | yes | the reusable agent |
+| `local/` | **no** | machine profile, maintenance history, your preferences, your hardening checklist |
+| `reports/`, `logs/`, `state/` | **no** | run output and dedupe memory |
+
+`.gitignore` enforces it. Nothing in a tracked file may describe a specific machine:
+no serials, hardware UUIDs, tokens, keys, home paths with an account name, or report
+bodies.
+
+## Cost control (stage 2)
+
+The unattended analysis is deliberately cheap. Every lever is an environment variable, so
+you can tune it without editing code:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `MYMAC_AGENT_MODEL` | `mistral-medium-3.5` | the analysis does not inherit your interactive model; verified to resolve here. List aliases with `/model` inside a session |
+| `MYMAC_AGENT_THINKING` | `low` | reasoning tokens are the biggest lever on a bounded task |
+| `MYMAC_AGENT_TOOLS` | `read_file write_file bash web_search` | tool schemas are sent on every request; a short list is a direct input saving, and it keeps skills, subagents and interactive questions out of an unattended run |
+| `MYMAC_AGENT_MAX_TURNS` | `12` | a first attempt died at the turn limit while still triaging |
+| `MYMAC_AGENT_MAX_TOKENS` | `60000` | cumulative budget for the whole run |
+| `MYMAC_SKIP_AGENT` | unset | set to `1` for stage 1 only |
+
+The prompt itself is part of the budget: it names the three files to read, forbids
+exploring, caps research at two searches, and tells the model not to re-measure facts the
+JSON already holds — including the newest Apple release, which `VUL-01` takes from the
+[SOFA](https://github.com/macadmins/sofa) feed instead of a web search.
+
+## Adding a check
+
+Read `docs/daily-agent.md` §5 first, then add a row with an **ID, a command and a pass
+condition** — a check without all three is prose, not a check. Implement it in
+`bin/daily-check.sh`, record the change in §14, and prefer asserting the *effect*
+(`curl` returns 200) over the *presence* (the process is listed).
+
+## Status and scope
+
+- Implemented: the SEC, UPD, VUL-01, HLT, BKP, SRV and CFG checks in
+  `bin/daily-check.sh`; the report, the launcher, stage 2 and its prompt.
+- Specified, not built: `VUL-02` … `VUL-05` (KEV, Homebrew advisories, vendor versions,
+  not-applicable records) and `SEC-16`/`UPD-02`.
+- Not shipped on purpose: a launchd job (scheduling is your call — see §12 of the spec),
+  any auto-fix, any privileged helper.
+
+## Licence
+
+Not chosen yet. Add one before publishing if you intend others to reuse this.

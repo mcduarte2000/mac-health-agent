@@ -1,0 +1,487 @@
+# Requirements
+
+**Status:** implemented and verified on the reference Mac, 2026-11-28.
+**How to read this file:** each capability is one user story, followed by a one-paragraph
+summary, the requirements in **EARS** syntax, and **Gherkin** acceptance criteria. Every
+Gherkin step names the real command, so the scenarios can be executed as written.
+
+**EARS templates used**
+
+| Type | Template |
+|---|---|
+| Ubiquitous | The `<system>` shall `<response>` |
+| Event-driven | WHEN `<trigger>` THE `<system>` SHALL `<response>` |
+| State-driven | WHILE `<state>` THE `<system>` SHALL `<response>` |
+| Unwanted behaviour | IF `<trigger>` THEN THE `<system>` SHALL `<response>` |
+| Optional feature | WHERE `<feature>` THE `<system>` SHALL `<response>` |
+
+---
+
+## US-10 — One commented file for every variable
+
+**User story:** As a user of the published repo, I want all tunables in a single,
+self-explaining file, so that I can configure the agent without reading the scripts.
+
+**Summary:** `config.example.json` is the committed, fully commented template (docs live in
+reserved `"_comment"` keys, so the file stays valid JSON); the user copies it to
+`config.json`, which is gitignored. Resolution order is environment variable > `config.json`
+> built-in default. `bin/effective-config.sh` prints the resolved values and validates the file.
+
+**Requirements (EARS)**
+
+| ID | Type | Requirement |
+|---|---|---|
+| REQ-CFG-01 | Ubiquitous | The repo shall ship `config.example.json` with a `"_comment"` key on every section explaining what it controls. |
+| REQ-CFG-02 | Ubiquitous | The `.gitignore` shall list `config.json`. |
+| REQ-CFG-03 | State-driven | WHILE `config.json` exists and is valid JSON, THE scripts SHALL read their values from it. |
+| REQ-CFG-04 | Unwanted behaviour | IF `config.json` is not valid JSON, THEN `bin/effective-config.sh` SHALL exit 1 and print the parse error, and the scripts SHALL fall back to built-in defaults. |
+| REQ-CFG-05 | Ubiquitous | For every configurable value, an environment variable shall take precedence over `config.json`, which shall take precedence over the built-in default. |
+| REQ-CFG-06 | Ubiquitous | `bin/effective-config.sh` shall print the resolved value of every key. |
+| REQ-CFG-07 | Optional feature | WHERE `checks.skip` lists a check ID, THE stage-1 script SHALL emit no row for that check. |
+| REQ-CFG-08 | Unwanted behaviour | IF the current time is inside `notify.quietHours`, THEN `bin/notify.sh` SHALL NOT deliver the notification unless the message starts with a prefix in `notify.quietHoursExcept`, and SHALL exit 0 either way. |
+
+**Acceptance criteria (Gherkin)**
+
+```gherkin
+Feature: Configuration
+  Scenario: Defaults without a config file
+    Given no config.json exists
+    When ./run.command config runs
+    Then it prints the built-in defaults and exits 0
+
+  Scenario: File values are used
+    Given config.json sets agent.model to "cfg-model"
+    When ./run.command config runs
+    Then the printed agent.model is "cfg-model"
+
+  Scenario: Environment wins over the file
+    Given config.json sets agent.model to "cfg-model"
+    When MYMAC_AGENT_MODEL=env-model ./run.command config runs
+    Then the printed agent.model is "env-model"
+
+  Scenario: Invalid JSON is reported
+    Given config.json is not valid JSON
+    When ./run.command config runs
+    Then it exits 1 and prints the parse error
+
+  Scenario: Skipped checks emit no row
+    Given checks.skip contains "SEC-05"
+    When bin/daily-check.sh runs
+    Then the JSON report contains no SEC-05 row
+
+  Scenario: Quiet hours suppress, P0 does not
+    Given notify.quietHours covers the current time
+    When bin/notify.sh "t" "hello" runs
+    Then no notification is delivered and the exit code is 0
+    When bin/notify.sh "t" "P0: disk failure" runs
+    Then the notification is delivered
+```
+
+**Out of scope, deliberately not implemented:** `VUL-02`…`VUL-05`, `UPD-02`, the `SEC-16`
+baseline diff (stage 2/state owns it), launchd scheduling, any auto-fix, passwordless
+`sudoers`, `curl | bash` distribution. See `docs/daily-agent.md` §13.
+
+---
+
+## US-01 — Deterministic health checks (stage 1)
+
+**User story:** As the owner of a Mac, I want a script that measures my machine's health
+with plain system commands, so that I get reproducible facts instead of an AI's recollection.
+
+**Summary:** `bin/daily-check.sh` runs 42 read-only checks across security, updates,
+vulnerabilities, hardware, backup, services and configuration, and writes them as JSON plus
+a human log. It never needs `sudo`, never changes the machine, runs on `/bin/bash` 3.2 with
+only `jq` and `curl` added, and finishes in about 20 seconds.
+
+**Requirements (EARS)**
+
+| ID | Type | Requirement |
+|---|---|---|
+| REQ-CHK-01 | Ubiquitous | The stage-1 script shall execute only read-only commands and shall never invoke `sudo`. |
+| REQ-CHK-02 | Ubiquitous | The stage-1 script shall write one JSON report to `reports/checks-<stamp>.json` and append one summary line plus the non-green rows to `logs/daily-check.log`. |
+| REQ-CHK-03 | State-driven | WHILE running on macOS with `/bin/bash` 3.2, `jq` and `curl` present, THE stage-1 script SHALL complete in under 60 seconds. |
+| REQ-CHK-04 | Unwanted behaviour | IF a tool needed by a check is missing, THEN THE stage-1 script SHALL record that check as `unverified` with the command the owner can run, and SHALL NOT report it as `pass`. |
+| REQ-CHK-05 | Ubiquitous | The stage-1 script shall exit `0` when all checks pass, `1` when warnings exist, `2` when failures exist, and `3` when it cannot run. |
+| REQ-CHK-06 | Ubiquitous | Every check shall have a stable ID, a command and a pass condition, and the ID shall never be reused after retirement. |
+| REQ-CHK-07 | Optional feature | WHERE the `--quiet` flag is given, THE stage-1 script SHALL print nothing to stdout and SHALL still write the JSON and the log. |
+
+**Acceptance criteria (Gherkin)**
+
+```gherkin
+Feature: Stage 1 health checks
+  Scenario: All checks pass
+    Given a machine where every check passes
+    When bin/daily-check.sh runs
+    Then it exits 0
+    And reports/checks-<stamp>.json contains 42 checks with status "pass" or "info"
+
+  Scenario: Warnings only
+    Given a check with status "warn"
+    When bin/daily-check.sh runs
+    Then it exits 1
+
+  Scenario: Failures present
+    Given a check with status "fail" (e.g. BKP-01, no off-machine backup)
+    When bin/daily-check.sh runs
+    Then it exits 2
+    And the failing IDs are printed on stdout and in logs/daily-check.log
+
+  Scenario: A required tool is missing
+    Given curl is not on PATH
+    When bin/daily-check.sh runs
+    Then VUL-01 is recorded as "unverified"
+    And the exit code is not 3
+
+  Scenario: Quiet mode
+    When bin/daily-check.sh --quiet runs
+    Then stdout is empty
+    And reports/checks-<stamp>.json and logs/daily-check.log are written
+```
+
+---
+
+## US-02 — Apple release currency as a measured fact (`VUL-01`)
+
+**User story:** As the owner, I want to know whether my macOS version *and build* are the
+newest Apple security release, so that build-level drift is caught without a web search.
+
+**Summary:** one request to the SOFA feed (`sofafeed.macadmins.io/v2/macos_data_feed.json`)
+is compared against `sw_vers`, producing a deterministic `VUL-01` row with the CVE count and
+the actively-exploited count of the newest release. Offline degrades to `unverified`, never
+to a guess.
+
+**Requirements (EARS)**
+
+| ID | Type | Requirement |
+|---|---|---|
+| REQ-VUL-01 | Ubiquitous | The stage-1 script shall request the SOFA feed at most once per run with a timeout of 12 seconds. |
+| REQ-VUL-02 | Ubiquitous | The stage-1 script shall compare the installed `ProductVersion` and `Build` against the newest release for the installed major version. |
+| REQ-VUL-03 | Unwanted behaviour | IF the feed is unreachable or returns invalid JSON, THEN THE stage-1 script SHALL emit `VUL-01` as `unverified` with the owner's command. |
+| REQ-VUL-04 | Optional feature | WHERE `MYMAC_SOFA_URL` is set, THE stage-1 script SHALL use it as the feed URL. |
+| REQ-VUL-05 | Ubiquitous | The `VUL-01` row shall state the CVE count and the actively-exploited count of the newest release, and the release date. |
+
+**Acceptance criteria (Gherkin)**
+
+```gherkin
+Feature: Apple release currency (VUL-01)
+  Scenario: Fully current
+    Given the installed version and build equal the newest SOFA release
+    When bin/daily-check.sh runs
+    Then VUL-01 has status "pass"
+
+  Scenario: Same version, different build (the reference machine's case: 27.2.1/26B131 vs 27.2.1/26B8132)
+    Given the installed version equals the newest release but the build differs
+    When bin/daily-check.sh runs
+    Then VUL-01 has status "warn"
+    And the detail names the newest build, its date, and "8 CVEs ... 1 actively exploited"
+
+  Scenario: Behind a release with exploited CVEs
+    Given the installed version is older than the newest release and that release has exploited CVEs
+    When bin/daily-check.sh runs
+    Then VUL-01 has status "fail"
+
+  Scenario: Feed unreachable
+    Given MYMAC_SOFA_URL points at an unreachable address
+    When bin/daily-check.sh runs
+    Then VUL-01 has status "unverified"
+    And the detail says the feed was unreachable
+```
+
+---
+
+## US-03 — Owner-facing status report
+
+**User story:** As the owner, I want one page that tells me the state of security, backup and
+performance plus what to do about it, so that I can decide in under a minute.
+
+**Summary:** `bin/status-report.sh` renders the newest stage-1 JSON into four blocks
+(security & hardening, backup, performance & capacity, services & configuration), a health
+score, a delta against the previous run, the owner's checklist progress, and an action list
+with severity and verification command. It saves `reports/status-<stamp>.md`.
+
+**Requirements (EARS)**
+
+| ID | Type | Requirement |
+|---|---|---|
+| REQ-RPT-01 | Ubiquitous | The report shall render the newest stage-1 JSON into the four blocks and SHALL label every row with status, ID, check label, value and expected value. |
+| REQ-RPT-02 | Ubiquitous | The report shall print a health score of `round(100 × (pass + 0.6·warn + 0.4·unverified) / scored)` where scored excludes `info` rows and accepted risks. |
+| REQ-RPT-03 | State-driven | WHILE more than one `reports/checks-*.json` exists, THE report SHALL print a "changed since" section listing rows that became worse or were resolved. |
+| REQ-RPT-04 | Ubiquitous | The report shall write its output to `reports/status-<stamp>.md` and SHALL print that path. |
+| REQ-RPT-05 | Optional feature | WHERE `--no-refresh` is given, THE report SHALL NOT run stage 1 and SHALL render the newest existing JSON. |
+| REQ-RPT-06 | Optional feature | WHERE `--quiet` is given, THE report SHALL print only the path of the written file. |
+| REQ-RPT-07 | Ubiquitous | The action list shall carry each finding's severity and the verification command taken from the checklist spec. |
+| REQ-RPT-08 | State-driven | WHILE `local/hardening-and-maintenance.md` exists, THE report SHALL print its checkbox progress per phase; otherwise it SHALL say the checklist is absent. |
+| REQ-RPT-09 | Ubiquitous | The report shall use the stage-1 exit-code contract, counting accepted risks as neither warn nor fail. |
+
+**Acceptance criteria (Gherkin)**
+
+```gherkin
+Feature: Status report
+  Scenario: Fresh report
+    When ./run.command status runs
+    Then it runs stage 1 first
+    And prints "health N/100"
+    And writes reports/status-<stamp>.md
+    And exits 2 while BKP-01 and BKP-02 fail
+
+  Scenario: Nothing measured
+    When bin/status-report.sh --no-refresh runs
+    Then no new reports/checks-*.json is created
+    And the newest existing JSON is rendered
+
+  Scenario: Delta
+    Given two consecutive checks-*.json files with different statuses for a check
+    When bin/status-report.sh --no-refresh runs
+    Then the "CHANGED SINCE" section lists that check as "worse" or "resolved"
+
+  Scenario: Quiet mode
+    When bin/status-report.sh --quiet runs
+    Then stdout is exactly one line: the path of reports/status-<stamp>.md
+```
+
+---
+
+## US-04 — Accepted risks
+
+**User story:** As the owner, I want to record a risk I consciously accept, so that the
+report stops nagging me about it without deleting the check.
+
+**Summary:** `state/accepted-risks.txt` holds one `ID  # reason — accepted <date>` per line.
+Accepted rows leave the action list and the score but are always counted on screen.
+
+**Requirements (EARS)**
+
+| ID | Type | Requirement |
+|---|---|---|
+| REQ-ACC-01 | Optional feature | WHERE `--accept <ID> "<reason>"` is given, THE report SHALL append `ID  # reason — accepted <date>` to `state/accepted-risks.txt` and SHALL exit 0. |
+| REQ-ACC-02 | Unwanted behaviour | IF the given ID is not a check in the newest JSON, or is already accepted, THEN THE report SHALL exit 64 and SHALL NOT write anything. |
+| REQ-ACC-03 | Ubiquitous | Accepted findings shall be excluded from the action list and from the health score, and their count shall be printed in an "ACCEPTED RISKS" block. |
+| REQ-ACC-04 | Ubiquitous | The checks themselves shall keep running and keep their status. |
+
+**Acceptance criteria (Gherkin)**
+
+```gherkin
+Feature: Accepted risks
+  Scenario: Accept a finding
+    When bin/status-report.sh --accept SEC-05 "low risk on this LAN" runs
+    Then state/accepted-risks.txt contains "SEC-05  # low risk on this LAN"
+    And the exit code is 0
+
+  Scenario: Duplicate
+    Given SEC-05 is already in state/accepted-risks.txt
+    When bin/status-report.sh --accept SEC-05 "again" runs
+    Then it exits 64 and prints "already accepted"
+
+  Scenario: Unknown ID
+    When bin/status-report.sh --accept NOPE-99 "x" runs
+    Then it exits 64 and writes nothing
+
+  Scenario: Report reflects the acceptance
+    Given SEC-05 is accepted
+    When bin/status-report.sh --no-refresh runs
+    Then SEC-05 is not in the ACTIONS section
+    And an "ACCEPTED RISKS" block shows SEC-05 with count 1
+```
+
+---
+
+## US-05 — Bounded AI analysis (stage 2)
+
+**User story:** As the owner, I want an AI pass over the facts that judges severity, researches
+what the scripts cannot know, and notifies me only when something needs doing, so that the
+analysis is useful and cheap.
+
+**Summary:** `bin/daily-run.sh` runs stage 1, then `vibe --prompt-file prompts/daily-agent.md`
+headless with `--approval-policy auto-approve`, a pinned cheap model, `low` thinking, a
+four-tool allowlist, and hard budgets (12 turns, 60 000 tokens, 900 s). Writes are confined to
+`reports/`, `state/`, `logs/` and at most one `local/maintenance-log.md` entry. Green days are
+silent.
+
+**Requirements (EARS)**
+
+| ID | Type | Requirement |
+|---|---|---|
+| REQ-AGT-01 | Ubiquitous | The daily runner shall execute stage 1 and then stage 2, logging both exit codes to `logs/daily-run.log`. |
+| REQ-AGT-02 | Ubiquitous | Stage 2 shall run with `--max-turns 12`, `--max-tokens 60000` and `--time-limit 900`, each overridable by an environment variable. |
+| REQ-AGT-03 | Ubiquitous | Stage 2 shall run with `--thinking low`, `--model mistral-medium-3.5`, and `--enabled-tools` limited to `read_file`, `write_file`, `bash`, `web_search`. |
+| REQ-AGT-04 | Ubiquitous | Stage 2 shall write only to `reports/`, `state/`, `logs/` and at most one entry in `local/maintenance-log.md`. |
+| REQ-AGT-05 | Unwanted behaviour | IF stage 2 attempts `sudo` or changes system state, THEN THE prompt shall forbid it and the run shall treat it as a failure. |
+| REQ-AGT-06 | Unwanted behaviour | IF stage 1 exits 3, or stage 2 exits non-zero, THEN THE runner SHALL send exactly one notification and exit with that code. |
+| REQ-AGT-07 | Optional feature | WHERE `--no-agent` is passed or `MYMAC_SKIP_AGENT=1`, THE runner SHALL skip stage 2 and exit with the stage-1 code. |
+| REQ-AGT-08 | State-driven | WHILE no finding needs the owner's attention, THE agent SHALL send no notification. |
+| REQ-AGT-09 | Event-driven | WHEN the stage-2 turn or token budget is exhausted, THE runner SHALL stop the run, send exactly one notification, and exit non-zero. |
+
+**Acceptance criteria (Gherkin)**
+
+```gherkin
+Feature: Stage 2 bounded analysis
+  Scenario: Stage 1 only
+    When MYMAC_SKIP_AGENT=1 bin/daily-run.sh runs
+    Then logs/daily-run.log contains "stage2 skipped"
+    And the exit code equals the stage-1 exit code
+
+  Scenario: Budget in the invocation
+    When the runner starts stage 2
+    Then the vibe arguments include --model mistral-medium-3.5, --thinking low,
+      --max-turns 12, --max-tokens 60000, --time-limit 900 and four --enabled-tools flags
+
+  Scenario: Stage 1 cannot run
+    Given bin/daily-check.sh exits 3
+    When bin/daily-run.sh runs
+    Then exactly one notification is sent
+    And the exit code is 3
+
+  Scenario: Stage 2 budget exhausted
+    Given stage 2 exits non-zero
+    When bin/daily-run.sh runs
+    Then exactly one notification is sent mentioning the exit code
+```
+
+---
+
+## US-06 — Notification channel
+
+**User story:** As the owner, I want at most one short macOS notification when something needs
+me, so that I am interrupted without being spammed.
+
+**Summary:** `bin/notify.sh` sends one notification via `osascript`, sanitizes the strings
+against AppleScript quoting, caps their length, and uses distinct exit codes for usage and
+delivery failure.
+
+**Requirements (EARS)**
+
+| ID | Type | Requirement |
+|---|---|---|
+| REQ-NTF-01 | Ubiquitous | The notifier shall display one macOS notification with the given title and message. |
+| REQ-NTF-02 | Ubiquitous | The notifier shall strip `"` and `\` from title and message and shall cap them at 80 and 600 characters. |
+| REQ-NTF-03 | Ubiquitous | The notifier shall exit `0` when sent, `1` when `osascript` fails, and `64` on bad usage. |
+| REQ-NTF-04 | Ubiquitous | The notification message shall state what is wrong, why it matters, the exact command and where the detail lives, in at most five lines. |
+
+**Acceptance criteria (Gherkin)**
+
+```gherkin
+Feature: Notifications
+  Scenario: Bad usage
+    When bin/notify.sh runs with no message
+    Then it exits 64 and prints the usage line
+
+  Scenario: Sent
+    When bin/notify.sh "Mac health agent" "Test" runs
+    Then it exits 0
+
+  Scenario: Delivery failure
+    Given osascript fails
+    When bin/notify.sh "t" "m" runs
+    Then it exits 1
+```
+
+---
+
+## US-07 — Double-click launcher
+
+**User story:** As the owner, I want to double-click one file in Finder and get a menu of
+everything the agent can do, so that I never have to remember a command.
+
+**Summary:** `run.command` is a bash 3.2 script with a nine-option menu and a shell
+interface (`status|fast|check|full|vibe|accept|notify|report|folder|menu`). It needs no `sudo`
+and no dependencies, refuses to open the menu without a TTY, and passes the child's exit code
+through.
+
+**Requirements (EARS)**
+
+| ID | Type | Requirement |
+|---|---|---|
+| REQ-LCH-01 | State-driven | WHILE stdin is a terminal and no argument is given, THE launcher SHALL display the menu. |
+| REQ-LCH-02 | Optional feature | WHERE an action argument is given, THE launcher SHALL run that action and exit with its exit code. |
+| REQ-LCH-03 | Unwanted behaviour | IF stdin is not a terminal and no argument is given, THEN THE launcher SHALL print usage and exit 64. |
+| REQ-LCH-04 | Ubiquitous | The menu shall expose every script capability: status, fast status, raw checks, full run, Vibe session, accept a risk, test notification, latest report, open reports folder. |
+| REQ-LCH-05 | Ubiquitous | The launcher shall be executable and shall require nothing beyond `/bin/bash`. |
+| REQ-LCH-06 | Unwanted behaviour | IF a required script is missing or not executable, THEN THE launcher SHALL exit 3 with the `chmod +x` hint. |
+
+**Acceptance criteria (Gherkin)**
+
+```gherkin
+Feature: Launcher
+  Scenario: Menu on a terminal
+    When ./run.command runs with no arguments on a TTY
+    Then the nine options are printed
+
+  Scenario: Action by name
+    When ./run.command fast runs
+    Then bin/status-report.sh --no-refresh runs
+    And the exit code is passed through
+
+  Scenario: No terminal
+    When ./run.command runs with stdin redirected from /dev/null
+    Then it exits 64 and prints the usage line
+
+  Scenario: Missing script
+    Given bin/notify.sh is not executable
+    When ./run.command notify runs
+    Then it exits 3 and prints the chmod hint
+```
+
+---
+
+## US-08 — Privacy: a public agent, a private machine
+
+**User story:** As the owner publishing this repo, I want the agent to be shareable while every
+fact about my machine stays on my machine, so that publishing can never leak my data.
+
+**Summary:** `.gitignore` excludes `local/`, `reports/`, `logs/`, `state/` and `.DS_Store`;
+`local.example/` ships empty templates; no tracked file may contain serials, hardware UUIDs,
+tokens, account paths or report bodies.
+
+**Requirements (EARS)**
+
+| ID | Type | Requirement |
+|---|---|---|
+| REQ-PRV-01 | Ubiquitous | The `.gitignore` shall list `local/`, `reports/`, `logs/`, `state/` and `.DS_Store`. |
+| REQ-PRV-02 | Unwanted behaviour | IF a tracked file would contain a serial number, hardware UUID, token, key, `.env` content, account home path or a machine report body, THEN it SHALL NOT be added; the content belongs in `local/`. |
+| REQ-PRV-03 | Ubiquitous | The repo shall ship `local.example/` with a template for each private file. |
+| REQ-PRV-04 | State-driven | WHILE `local/` is absent (fresh clone), THE scripts SHALL degrade gracefully and the launcher SHALL print the copy hint on stderr. |
+
+**Acceptance criteria (Gherkin)**
+
+```gherkin
+Feature: Privacy by construction
+  Scenario: Ignored paths
+    When the .gitignore is read
+    Then it contains local/, reports/, logs/, state/ and .DS_Store
+
+  Scenario: Fresh clone
+    Given a clone without local/
+    When ./run.command status runs
+    Then the report renders and the checklist section says no local checklist
+    And the copy hint appears on stderr only
+
+  Scenario: Templates
+    Given local.example/
+    Then it contains machine.md, maintenance-log.md, owner-preferences-and-decisions.md
+      and hardening-and-maintenance.md
+```
+
+---
+
+## US-09 — English everywhere the owner reads
+
+**User story:** As the owner publishing this repo, I want every user-facing string in one
+language, so that the project stays consistent when it is public.
+
+**Summary:** the menu, the reports, the notifications, the scripts' output and all
+documentation are English; machine-specific records in `local/` are English too.
+
+**Requirements (EARS)**
+
+| ID | Type | Requirement |
+|---|---|---|
+| REQ-LNG-01 | Ubiquitous | All user-facing output of the scripts, the launcher, the notifications and the documentation shall be English. |
+
+**Acceptance criteria (Gherkin)**
+
+```gherkin
+Feature: Single language
+  Scenario: No Portuguese left in published files
+    When AGENTS.md, README.md, run.command, bin/, prompts/, docs/ and local.example/ are scanned
+    Then no Portuguese UI words are found
+```
