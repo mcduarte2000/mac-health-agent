@@ -60,10 +60,11 @@ else
   unverified SEC-01 "fdesetup missing" "fdesetup status"
 fi
 
-if csrutil status 2>/dev/null | grep -q "enabled"; then
+sip_status=$(csrutil status 2>/dev/null)
+if printf '%s' "$sip_status" | grep -q "enabled" && ! printf '%s' "$sip_status" | grep -qi "custom configuration\|unknown"; then
   emit SEC-02 pass "enabled" "enabled" "csrutil status"
 else
-  emit SEC-02 fail "$(csrutil status 2>/dev/null)" "enabled" "SIP must stay enabled"
+  emit SEC-02 fail "$sip_status" "enabled" "SIP must stay fully enabled"
 fi
 
 if spctl --status 2>/dev/null | grep -q "assessments enabled"; then
@@ -370,13 +371,19 @@ if have brew; then
   fi
   docwarn=$(brew doctor 2>&1 | grep -c "^Warning:" || true)
   emit UPD-05 info "$docwarn" "allowlist" "brew doctor warnings — agent compares with allowlist"
-  brew --version 2>/dev/null | head -1 >/dev/null
 else
   unverified UPD-03 "brew missing" "brew outdated --quiet | wc -l"
 fi
 
-xprotect=$(pkgutil --pkgs 2>/dev/null | grep -ci xprotect || true)
-emit UPD-06 info "$xprotect" "increasing" "XProtect config packages installed"
+# Real versions, readable unprivileged: payloads app + config data bundle.
+# (The old pkgutil count was always 0 — XProtect no longer ships as pkgs.)
+xp_payloads=$(defaults read /Library/Apple/System/Library/CoreServices/XProtect.app/Contents/Info.plist CFBundleShortVersionString 2>/dev/null)
+xp_config=$(defaults read /Library/Apple/System/Library/CoreServices/XProtect.bundle/Contents/Resources/XProtect.meta.plist Version 2>/dev/null)
+if [ -n "$xp_config" ] || [ -n "$xp_payloads" ]; then
+  emit UPD-06 info "payloads ${xp_payloads:-?} · config ${xp_config:-?}" "increasing, never decreasing" "XProtect versions (Apple malware signatures)"
+else
+  unverified UPD-06 "XProtect version unreadable" "defaults read .../XProtect.bundle/Contents/Resources/XProtect.meta.plist Version"
+fi
 
 
 # ---- UPD-07/08 borrowed from macAssay CHECKS.md (third-party taps, Homebrew env)
@@ -478,9 +485,7 @@ fi
 up_raw=$(uptime 2>/dev/null)
 up_days=$(printf '%s' "$up_raw" | sed -nE 's/.* up ([0-9]+) days.*/\1/p')
 [ -z "$up_days" ] && up_days=0
-if [ "$up_days" -ge 90 ]; then
-  emit HLT-03 warn "$up_days" "<30" "uptime days"
-elif [ "$up_days" -ge 30 ]; then
+if [ "$up_days" -ge 30 ]; then
   emit HLT-03 warn "$up_days" "<30" "uptime days — a restart clears swap"
 else
   emit HLT-03 pass "$up_days" "<30" "uptime days"
@@ -509,15 +514,13 @@ else
   emit HLT-06 pass "ok" "100" "no thermal throttling recorded"
 fi
 
-crashes=$(find "$HOME/Library/Logs/DiagnosticReports" -name "*.ips" -mtime -2 2>/dev/null | grep -c . || true)
+crashes=$(find "$HOME/Library/Logs/DiagnosticReports" -name "*.ips" -mtime -2 -not -path "*Retired*" 2>/dev/null | grep -c . || true)
 if [ "$crashes" -gt 0 ]; then
   emit HLT-07 warn "$crashes" "0" "crash reports in the last 48h"
 else
   emit HLT-07 pass "0" "0" "no recent crash reports"
 fi
 
-load1=$(sysctl -n vm.loadavg 2>/dev/null | tr -d '{}' | awk '{print $1}')
-cores=$(sysctl -n hw.ncpu 2>/dev/null || echo 8)
 # Single sample, not the spec's two samples 60 s apart — that would double stage 1's
 # runtime. Recorded in §14.
 load1=$(sysctl -n vm.loadavg 2>/dev/null | awk '{gsub(/[{}]/,""); print $1}')
@@ -603,11 +606,13 @@ else
   emit SRV-01 warn "$code" "200" "syncthing not answering on 8384"
 fi
 
-started_services=$(brew services list 2>/dev/null | awk '$2=="started"{print $1}' | tr '\n' ' ')
+started_services=$(brew services list 2>/dev/null | awk '$2=="started"{print $1}' | tr '\n' ' ' | sed 's/ $//')
 emit SRV-02 info "${started_services:-none}" "expected" "brew services started"
 
-n_agents=$(ls -1 "$HOME/Library/LaunchAgents" 2>/dev/null | wc -l | tr -d ' ')
-emit SRV-03 info "$n_agents" "expected" "user launch agents (diff against state)"
+n_agents=$(( $(ls -1 "$HOME/Library/LaunchAgents" 2>/dev/null | wc -l | tr -d ' ') \
+              + $(ls -1 /Library/LaunchAgents 2>/dev/null | wc -l | tr -d ' ') \
+              + $(ls -1 /Library/LaunchDaemons 2>/dev/null | wc -l | tr -d ' ') ))
+emit SRV-03 info "$n_agents across 3 surfaces" "expected" "launch agents/daemons across user + both /Library surfaces (diff against state)"
 
 items=$(osascript -e 'tell application "System Events" to get the name of every login item' 2>/dev/null || echo "")
 if [ -z "$items" ]; then
