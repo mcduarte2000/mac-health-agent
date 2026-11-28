@@ -113,7 +113,8 @@ agent can prepare a safe unprivileged fix; `owner` = needs sudo/GUI/a decision; 
 and the ACTIONS table adds the observed state and the verify command. Tables use the full
 page width and the Links column keeps `how-to`/`source` on one line. The HTML background
 follows the OS by default — force it with `bin/theme.sh dark` (or `config.json` →
-`report.theme`), still zero JavaScript.
+`report.theme`), still zero JavaScript. The look uses shadcn/ui-style CSS design tokens
+(light/dark palettes, radius, muted surfaces — MIT, see ATTRIBUTIONS.md).
 
 ## Configuration
 
@@ -166,6 +167,7 @@ checklist.
 | [docs/prior-art.md](docs/prior-art.md) | what other Mac-audit projects do, and what was rejected |
 | [docs/releases.md](docs/releases.md) | release policy, process and register |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | how to hack on this: setup, the check contract, tests, releases |
+| [ATTRIBUTIONS.md](ATTRIBUTIONS.md) | every external project/data source we drew from, and its license |
 | [docs/tests.md](docs/tests.md) | the regression suite: what each test proves, how to add one |
 | [docs/bug-history.md](docs/bug-history.md) | every bug found and fixed, with the verification |
 
@@ -221,4 +223,5 @@ condition** — a check without all three is prose, not a check. Implement it in
 ## Licence
 
 [MIT](LICENSE) — Copyright (c) 2026 Miguel Duarte. Reuse freely; the agent only ever
-reads your machine, and machine-specific data stays in gitignored `local/`.
+reads your machine, and machine-specific data stays in gitignored `local/`. Ideas borrowed
+from other open-source projects are listed in [ATTRIBUTIONS.md](ATTRIBUTIONS.md).

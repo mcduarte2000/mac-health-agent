@@ -224,6 +224,8 @@ stage 1, so the latest status always has the same path.
 | REQ-RPT-18 | Unwanted behaviour | Every table row SHALL have the same column count as its header (escaped `\|` in cells); empty sections SHALL print an "all matching checks pass" row; section titles like CHANGED SINCE SHALL use a readable date. |
 | REQ-RPT-19 | Ubiquitous | The report SHALL put ACTIONS (what needs changing now) immediately below the machine basis, and the HTML header SHALL render a dashboard: score badge + per-status count chips. |
 | REQ-RPT-20 | Ubiquitous | The HTML report SHALL use the full page width with non-wrapping status/ID/fix-by/link cells, and SHALL support a light/dark/auto background theme via `bin/theme.sh` (re-render, no JavaScript) or `config.json` → `report.theme`. |
+| REQ-RPT-21 | Ubiquitous | The HTML SHALL be themed with CSS design tokens (custom properties, light/dark palettes — the shadcn/ui approach, MIT) and SHALL print the health summary exactly once (dashboard; not repeated as a header paragraph). |
+| REQ-ATT-01 | Ubiquitous | The repo SHALL contain `ATTRIBUTIONS.md` listing every external project/data source used, what was taken, and its license; the README SHALL link it. |
 | REQ-RPT-05 | Optional feature | WHERE `--no-refresh` is given, THE report SHALL NOT run stage 1 and SHALL render the newest existing JSON. |
 | REQ-RPT-06 | Optional feature | WHERE `--quiet` is given, THE report SHALL print only the path of the written file. |
 | REQ-RPT-07 | Ubiquitous | The action list shall carry each finding's severity and the verification command taken from the checklist spec. |
@@ -521,7 +523,7 @@ Feature: Single language
 **User story:** As the owner, I want one command that proves the agent still works after any
 change, so that a fix never silently regresses.
 
-**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-15): syntax of every
+**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-16): syntax of every
 script, spec↔stage-1 drift, `docs/checks.md` freshness, launcher CLI contract, config
 precedence, gitignore coverage, secret scan, report artifacts, stage-1 JSON schema, and a
 fresh-clone end-to-end run in a temp copy. Every test is read-only on the real machine or

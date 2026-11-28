@@ -135,6 +135,15 @@ differences:
   from `dev` at the first release.
 - Idempotency kept: existing tag/release on origin are detected and skipped.
 
+### 8. shadcn/ui design tokens — **adopted 2026-11-28**
+
+shadcn/ui is MIT-licensed and free for commercial use; its real value is the design-token
+layer (CSS custom properties for background/foreground/muted/border/radius, light + dark
+palettes, dark mode via `prefers-color-scheme`), not its React components. We adopted the
+token approach in plain CSS for our zero-JavaScript HTML report: `:root` variables, a dark
+palette under `@media (prefers-color-scheme: dark)`, and forced light/dark overrides when
+`bin/theme.sh` re-renders. Listed in ATTRIBUTIONS.md.
+
 ## Reject — with the reason
 
 - **`curl | bash` distribution** (`macos-health-check`): remote code execution against the

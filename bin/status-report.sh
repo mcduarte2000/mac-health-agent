@@ -322,8 +322,7 @@ actions() {
 {
   echo "# $(scutil --get LocalHostName 2>/dev/null || hostname) — machine status"
   echo
-  echo "$(date '+%Y-%m-%d %H:%M') · $(sw_vers -productName) $(sw_vers -productVersion) ($(sw_vers -buildVersion)) · up $(uptime | sed 's/.*up *//; s/,.*//')"
-  echo "health $(score) · $(jq -r '[.checks[].status] | "\(map(select(.=="pass"))|length) pass · \(map(select(.=="warn"))|length) warn · \(map(select(.=="fail"))|length) fail · \(map(select(.=="unverified"))|length) unverified · \(map(select(.=="info"))|length) info"' "$json") · $(jq -r '(.checks | length)' "$json") checks · source $(basename "$json")"
+  echo "$(date '+%Y-%m-%d %H:%M') · $(sw_vers -productName) $(sw_vers -productVersion) ($(sw_vers -buildVersion)) · up $(uptime | sed 's/.*up *//; s/,.*//') · health $(score) · $(jq -r '[.checks[].status] | "\(map(select(.=="pass"))|length) pass · \(map(select(.=="warn"))|length) warn · \(map(select(.=="fail"))|length) fail · \(map(select(.=="unverified"))|length) unverified · \(map(select(.=="info"))|length) info"' "$json") · $(jq -r '(.checks | length)' "$json") checks · source $(basename "$json")"
   echo
   echo "MACHINE BASIS — $(jq -r '.report_id' "$REPORT_JSON")"
   echo "| Group | Field | Value |"

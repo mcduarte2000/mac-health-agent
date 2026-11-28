@@ -122,7 +122,9 @@ for slug_, name, rows_ in sections:
             f'<details open id="{slug_}"><summary>{esc(name)}</summary>\n'
             + body + '\n</details>')
 
-head_rows = '\n'.join(r for r in header_rows if r)
+# the dashboard already shows the health numbers — don't print the health line again
+dash_built = any(re.search(r'health \**(\d+)/100', r) for r in header_rows)
+head_rows = '\n'.join(r for r in header_rows if r and not (dash_built and re.search(r'health \**(\d+)/100', r)))
 
 # dashboard: parse "health 88/100 fair · 38 pass · 7 warn · 2 fail · 2 unverified · 14 info · …"
 dash = ''
@@ -139,13 +141,16 @@ for r in header_rows:
         break
 gen = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
 cs = {'light': 'light', 'dark': 'dark', 'auto': 'light dark'}[theme]
+DARK = ("--background:#0a0a0b; --foreground:#fafafa; --muted:#1c1c1f; --muted-foreground:#a1a1aa; "
+        "--border:#27272a; --primary:#fafafa; --accent:#18181b; --ok:#3fb950; --warn:#d29922; "
+        "--fail:#f85149; --info:#58a6ff; --unk:#bc8cff;")
+LIGHT = ("--background:#ffffff; --foreground:#09090b; --muted:#f4f4f5; --muted-foreground:#71717a; "
+         "--border:#e4e4e7; --primary:#18181b; --accent:#f4f4f5; --ok:#1a7f37; --warn:#9a6700; "
+         "--fail:#cf222e; --info:#0969da; --unk:#8250df;")
 if theme == 'dark':
-    theme_css = ("body { background: #161617; color: #e8e8ea; } "
-                 "th { background: #ffffff14; } th, td { border-color: #ffffff2e; } "
-                 "details, .basis { border-color: #ffffff2e; } .basis { background: #0969da14; } "
-                 "a { color: #6cb6ff; } .notice { border-color: #6cb6ff; }")
+    theme_css = ":root { " + DARK + " }"
 elif theme == 'light':
-    theme_css = "body { background: #ffffff; color: #1d1d1f; } a { color: #0969da; }"
+    theme_css = ":root { " + LIGHT + " }"
 else:
     theme_css = ""
 
@@ -156,52 +161,66 @@ page = f"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)}</title>
 <style>
-  :root {{ color-scheme: {cs}; }}
+  :root {{
+    color-scheme: {cs};
+    --background: #ffffff; --foreground: #09090b; --muted: #f4f4f5; --muted-foreground: #71717a;
+    --border: #e4e4e7; --primary: #18181b; --accent: #f4f4f5; --radius: 0.625rem;
+    --ok: #1a7f37; --warn: #9a6700; --fail: #cf222e; --info: #0969da; --unk: #8250df;
+  }}
+  @media (prefers-color-scheme: dark) {{
+    :root {{
+      --background: #0a0a0b; --foreground: #fafafa; --muted: #1c1c1f; --muted-foreground: #a1a1aa;
+      --border: #27272a; --primary: #fafafa; --accent: #18181b;
+      --ok: #3fb950; --warn: #d29922; --fail: #f85149; --info: #58a6ff; --unk: #bc8cff;
+    }}
+  }}
   {theme_css}
   body {{ font: 15px/1.45 -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif;
-         max-width: 160em; margin: 1.5em auto; padding: 0 1.2em; }}
+         max-width: 160em; margin: 1.5em auto; padding: 0 1.2em;
+         background: var(--background); color: var(--foreground); }}
   table {{ table-layout: auto; }}
   th, td {{ word-break: break-word; }}
   td:nth-child(1), td:nth-child(2), td:last-child {{ white-space: nowrap; }}
   td a {{ white-space: nowrap; }}
   td:nth-child(8) {{ min-width: 11em; }}   /* Links column: how-to + source on one line */
   h1 {{ font-size: 1.5em; }}
-  details {{ margin: 1em 0; border: 1px solid #8884; border-radius: 8px; padding: .4em .8em; }}
+  details {{ margin: 1em 0; border: 1px solid var(--border); border-radius: var(--radius); padding: .4em .8em; background: var(--muted); }}
   .dash {{ display: flex; align-items: center; gap: 1.2em; margin: 1em 0; }}
   .score {{ font-size: 2.6em; font-weight: 800; border-radius: 50%; width: 2.2em; height: 2.2em;
             display: flex; align-items: center; justify-content: center; }}
   .score small {{ font-size: .38em; font-weight: 600; margin-left: .15em; }}
-  .score.good {{ background: #1a7f3722; color: #1a7f37; }}
-  .score.fair {{ background: #9a670022; color: #9a6700; }}
-  .score.degraded {{ background: #d4a72c22; color: #d4a72c; }}
-  .score.poor {{ background: #cf222e22; color: #cf222e; }}
+  .score.good {{ background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }}
+  .score.fair {{ background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }}
+  .score.degraded {{ background: color-mix(in srgb, var(--warn) 22%, transparent); color: var(--warn); }}
+  .score.poor {{ background: color-mix(in srgb, var(--fail) 14%, transparent); color: var(--fail); }}
   .band {{ font-size: 1.2em; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }}
   .chips {{ display: flex; flex-wrap: wrap; gap: .4em; }}
-  .chip {{ border: 1px solid #8885; border-radius: 999px; padding: .1em .7em; font-size: .85em; font-weight: 600; }}
-  .chip.st-pass {{ color: #1a7f37; }} .chip.st-warn {{ color: #9a6700; }} .chip.st-fail {{ color: #cf222e; }}
-  .chip.st-unverified {{ color: #8250df; }} .chip.st-info {{ color: #0969da; }}
-  .basis {{ border: 1px solid #0969da55; border-radius: 8px; padding: .4em .8em; margin: 1em 0;
-            background: #0969da0d; }}
+  .chip {{ border: 1px solid var(--border); border-radius: 999px; padding: .1em .7em; font-size: .85em; font-weight: 600; background: var(--muted); }}
+  .chip.st-pass {{ color: var(--ok); }} .chip.st-warn {{ color: var(--warn); }} .chip.st-fail {{ color: var(--fail); }}
+  .chip.st-unverified {{ color: var(--unk); }} .chip.st-info {{ color: var(--info); }}
+  .basis {{ border: 1px solid var(--border); border-radius: var(--radius); padding: .4em .8em; margin: 1em 0; background: var(--muted); }}
   .basis h2 {{ font-size: 1.05em; margin: .2em 0 .4em; }}
   summary {{ font-weight: 600; cursor: pointer; }}
   table {{ border-collapse: collapse; width: 100%; margin: .5em 0; font-size: .86em; }}
-  th, td {{ border: 1px solid #8885; padding: .25em .5em; text-align: left; vertical-align: top; }}
-  th {{ background: #8882; }}
+  th, td {{ border: 1px solid var(--border); padding: .3em .55em; text-align: left; vertical-align: top; }}
+  th {{ background: var(--accent); }}
   td[class^="st-"], td[class^="sev-"] {{ font-weight: 700; white-space: nowrap; }}
-  .st-ok {{ color: #1a7f37; }} .st-resolved {{ color: #1a7f37; }}
-  .st-warn, .st-worse {{ color: #9a6700; }}
-  .st-fail {{ color: #cf222e; }}
-  .st-info {{ color: #0969da; }}
-  .st-xx {{ color: #8250df; }}
-  .sev-P0 {{ color: #cf222e; }} .sev-P1 {{ color: #d4a72c; }}
-  td.fix-agent {{ color: #1a7f37; font-weight: 600; }}
-  td.fix-owner {{ color: #9a6700; font-weight: 600; }}
+  .st-ok {{ color: var(--ok); }} .st-resolved {{ color: var(--ok); }}
+  .st-warn, .st-worse {{ color: var(--warn); }}
+  .st-fail {{ color: var(--fail); }}
+  .st-info {{ color: var(--info); }}
+  .st-xx {{ color: var(--unk); }}
+  .sev-P0 {{ color: var(--fail); }} .sev-P1 {{ color: var(--warn); }}
+  td.fix-agent {{ color: var(--ok); font-weight: 600; }}
+  td.fix-owner {{ color: var(--warn); font-weight: 600; }}
   .row {{ margin: .15em 0; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .86em;
           white-space: pre-wrap; word-break: break-word; }}
   .mark {{ display: inline-block; min-width: 4.6em; font-weight: 700; }}
   nav {{ margin: .5em 0 1.5em; font-size: .9em; }}
   nav a {{ margin-right: 1em; }}
-  .notice {{ border-left: 3px solid #0969da; padding: .2em .8em; opacity: .8; font-size: .88em; }}
+  .notice {{ border-left: 3px solid var(--info); padding: .2em .8em; color: var(--muted-foreground); font-size: .88em; }}
+  a {{ color: var(--info); }}
+  footer {{ color: var(--muted-foreground); }}
   footer {{ margin-top: 2em; font-size: .8em; opacity: .6; }}
 </style>
 </head>

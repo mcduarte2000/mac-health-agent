@@ -145,6 +145,15 @@ rc=$?
 bin/theme.sh auto >/dev/null 2>&1
 [ "$rc" = 0 ] && ok "$t" || bad "$t"
 
+# T-16 attributions file + token-based theming in the html
+t="T-16 ATTRIBUTIONS.md present; html uses CSS design tokens (shadcn-style)"
+if [ -f ATTRIBUTIONS.md ] && grep -qi 'shadcn' ATTRIBUTIONS.md && grep -qi 'macAssay' ATTRIBUTIONS.md && \
+   grep -qi 'mac_audit' ATTRIBUTIONS.md && grep -qi 'SOFA' ATTRIBUTIONS.md && \
+   grep -q -- '--background' reports/latest.html && grep -q 'prefers-color-scheme: dark' reports/latest.html && \
+   grep -q -- '--radius' reports/latest.html && [ "$(grep -c 'health [0-9]*/100' reports/latest.html)" = 0 ] && grep -q 'class="dash"' reports/latest.html; then
+  ok "$t"
+else bad "$t"; fi
+
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then
   t="T-11 fresh clone: daily-check + status-report + --accept all work"

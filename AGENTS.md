@@ -152,6 +152,7 @@ bin/report-html.sh     # status .md → single-file .html (no JavaScript)
 bin/run-tests.sh       # regression suite T-01…T-11 (docs/tests.md) — read-only/temp-clone
 bin/release.sh         # phased release: --preflight/--propose/--execute (owner-gated, docs/releases.md)
 CONTRIBUTING.md        # dev setup, check contract, tests, release, PR rules
+ATTRIBUTIONS.md        # external projects/data sources we drew from + licenses
 install.sh             # requirements check + first-run setup (--check is read-only)
 bin/theme.sh           # re-render reports/latest.html in light/dark/auto (no JS)
 docs/tests.md          # the regression suite contract
