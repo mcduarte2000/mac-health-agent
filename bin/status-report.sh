@@ -375,7 +375,7 @@ actions() {
   echo
   echo "SERVICES & CONFIGURATION — SRV / CFG"
   echo "  $(counts '^(SRV|CFG)-')"
-  rows '^(SRV|CFG)-' problems
+  rows '^(SRV|CFG)-' all
 
   if [ -n "$prev" ] && [ -f "$prev" ]; then
     echo

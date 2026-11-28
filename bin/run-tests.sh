@@ -140,7 +140,8 @@ t="T-15 bin/theme.sh dark/light/auto re-renders latest.html"
 bin/theme.sh dark >/dev/null 2>&1 && grep -q 'theme=dark' reports/latest.html && \
 bin/theme.sh light >/dev/null 2>&1 && grep -q 'theme=light' reports/latest.html && \
 bin/theme.sh auto >/dev/null 2>&1 && grep -q 'theme=auto' reports/latest.html && \
-grep -q 'max-width: 160em' reports/latest.html && grep -q 'white-space: nowrap' reports/latest.html
+grep -q 'max-width: 160em' reports/latest.html && grep -q 'white-space: nowrap' reports/latest.html && \
+   grep -q 'id="tt"' reports/latest.html && grep -q ':has(#tt:checked)' reports/latest.html && ! grep -q '<script' reports/latest.html
 rc=$?
 bin/theme.sh auto >/dev/null 2>&1
 [ "$rc" = 0 ] && ok "$t" || bad "$t"

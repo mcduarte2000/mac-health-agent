@@ -154,6 +154,15 @@ elif theme == 'light':
     theme_css = ":root { " + LIGHT + " }"
 else:
     theme_css = ""
+# CSS-only toggle (checkbox hack, zero JavaScript): checked = opposite of the
+# current base (OS-following in auto mode, the forced theme otherwise)
+if theme == 'auto':
+    toggle_css = ("body:has(#tt:checked) { " + DARK + " } "
+                  "@media (prefers-color-scheme: dark) { body:has(#tt:checked) { " + LIGHT + " } }")
+elif theme == 'dark':
+    toggle_css = "body:has(#tt:checked) { " + LIGHT + " }"
+else:
+    toggle_css = "body:has(#tt:checked) { " + DARK + " }"
 
 page = f"""<!DOCTYPE html>
 <html lang="en">
@@ -176,6 +185,7 @@ page = f"""<!DOCTYPE html>
     }}
   }}
   {theme_css}
+  {toggle_css}
   body {{ font: 15px/1.45 -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif;
          max-width: 160em; margin: 1.5em auto; padding: 0 1.2em;
          background: var(--background); color: var(--foreground); }}
@@ -222,10 +232,16 @@ page = f"""<!DOCTYPE html>
   .notice {{ border-left: 3px solid var(--info); padding: .2em .8em; color: var(--muted-foreground); font-size: .88em; }}
   a {{ color: var(--info); }}
   footer {{ color: var(--muted-foreground); }}
+  .tt {{ position: absolute; opacity: 0; width: 0; height: 0; }}
+  .ttbtn {{ position: fixed; top: .8em; right: 1em; z-index: 9; cursor: pointer;
+            border: 1px solid var(--border); border-radius: 999px; padding: .25em .8em;
+            background: var(--muted); color: var(--foreground); font-size: .9em; user-select: none; }}
   footer {{ margin-top: 2em; font-size: .8em; opacity: .6; }}
 </style>
 </head>
 <body>
+<input type="checkbox" id="tt" class="tt" title="toggle light/dark (CSS only, no JS)">
+<label for="tt" class="ttbtn">◐ theme</label>
 <h1>{esc(title)}</h1>
 {dash}
 <nav>{nav}</nav>

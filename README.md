@@ -112,9 +112,11 @@ Every block is a table with a header — Status (✓/⚠/✖ icons), ID, Check, 
 agent can prepare a safe unprivileged fix; `owner` = needs sudo/GUI/a decision; `—` when OK) —
 and the ACTIONS table adds the observed state and the verify command. Tables use the full
 page width and the Links column keeps `how-to`/`source` on one line. The HTML background
-follows the OS by default — force it with `bin/theme.sh dark` (or `config.json` →
-`report.theme`), still zero JavaScript. The look uses shadcn/ui-style CSS design tokens
-(light/dark palettes, radius, muted surfaces — MIT, see ATTRIBUTIONS.md).
+follows the OS by default — flip it in-page with the ◐ theme button (top right, pure CSS
+checkbox hack, still zero JavaScript), or force it with `bin/theme.sh dark` (or
+`config.json` → `report.theme`). The look uses shadcn/ui-style CSS design tokens
+(light/dark palettes, radius, muted surfaces — MIT, see ATTRIBUTIONS.md). Every section
+lists all its checks, one row per check.
 
 ## Configuration
 
