@@ -46,6 +46,7 @@ to `bin/`, `run.command`, `docs/daily-agent.md` §5 or `config.example.json`.
 | T-25 | SEC-27 passes on a comments-only crontab | `crontab` stub: no crontab → pass, comments only → pass, one entry → warn 1 (the old code warned with `0` entries) |
 | T-26 | `--quiet` prints exactly one line | `bin/status-report.sh --no-refresh --quiet` → one `reports/status-<stamp>.md` line that exists (REQ-RPT-06); `run.command vibe` turns it into an @-mention with `[ -f "$md" ]`, so a second path broke that flow |
 | T-27 | Every tracked .md follows the documentation style (AGENTS.md; Google Markdown guide) | python lint over `git ls-files '*.md'`: exactly one H1, blank line before headings, prose ≤ 80 cols (links/tables/headings/code exempt), fenced code with language, no trailing whitespace, real ordered-list numbering |
+| T-28 | No machine-specific data in tracked files | python lint over `git ls-files`: account home paths (`/Users/<name>` except placeholders), the live hostname and account name, private LAN IPs, private-repo references (literals split so the test never matches itself) |
 
 ## Adding a test
 

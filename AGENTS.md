@@ -22,6 +22,7 @@ Two halves, separated by `.gitignore`:
 Never move machine data into a published file: no serial numbers, hardware
 UUIDs, SSH keys, `.env` files, tokens, Keychain or 1Password dumps, home paths
 with the account name, or report bodies. No `sudo`-capable secrets anywhere.
+Enforced by test T-28 in `bin/run-tests.sh`.
 Before adding a line to a tracked file, ask: *"does this describe the machine or
 the agent?"* — the machine answers belong in `local/`.
 
@@ -164,7 +165,7 @@ docs/prior-art.md      # what other Mac-audit projects do, what is taken or reje
 docs/releases.md       # release policy (vMAJOR.MINOR.BUGFIX + date), process, register
 bin/list-checks.sh     # regenerates docs/checks.md + cross-checks IDs vs bin/daily-check.sh
 bin/report-html.sh     # status .md → single-file .html (no JavaScript)
-bin/run-tests.sh       # regression suite T-01…T-27 (docs/tests.md) — read-only/temp-clone
+bin/run-tests.sh       # regression suite T-01…T-28 (docs/tests.md) — read-only/temp-clone
 bin/release.sh         # phased release: --preflight/--propose/--execute (owner-gated, docs/releases.md)
 CONTRIBUTING.md        # dev setup, check contract, tests, release, PR rules
 ATTRIBUTIONS.md        # external projects/data sources we drew from + licenses

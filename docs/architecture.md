@@ -52,7 +52,7 @@ Four constraints drove every decision:
 | Report | `bin/status-report.sh` | JSON → human page: blocks, score, delta, actions → `status-<stamp>.md` + `.html` + `latest.*` | stage 1 output, the spec, `local/` checklist |
 | HTML renderer | `bin/report-html.sh` | status .md → single-file .html, zero JavaScript, full-width tables, dashboard, light/dark/auto theme (REPORT_THEME) | python3 |
 | Theme switch | `bin/theme.sh` | re-renders reports/latest.html with a forced theme (light|dark|auto) | bash 3.2 |
-| Tests | `bin/run-tests.sh` | regression suite T-01…T-27, read-only or temp-clone only | bash 3.2, `jq`, `git`, python3 |
+| Tests | `bin/run-tests.sh` | regression suite T-01…T-28, read-only or temp-clone only | bash 3.2, `jq`, `git`, python3 |
 | Release | `bin/release.sh` | phased, owner-gated release: --preflight / --propose / --execute | bash 3.2, `git`, `gh` |
 | Installer | `install.sh` | requirements check + local setup + quick tests; `--check` read-only | bash 3.2 |
 | Contributing | `CONTRIBUTING.md` | dev setup, the check contract, tests, releases, PR rules | — |
@@ -102,7 +102,7 @@ bin/daily-check.sh          bin/daily-run.sh
   "schema": 1,
   "generatedAt": "2026-11-28T20:46:00Z",
   "localDate": "2026-11-28",
-  "host": "Mac-Miguel-2",
+  "host": "my-mac",
   "durationSec": 19,
   "counts": {"pass": 22, "warn": 4, "fail": 2, "unverified": 2, "info": 12},
   "checks": [{"id": "SEC-01", "status": "pass", "value": "on", "expected": "on", "detail": "…"}]
@@ -258,4 +258,5 @@ reports/ logs/ state/     run output (gitignored)
 - SOFA is a third-party mirror of Apple's releases: if it lags, `VUL-01` lags;
   the row carries the release date and the feed URL so the claim stays
   auditable.
-- One machine at a time; the Homelab repo owns the rest of the LAN.
+- One machine per clone: this repo audits the Mac it runs on; every other
+  machine gets its own clone (and its own gitignored `local/`).

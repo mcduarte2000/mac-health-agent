@@ -1,7 +1,8 @@
 # Daily Health Agent — Operating Spec
 
 **Status:** v2 — stage 1 and stage 2 exist and are tested; **not yet
-scheduled**. **Owner:** Miguel. **Created:** 2026-11-28, revised 2026-11-28.
+scheduled**. **Owner:** the machine's owner. **Created:** 2026-11-28,
+revised 2026-11-28.
 **Read with:** `AGENTS.md`, `local/maintenance-log.md`,
 `local/hardening-and-maintenance.md`.
 
@@ -511,16 +512,16 @@ Verified on 2026-11-28: `vibe` headless accepts `--prompt-file`, `--workdir`,
 **no crontab**.
 
 ```xml
-<!-- ~/Library/LaunchAgents/local.mymac.daily.plist — NOT installed yet -->
+<!-- ~/Library/LaunchAgents/local.mac-health.daily.plist — NOT installed yet -->
 <key>ProgramArguments</key>
 <array>
-  <string>/Users/miguelduarte/Documents/AI Projects/MyMac/bin/daily-run.sh</string>
+  <string>/Users/you/mac-health/bin/daily-run.sh</string>
 </array>
 <key>StartCalendarInterval</key>
 <dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>0</integer></dict>
 <key>RunAtLoad</key><false/>
-<key>StandardOutPath</key><string>/Users/miguelduarte/Library/Logs/mymac-daily.out</string>
-<key>StandardErrorPath</key><string>/Users/miguelduarte/Library/Logs/mymac-daily.err</string>
+<key>StandardOutPath</key><string>/Users/you/Library/Logs/mac-health-daily.out</string>
+<key>StandardErrorPath</key><string>/Users/you/Library/Logs/mac-health-daily.err</string>
 ```
 
 Install (owner action, it creates a persistent background job):
@@ -592,8 +593,8 @@ Still open:
    the prompt forbids `sudo` and writes are confined to `reports/`, `state/` and
    `logs/`.
 1. **Digest appetite** — one message/day maximum, or a weekly P2 digest instead?
-2. **Scope** — Mac only, or also the NAS/router from `~/Documents/AI
-   Projects/Homelab/`? (Currently: Mac only.)
+2. **Scope** — this Mac only, or other machines too? (Currently: this Mac only;
+   each additional machine gets its own clone of this repo.)
 1. **Vulnerability breadth** — Apple + KEV + Homebrew only, or add NVD per
    installed package? (Currently the three; NVD mapping is noisy on a
    208-formula install.)

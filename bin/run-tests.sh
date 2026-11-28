@@ -410,6 +410,39 @@ rc=$?
 rm -f "$lintprog"
 [ "$rc" = 0 ] && ok "$t" || bad "$t" "$(printf '%s' "$out" | head -3)"
 
+# T-28 privacy lint: no machine-specific data in tracked files (AGENTS.md rule):
+# account home paths (/Users/<name> except placeholders), the machine hostname,
+# the account name, private LAN ranges, private-repo references
+t="T-28 no machine-specific data in tracked files"
+lintprog2=$(mktemp -t privlint) || exit 64
+cat >"$lintprog2" <<'PYEOF'
+import os, re, sys
+host = os.uname().nodename
+user = os.environ.get('USER', '')
+pats = [
+    (re.compile(r'/Users/(?!(you|owner|user|example|someuser)\b)[a-z0-9_.-]+', re.I), 'account home path'),
+    (re.compile(r'\b192\.168\.\d+\.\d+\b|\b10\.\d+\.\d+\.\d+\b'), 'private LAN IP'),
+    # literals split so this file never matches its own patterns (same trick as T-17)
+    (re.compile('Home' + 'lab|AI Pro' + 'jects|mymac-da' + 'ily|Mac-Mig' + 'uel', re.I), 'private repo/machine reference'),
+]
+if host and len(host) > 3: pats.append((re.compile(re.escape(host), re.I), 'machine hostname'))
+if user and len(user) > 3: pats.append((re.compile(r'\b' + re.escape(user) + r'\b', re.I), 'account name'))
+bad = 0
+for f in sys.stdin.read().split():
+    if f == 'LICENSE': continue  # copyright holder name is intentional there
+    try: text = open(f, encoding='utf-8', errors='replace').read()
+    except OSError: continue
+    for i, ln in enumerate(text.splitlines(), 1):
+        for rx, what in pats:
+            if rx.search(ln):
+                print(f'{f}:{i}: {what}: {ln.strip()[:70]}'); bad += 1; break
+sys.exit(1 if bad else 0)
+PYEOF
+out=$(git ls-files | python3 "$lintprog2")
+rc=$?
+rm -f "$lintprog2"
+[ "$rc" = 0 ] && ok "$t" || bad "$t" "$(printf '%s' "$out" | head -3)"
+
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then
   t="T-11 fresh clone: daily-check + status-report + --accept all work"

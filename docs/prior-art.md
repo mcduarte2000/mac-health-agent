@@ -173,7 +173,7 @@ overrides when `bin/theme.sh` re-renders. Listed in ATTRIBUTIONS.md.
   reader.
 - **MDM/DDM "managed" awareness** (`macAssay`, `check-mac`): this Mac is not
   enrolled; revisit only if that changes.
-- **Remote-over-SSH mode**: the Homelab repo owns other machines.
+- **Remote-over-SSH mode**: one clone per machine is simpler and auditable.
 - **Parallel checks**: the whole run is 17 s, dominated by `softwareupdate` —
   the complexity buys nothing.
 

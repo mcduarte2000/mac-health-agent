@@ -542,11 +542,12 @@ Feature: Single language
 **User story:** As the owner, I want one command that proves the agent still
 works after any change, so that a fix never silently regresses.
 
-**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-27):
+**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-28):
 syntax of every script, spec↔stage-1 drift, `docs/checks.md` freshness, launcher
 CLI contract, config precedence, gitignore coverage, secret scan, report
 artifacts, stage-1 JSON schema, and a fresh-clone end-to-end run in a temp copy,
-plus a Markdown style lint over all tracked .md files (T-27).
+plus a Markdown style lint over all tracked .md files (T-27) and a privacy
+lint over all tracked files (T-28).
 The audit locks (T-17…T-22) guard the 2026-11-28 fixes: they scan for corruption
 artifacts, validate spec table shape, and run the **real** check blocks from
 `bin/daily-check.sh` on fixtures so the fixed parsing logic cannot silently
@@ -566,6 +567,7 @@ clone.
 | REQ-TST-07 | Ubiquitous | The suite SHALL reject spec table rows whose cell count is not exactly ten or whose first cell is not the check ID. |
 | REQ-TST-08 | Unwanted behaviour | The fresh-clone test SHALL fail WHERE stage 1 emits the same check ID twice. |
 | REQ-TST-09 | Ubiquitous | The suite SHALL lint every tracked Markdown file against the documentation style in AGENTS.md (Google Markdown style guide): single H1, heading spacing, prose ≤ 80 columns, fenced code with a language, no trailing whitespace, real ordered-list numbering. |
+| REQ-TST-10 | Unwanted behaviour | No tracked file SHALL contain machine-specific data: account home paths, the machine hostname or account name, private LAN IPs, or references to private repos. |
 
 **Acceptance criteria (Gherkin)**
 
