@@ -31,6 +31,10 @@ and `local/maintenance-log.md` (private). This file contains no machine data.
 
 | 2026-11-28 | report (html) | Links column cramped ('how-to · source' wrapped mid-word); page did not use full width | body max-width 72em, no nowrap on link/status cells | max-width 160em, nowrap on status/ID/fix-by/links, min-width on the Links column; light/dark/auto theme via bin/theme.sh (re-render, no JS) | visual + T-15 |
 
+| 2026-11-28 | report (html) | HLT-08 recommendation still split into two cells in the HTML | the html table splitter split on `\|` because it did not protect the escape before splitting | `\|` is @P@-protected before the split, restored after | visual: one cell, `ps -Ao %cpu,comm -r \| head` |
+| 2026-11-28 | report (md) | empty section showed a stretched 9-column fallback row | fallback row filled every cell with `—` | empty sections now print one line: "✓ all matching checks pass — nothing to report here"; the table header is only printed when rows exist | live run |
+| 2026-11-28 | report (md/html) | "HARDENING CHECKLIST — local/..." unclear what the numbers mean | plain text lines `Phase · 10/13` under a file-path title | section retitled "owner progress in …" and rendered as a Phase/Progress table with a TOTAL row | live run |
+
 ## Rule that came out of this list
 
 Every fix above was found by **running the thing**, not by reading it. The regression

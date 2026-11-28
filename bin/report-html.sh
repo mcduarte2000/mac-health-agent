@@ -38,7 +38,8 @@ def slug(s):
 def md_table_html(table_lines):
     rows = []
     for ln in table_lines:
-        cells = [c.strip().replace('\\|', '|') for c in ln.strip().strip('|').split('|')]
+        prot = ln.strip().strip('|').replace('\\|', '@P@')
+        cells = [c.strip().replace('@P@', '|') for c in prot.split('|')]
         if all(re.fullmatch(r':?-{2,}:?', c) for c in cells):
             continue  # separator row
         rows.append(cells)

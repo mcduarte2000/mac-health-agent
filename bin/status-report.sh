@@ -211,8 +211,6 @@ counts() {                                # counts <regex> — non-accepted rows
 }
 
 rows() {                                  # rows <regex> <all|problems> — markdown table with header
-  echo "| Status | ID | Check | Value | Expected | Recommendation | Why | Links | Fix by |"
-  echo "|---|---|---|---|---|---|---|---|---|"
   tbl=$(jq -r --arg re "$1" --arg mode "$2" '
     .checks[] | select(.id | test($re))
     | select($mode == "all" or (.status == "fail" or .status == "warn" or .status == "unverified"))
@@ -231,8 +229,10 @@ rows() {                                  # rows <regex> <all|problems> — mark
       printf "| %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", st, $1, lab, v, e, rec, why, lnk, fix
     }')
   if [ -z "$tbl" ]; then
-    echo "| ✓ ok | — | all matching checks pass | — | — | — | — | — | — |"
+    echo "  ✓ all matching checks pass — nothing to report here"
   else
+    echo "| Status | ID | Check | Value | Expected | Recommendation | Why | Links | Fix by |"
+    echo "|---|---|---|---|---|---|---|---|---|"
     printf '%s\n' "$tbl"
   fi
 }
@@ -279,7 +279,7 @@ delta() {
 }
 
 checklist() {
-  [ -f "$CHECKLIST" ] || { echo "  no local checklist — copy local.example/ to local/"; return 0; }
+  [ -f "$CHECKLIST" ] || { echo "| — | no local checklist — copy local.example/ to local/ |"; return 0; }
   awk '
     /^## (Phase|Fase)/ {
       p = $0; sub(/^## /, "", p); gsub(/\xe2\x80\x94/, "-", p)
@@ -291,11 +291,11 @@ checklist() {
     END {
       for (i = 1; i <= n; i++) {
         p = order[i]; d = (p in done) ? done[p] : 0; o = (p in open) ? open[p] : 0
-        if (d + o == 0) { printf "  %s · -\n", p; continue }
-        printf "  %s · %d/%d\n", p, d, d + o
+        if (d + o == 0) { printf "| %s | — (no items) |\n", p; continue }
+        printf "| %s | %d/%d |\n", p, d, d + o
         td += d; to += o
       }
-      if (td + to > 0) printf "  %s · %d/%d\n", "TOTAL", td, td + to
+      if (td + to > 0) printf "| **TOTAL** | **%d/%d** |\n", td, td + to
     }' "$CHECKLIST"
 }
 
@@ -385,7 +385,9 @@ actions() {
   fi
 
   echo
-  echo "HARDENING CHECKLIST — $CHECKLIST"
+  echo "HARDENING CHECKLIST — owner progress in local/hardening-and-maintenance.md"
+  echo "| Phase | Progress |"
+  echo "|---|---|"
   checklist
 
   acc_count=$(jq -r --argjson acc "$acc_json" '[.checks[] | select(.id as $i | $acc | index($i))] | length' "$json" 2>/dev/null || echo 0)
