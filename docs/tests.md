@@ -28,12 +28,18 @@ Exit code: `0` all pass · `1` at least one failure (failing test names are prin
 | T-08 | No secrets in tracked files | `git grep` for private keys, `op://` vault paths, UUIDs → 0 hits |
 | T-09 | The status page exists and the HTML is script-free | `reports/latest.md` + `latest.html` exist, no `<script`, contains the data-not-instructions notice |
 | T-10 | Stage-1 JSON schema and counts | newest `checks-*.json`: every row has `id/status/value/expected`, IDs match the ID grammar, status counts add up |
-| T-11 | Fresh clone works end to end (slow) | temp copy of the tree: `daily-check.sh` exits ≤3, `status-report.sh` writes `latest.md`+`latest.html`, `--accept` records once and refuses the second time (64) |
+| T-11 | Fresh clone works end to end (slow) | temp copy of the tree: `daily-check.sh` exits ≤3, `status-report.sh` writes `latest.md`+`latest.html`, `--accept` records once and refuses the second time (64), and the emitted JSON contains **no duplicate check IDs** (`sort \| uniq -d` must be empty — the CFG-02 double-emit class) |
 | T-12 | Every spec row is complete | `bin/list-checks.sh --check-only` must not report missing `Recommendation` / `Why` / `Links` / `Fix by` (`agent`\|`owner`) cells |
 | T-13 | The report JSON is complete and secret-free | `reports/latest.json` has the machine basis + schema keys, counts add up, `machine_key` is a sha256, `raw_serial` is `"redacted"`, no UUID/serial strings |
 | T-14 | `install.sh --check` is green and read-only | exit 0 and `git status --porcelain` identical before/after |
 | T-15 | `bin/theme.sh` cycles the theme; the HTML has a CSS-only toggle and full-width tables | `theme=dark/light/auto` markers, `id="tt"` + `:has(#tt:checked)` rules, full-width CSS, still zero `<script>`; restores auto |
 | T-16 | Attributions + token theming | `ATTRIBUTIONS.md` names shadcn/ui, macAssay, mac_audit, SOFA; latest.html uses `--background`/`--radius` tokens, a dark media query, and shows the health summary once (dashboard only) |
+| T-17 | No corruption artifacts survive | `git grep` for the pipe-protection placeholder token (docs) and unicode escapes (scripts; bash 3.2 printf cannot print them) → 0 hits; `docs/tests.md` and `docs/bug-history.md` are exempt because they name the artifacts |
+| T-18 | Spec §5 rows are well-formed | every row with a check ID has **exactly 10 cells** and the ID in the **first** cell (list-checks only flags rows with *fewer* than 10 — the shifted-ID corruption class slipped through as "drift") |
+| T-19 | SEC-02 rejects weakened SIP | the **real** block is extracted from `bin/daily-check.sh` and run with a stubbed `csrutil`: `enabled` → pass, `enabled (Custom Configuration)`/`disabled`/empty → fail |
+| T-20 | UPD-06 reads real XProtect versions | the real block + a stubbed `defaults`: both readable → `payloads 2103 · config 5287`, none readable → `unverified` (never a fake number), one readable → `?` fallback; a `pkgutil` shortcut fails the anchor |
+| T-21 | HLT-07 excludes the Retired folder | the real block with a throwaway `HOME`: 1 fresh + 1 Retired `.ips` → warn 1; only Retired → pass 0 (real `find`, so removing the exclusion fails the test) |
+| T-22 | SRV-03 counts all 3 launchd surfaces | the real block vs an independent `find`-based recount of `~/Library/LaunchAgents` + both `/Library` surfaces — must agree exactly |
 
 ## Adding a test
 
@@ -43,11 +49,29 @@ Exit code: `0` all pass · `1` at least one failure (failing test names are prin
    real state is a manual check, not a test — put it in `docs/daily-agent.md` instead.
 4. Run the full suite; commit the doc and the script together.
 
+## How the audit locks (T-19…T-22) work
+
+T-19…T-22 do not re-implement a check's logic — that would drift from the real code.
+They extract the **actual block** from `bin/daily-check.sh` (anchored on its first and
+last line) and run it with stubbed commands (`csrutil`, `defaults`) or a throwaway
+`HOME`. Consequences:
+
+- The parsing logic under test is byte-for-byte the code that ships.
+- If a refactor moves or renames the block, the anchor breaks and the test **fails
+  loudly** ("anchor broke") instead of silently passing. Fix the anchor, not the test.
+- Every one of these locks was mutation-tested: reintroducing the original bug
+  (weakened-SIP pass, pkgutil shortcut, missing Retired exclusion, single launchd
+  surface, duplicate emit) makes exactly the intended test fail.
+
 ## Known limits
 
 - T-11 runs stage 1 for real inside the temp clone, so the suite takes ~20 s extra;
-  `--quick` skips it for fast iteration.
+  `--quick` skips it for fast iteration. T-11 is also the only test that catches
+  **duplicate check emissions** — `bin/list-checks.sh` compares ID *sets*, so the same
+  ID emitted twice does not show up as drift.
 - The suite does not test stage 2 (the Vibe agent): it spends network and tokens by
   design. Stage 2 is bounded by budgets, not by tests.
 - No network-offline test for VUL-01: simulating offline reliably is flaky; the code
   path (unreachable → `unverified`) is covered by review, not by this suite.
+- T-22 recounts the real `/Library` surfaces with `find` while the check itself uses
+  `ls -1`; the two agree unless a filename contains a newline (pathological, ignored).

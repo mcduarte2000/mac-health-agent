@@ -523,11 +523,13 @@ Feature: Single language
 **User story:** As the owner, I want one command that proves the agent still works after any
 change, so that a fix never silently regresses.
 
-**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-16): syntax of every
+**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-22): syntax of every
 script, spec↔stage-1 drift, `docs/checks.md` freshness, launcher CLI contract, config
 precedence, gitignore coverage, secret scan, report artifacts, stage-1 JSON schema, and a
-fresh-clone end-to-end run in a temp copy. Every test is read-only on the real machine or
-runs in a throwaway clone.
+fresh-clone end-to-end run in a temp copy. The audit locks (T-17…T-22) guard the 2026-11-28
+fixes: they scan for corruption artifacts, validate spec table shape, and run the **real**
+check blocks from `bin/daily-check.sh` on fixtures so the fixed parsing logic cannot
+silently regress. Every test is read-only on the real machine or runs in a throwaway clone.
 
 **Requirements (EARS)**
 
@@ -537,6 +539,10 @@ runs in a throwaway clone.
 | REQ-TST-02 | Unwanted behaviour | No test SHALL write to the real `state/`, `config.json` or tracked files; tests needing a writable tree SHALL use a `mktemp` clone. |
 | REQ-TST-03 | Optional feature | WHERE `--quick` is given, THE suite SHALL skip the fresh-clone end-to-end test. |
 | REQ-TST-04 | Ubiquitous | The launcher menu and the `tests` argument SHALL run the suite. |
+| REQ-TST-05 | Ubiquitous | The suite SHALL exercise the parsing logic of security-relevant checks (SIP status, XProtect versions, crash reports, launch surfaces) by extracting the real block from `bin/daily-check.sh` and running it on fixture inputs; WHERE an extraction anchor no longer matches, THE test SHALL fail. |
+| REQ-TST-06 | Unwanted behaviour | No test SHALL validate a re-implemented copy of a check's logic; the code under test SHALL be the code that ships. |
+| REQ-TST-07 | Ubiquitous | The suite SHALL reject spec table rows whose cell count is not exactly ten or whose first cell is not the check ID. |
+| REQ-TST-08 | Unwanted behaviour | The fresh-clone test SHALL fail WHERE stage 1 emits the same check ID twice. |
 
 **Acceptance criteria (Gherkin)**
 
@@ -557,6 +563,17 @@ Feature: Regression suite
   Scenario: Quick mode
     When bin/run-tests.sh --quick runs
     Then T-11 is reported as SKIP
+
+  Scenario: Weakened SIP counts as enabled again
+    Given bin/daily-check.sh accepts "enabled (Custom Configuration)" as enabled
+    When bin/run-tests.sh runs
+    Then T-19 fails
+    And the exit code is 1
+
+  Scenario: Retired crash reports count as new again
+    Given bin/daily-check.sh loses the Retired exclusion
+    When bin/run-tests.sh runs
+    Then T-21 fails
 ```
 
 ---

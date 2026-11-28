@@ -149,7 +149,7 @@ docs/prior-art.md      # what other Mac-audit projects do, what is taken or reje
 docs/releases.md       # release policy (vMAJOR.MINOR.BUGFIX + date), process, register
 bin/list-checks.sh     # regenerates docs/checks.md + cross-checks IDs vs bin/daily-check.sh
 bin/report-html.sh     # status .md → single-file .html (no JavaScript)
-bin/run-tests.sh       # regression suite T-01…T-11 (docs/tests.md) — read-only/temp-clone
+bin/run-tests.sh       # regression suite T-01…T-22 (docs/tests.md) — read-only/temp-clone
 bin/release.sh         # phased release: --preflight/--propose/--execute (owner-gated, docs/releases.md)
 CONTRIBUTING.md        # dev setup, check contract, tests, release, PR rules
 ATTRIBUTIONS.md        # external projects/data sources we drew from + licenses

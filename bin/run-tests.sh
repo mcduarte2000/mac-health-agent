@@ -155,6 +155,144 @@ if [ -f ATTRIBUTIONS.md ] && grep -qi 'shadcn' ATTRIBUTIONS.md && grep -qi 'macA
   ok "$t"
 else bad "$t"; fi
 
+# ---- audit regression locks (2026-11-28) -----------------------------------
+# These extract the REAL check blocks from bin/daily-check.sh and run them on
+# fixtures (stubbed commands or a throwaway HOME). If a refactor moves a block,
+# the extraction anchor breaks and the test FAILS loudly — never a silent pass.
+
+extract_block() {
+  awk -v s="$2" -v e="$3" '$0 ~ s {f=1} f {print} f && $0 ~ e {exit}' "$1"
+}
+
+# T-17 no corruption artifacts: placeholder tokens in docs, unicode escapes in scripts
+t="T-17 no corruption artifacts (placeholder tokens, unicode escapes)"
+# docs/tests.md and docs/bug-history.md legitimately NAME these artifacts; bash 3.2
+# printf cannot interpret \uXXXX, so any such escape in a script prints as garbage.
+pat_pp='@''P''@'
+pat_u='\\''u''00b7'
+pat_hex='\\''u[0-9a-fA-F]{4}'
+hits=$( ( git grep -l -e "$pat_pp"  -- '*.md' ':!docs/tests.md' ':!docs/bug-history.md'
+          git grep -l -e "$pat_u"   -- '*.md' ':!docs/tests.md' ':!docs/bug-history.md' 'bin/*' run.command
+          git grep -lE "$pat_hex"   -- 'bin/*' run.command ) 2>/dev/null | sort -u | wc -l | tr -d ' ' )
+[ "$hits" = 0 ] && ok "$t" || bad "$t" "$hits file(s) still carry corruption artifacts"
+
+# T-18 spec §5 rows well-formed: exactly 10 cells, ID in the FIRST cell.
+# (list-checks only flags rows with FEWER than 10 cells; the double-pipe
+# corruption class produced an empty first cell and slipped through as "drift")
+t="T-18 spec §5 rows well-formed (exactly 10 cells, ID first)"
+badrows=$(awk '
+  {
+    line=$0; gsub(/\\\|/, "@P@", line)
+    if (line !~ /^\|/) next
+    n = split(line, a, "|")
+    id1 = a[2]; gsub(/^ +| +$/, "", id1)
+    id2 = a[3]; gsub(/^ +| +$/, "", id2)
+    if (id1 ~ /^(SEC|UPD|VUL|HLT|BKP|SRV|CFG)-[0-9]+$/) {
+      if (n != 12) print NR ": " $0
+    } else if (id2 ~ /^(SEC|UPD|VUL|HLT|BKP|SRV|CFG)-[0-9]+$/) {
+      print NR ": " $0
+    }
+  }' docs/daily-agent.md)
+if [ -z "$badrows" ]; then ok "$t"; else bad "$t" "$(printf '%s' "$badrows" | head -1 | cut -c1-60)"; fi
+
+# T-19 SEC-02 decision table on the real block: weakened SIP must FAIL
+# (audit fix: "enabled (Custom Configuration)" used to count as enabled)
+t="T-19 SEC-02 rejects weakened SIP (Custom Configuration)"
+block=$(extract_block bin/daily-check.sh '^sip_status=' '^fi$')
+if [ -n "$block" ] && printf '%s' "$block" | grep -q 'SEC-02'; then
+  sip_case() (
+    SIP="$1"
+    csrutil() { printf '%s' "$SIP"; }
+    emit() { printf '%s|%s' "$1" "$2"; }
+    unverified() { emit "$1" unverified; }
+    eval "$block"
+  )
+  a=$(sip_case 'System Integrity Protection status: enabled.')
+  b=$(sip_case 'System Integrity Protection status: enabled (Custom Configuration)')
+  c=$(sip_case 'System Integrity Protection status: disabled')
+  d=$(sip_case '')
+  if [ "$a" = 'SEC-02|pass' ] && [ "$b" = 'SEC-02|fail' ] && \
+     [ "$c" = 'SEC-02|fail' ] && [ "$d" = 'SEC-02|fail' ]; then
+    ok "$t"
+  else bad "$t" "enabled=$a custom=$b disabled=$c empty=$d"; fi
+else bad "$t" "anchor broke: SEC-02 block not found in bin/daily-check.sh"; fi
+
+# T-20 UPD-06 reads real XProtect versions with defaults, never a pkgutil shortcut
+# (audit fix: the pkgutil grep always returned 0 on macOS 26 — a fake pass)
+t="T-20 UPD-06 reads real XProtect versions (payloads + config)"
+block=$(extract_block bin/daily-check.sh '^xp_payloads=' '^fi$')
+if [ -n "$block" ] && printf '%s' "$block" | grep -q 'defaults read' && \
+   ! printf '%s' "$block" | grep -q 'pkgutil'; then
+  upd_case() (
+    UPD_P="$1"; UPD_C="$2"
+    defaults() {
+      case "$*" in
+        *XProtect.app*)
+          if [ "$UPD_P" = ok ]; then echo 2103; else return 1; fi ;;
+        *XProtect.meta.plist*)
+          if [ "$UPD_C" = ok ]; then echo 5287; else return 1; fi ;;
+        *) return 1 ;;
+      esac
+    }
+    emit() { printf '%s|%s|%s' "$1" "$2" "$3"; }
+    unverified() { emit "$1" unverified "?"; }
+    eval "$block"
+  )
+  a=$(upd_case ok ok)          # both versions readable
+  b=$(upd_case missing missing) # neither readable -> unverified, not a fake number
+  c=$(upd_case ok missing)      # one readable -> info with the '?' fallback
+  if [ "$a" = 'UPD-06|info|payloads 2103 · config 5287' ] && \
+     [ "$b" = 'UPD-06|unverified|?' ] && \
+     [ "$c" = 'UPD-06|info|payloads 2103 · config ?' ]; then
+    ok "$t"
+  else bad "$t" "both=$a none=$b half=$c"; fi
+else bad "$t" "anchor broke or a pkgutil shortcut is back"; fi
+
+# T-21 HLT-07 crash scan excludes the Retired folder (real find on a fixture HOME)
+t="T-21 HLT-07 crash scan excludes Retired"
+block=$(extract_block bin/daily-check.sh '^crashes=' '^fi$')
+if [ -n "$block" ] && printf '%s' "$block" | grep -q 'HLT-07'; then
+  hlt_case() (
+    HOME="$1"
+    emit() { printf '%s|%s|%s' "$1" "$2" "$3"; }
+    unverified() { emit "$1" unverified "?"; }
+    eval "$block"
+  )
+  fx1=$(mktemp -d -t hlt1) || exit 64
+  fx2=$(mktemp -d -t hlt2) || exit 64
+  mkdir -p "$fx1/Library/Logs/DiagnosticReports/Retired" "$fx2/Library/Logs/DiagnosticReports/Retired"
+  touch "$fx1/Library/Logs/DiagnosticReports/fresh.ips" "$fx1/Library/Logs/DiagnosticReports/Retired/old.ips"
+  touch "$fx2/Library/Logs/DiagnosticReports/Retired/only.ips"
+  a=$(hlt_case "$fx1")   # 1 fresh + 1 retired -> warn 1
+  b=$(hlt_case "$fx2")   # only retired      -> pass 0 (regression lock on the exclusion)
+  rm -rf "$fx1" "$fx2"
+  if [ "$a" = 'HLT-07|warn|1' ] && [ "$b" = 'HLT-07|pass|0' ]; then
+    ok "$t"
+  else bad "$t" "fresh+retired=$a only-retired=$b (want warn|1, pass|0)"; fi
+else bad "$t" "anchor broke: HLT-07 block not found"; fi
+
+# T-22 SRV-03 counts all three launchd surfaces; an independent recount agrees
+# (audit fix: only ~/Library/LaunchAgents was counted; recount uses find, not ls)
+t="T-22 SRV-03 counts 3 launchd surfaces (independent recount)"
+block=$(extract_block bin/daily-check.sh '^n_agents=' '^emit SRV-03 ')
+if [ -n "$block" ] && printf '%s' "$block" | grep -q 'SRV-03' && \
+   printf '%s' "$block" | grep -q 'Library/LaunchAgents' && \
+   printf '%s' "$block" | grep -q 'Library/LaunchDaemons' && \
+   printf '%s' "$block" | grep -q 'ls -1'; then
+  srv_case() (
+    emit() { printf '%s' "$3"; }
+    unverified() { emit "$1" unverified "?"; }
+    eval "$block"
+  )
+  out=$(srv_case)
+  exp=$(( $(find "$HOME/Library/LaunchAgents" -maxdepth 1 -mindepth 1 '!' -name '.*' 2>/dev/null | grep -c . || true) \
+        + $(find /Library/LaunchAgents    -maxdepth 1 -mindepth 1 '!' -name '.*' 2>/dev/null | grep -c . || true) \
+        + $(find /Library/LaunchDaemons   -maxdepth 1 -mindepth 1 '!' -name '.*' 2>/dev/null | grep -c . || true) ))
+  if [ "$out" = "$exp across 3 surfaces" ]; then
+    ok "$t"
+  else bad "$t" "script='$out' recount='$exp across 3 surfaces'"; fi
+else bad "$t" "anchor broke or a launchd surface went missing"; fi
+
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then
   t="T-11 fresh clone: daily-check + status-report + --accept all work"
@@ -168,16 +306,19 @@ if [ "$QUICK" = 0 ]; then
     bin/status-report.sh --no-refresh --accept BKP-01 "test accept" >/dev/null 2>&1; rc4=$?
     grep -q '^BKP-01' state/accepted-risks.txt 2>/dev/null; rc5=$?
     bin/status-report.sh --no-refresh --accept BKP-01 "again" >/dev/null 2>&1; rc6=$?
-    echo "$rc1 $rc2 $rc3 $rc4 $rc5 $rc6" > "$clone/rcs" )
+    json=$(ls -t "$clone"/reports/checks-*.json 2>/dev/null | head -1)
+    if [ -n "$json" ]; then jq -r '.checks[].id' "$json" 2>/dev/null | sort | uniq -d | grep -q .; rc7=$?; else rc7=0; fi
+    echo "$rc1 $rc2 $rc3 $rc4 $rc5 $rc6 $rc7" > "$clone/rcs" )
   rcs=$(cat "$clone/rcs" 2>/dev/null)
   rm -rf "$clone"
   # rc1 in 0..3 · rc2 in 0..3 · rc3=0 · rc4=0 · rc5=0 · rc6=64 (already accepted)
-  [ -n "$rcs" ] || rcs="9 9 9 9 9 9"
+  # rc7=1: no duplicate check IDs emitted (the CFG-02 double-emit class)
+  [ -n "$rcs" ] || rcs="9 9 9 9 9 9 9"
   set -- $rcs
   if [ "$1" -le 3 ] && [ "$2" -le 3 ] && [ "$3" = 0 ] && \
-     [ "$4" = 0 ] && [ "$5" = 0 ] && [ "$6" = 64 ]; then
+     [ "$4" = 0 ] && [ "$5" = 0 ] && [ "$6" = 64 ] && [ "$7" = 1 ]; then
     ok "$t"
-  else bad "$t" "exit codes: $rcs (want <=3 <=3 0 0 0 64)"; fi
+  else bad "$t" "exit codes: $rcs (want <=3 <=3 0 0 0 64 1)"; fi
 else
   printf '  SKIP  T-11 fresh clone (--quick)\n'
 fi

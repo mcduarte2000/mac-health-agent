@@ -36,6 +36,8 @@ and `local/maintenance-log.md` (private). This file contains no machine data.
 | 2026-11-28 | report (md/html) | "HARDENING CHECKLIST — local/..." unclear what the numbers mean | plain text lines `Phase · 10/13` under a file-path title | section retitled "owner progress in …" and rendered as a Phase/Progress table with a TOTAL row | live run |
 
 ## Rule that came out of this list
+| 2026-11-28 | tests | duplicate check emissions (CFG-02 class) were invisible to the suite — `list-checks.sh` compares ID **sets**, so emitting the same ID twice does not show up as drift | fresh-clone test now runs `jq … | sort \| uniq -d` over the emitted JSON and fails on any duplicate | T-11 (mutation-tested: a re-added `emit SRV-02` duplicate makes it fail with rc7=0) |
+| 2026-11-28 | tests | a spec row corrupted into 11 cells with an empty first cell was only caught as vague "drift" — `list-checks.sh` flags rows with **fewer** than 10 cells, never more | T-18 validates the exact shape: exactly 10 cells and the ID in the first cell | T-18 (mutation-tested: re-adding the mangled row fails with the row number) |
 
 Every fix above was found by **running the thing**, not by reading it. The regression
 suite (`docs/tests.md`) exists so each of these stays fixed: if a fix regresses, a test
