@@ -83,7 +83,7 @@ if [ -f reports/latest.md ] && [ -f reports/latest.html ] && \
    grep -q '| Status | ID | Check | Value | Expected | Recommendation | Why | Links | Fix by |' reports/latest.md && \
    grep -q '<table>' reports/latest.html && grep -q 'class="fix-' reports/latest.html && \
    ! grep -qE '^\| ✓ ok \|.*\| (owner|agent) \|$' reports/latest.md && \
-   awk -F'|' '{line=$0; gsub(/\\\|/, "@P@", line); n=split(line, a, "|"); if (line ~ /^\|/) {if (hdr && n != hdr) bad=1; if (a[2] ~ /Status|Sev|ID/) hdr=n}} END {exit bad?1:0}' reports/latest.md && \
+   awk -F'|' '{line=$0; gsub(/\\\|/, "@P@", line); n=split(line, a, "|"); if (line ~ /^\|/) {if (hdr && n != hdr) bad=1; if (a[2] ~ /Status|Sev|ID|Phase|Group/) hdr=n}} END {exit bad?1:0}' reports/latest.md && \
    [ "$(grep -n '^ACTIONS' reports/latest.md | cut -d: -f1)" -lt "$(grep -n '^SECURITY' reports/latest.md | cut -d: -f1)" ] && \
    grep -qE 'CHANGED SINCE [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}' reports/latest.md && \
    grep -q 'class="dash"' reports/latest.html; then   # no fixer on OK rows; uniform columns; ACTIONS first; readable date; dashboard
