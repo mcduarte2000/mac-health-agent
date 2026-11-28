@@ -14,13 +14,15 @@ set -u
 export LC_ALL=C.UTF-8
 
 SRC="${1:-}"
-[ -n "$SRC" ] && [ -f "$SRC" ] || { echo "usage: report-html.sh <report.md> [out.html]" >&2; exit 64; }
+[ -n "$SRC" ] && [ -f "$SRC" ] || { echo "usage: report-html.sh <report.md> [out.html]  (REPORT_THEME=light|dark|auto)" >&2; exit 64; }
 DST="${2:-${SRC%.md}.html}"
+THEME="${REPORT_THEME:-auto}"
+case "$THEME" in light|dark|auto) ;; *) echo "report-html: REPORT_THEME must be light|dark|auto" >&2; exit 64 ;; esac
 
-python3 - "$SRC" "$DST" <<'PYEOF'
+python3 - "$SRC" "$DST" "$THEME" <<'PYEOF'
 import html, re, sys, pathlib, datetime
 
-src, dst = sys.argv[1], sys.argv[2]
+src, dst, theme = sys.argv[1], sys.argv[2], sys.argv[3]
 lines = pathlib.Path(src).read_text(encoding='utf-8').splitlines()
 
 def esc(s): return html.escape(s.replace('**', ''), quote=False)
@@ -136,6 +138,17 @@ for r in header_rows:
                 f'<div class="band">{band}</div><div class="chips">{chips}</div></div>')
         break
 gen = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
+cs = {'light': 'light', 'dark': 'dark', 'auto': 'light dark'}[theme]
+if theme == 'dark':
+    theme_css = ("body { background: #161617; color: #e8e8ea; } "
+                 "th { background: #ffffff14; } th, td { border-color: #ffffff2e; } "
+                 "details, .basis { border-color: #ffffff2e; } .basis { background: #0969da14; } "
+                 "a { color: #6cb6ff; } .notice { border-color: #6cb6ff; }")
+elif theme == 'light':
+    theme_css = "body { background: #ffffff; color: #1d1d1f; } a { color: #0969da; }"
+else:
+    theme_css = ""
+
 page = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -143,9 +156,15 @@ page = f"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)}</title>
 <style>
-  :root {{ color-scheme: light dark; }}
+  :root {{ color-scheme: {cs}; }}
+  {theme_css}
   body {{ font: 15px/1.45 -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif;
-         max-width: 72em; margin: 2em auto; padding: 0 1em; }}
+         max-width: 160em; margin: 1.5em auto; padding: 0 1.2em; }}
+  table {{ table-layout: auto; }}
+  th, td {{ word-break: break-word; }}
+  td:nth-child(1), td:nth-child(2), td:last-child {{ white-space: nowrap; }}
+  td a {{ white-space: nowrap; }}
+  td:nth-child(8) {{ min-width: 11em; }}   /* Links column: how-to + source on one line */
   h1 {{ font-size: 1.5em; }}
   details {{ margin: 1em 0; border: 1px solid #8884; border-radius: 8px; padding: .4em .8em; }}
   .dash {{ display: flex; align-items: center; gap: 1.2em; margin: 1em 0; }}
@@ -197,7 +216,7 @@ page = f"""<!DOCTYPE html>
 or <strong>owner</strong> (needs sudo, a GUI, or a decision — the agent only advises).
 Generated {esc(gen)} from <code>{esc(pathlib.Path(src).name)}</code>.</p>
 {''.join(sec_html)}
-<footer>macOS health agent · single-file HTML, no JavaScript · {esc(pathlib.Path(src).name)}</footer>
+<footer>macOS health agent · single-file HTML, no JavaScript · theme={theme} · {esc(pathlib.Path(src).name)}</footer>
 </body>
 </html>
 """

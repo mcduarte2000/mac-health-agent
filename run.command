@@ -32,7 +32,7 @@ LOG="logs/daily-run.log"
 hr() { printf '%s\n' "────────────────────────────────────────────────────────────"; }
 
 usage() {
-  echo "usage: $(basename "$0") [status|fast|check|full|vibe|accept|notify|report|folder|config|checks|tests|install|menu]" >&2
+  echo "usage: $(basename "$0") [status|fast|check|full|vibe|accept|notify|report|folder|config|checks|tests|install|theme|menu]" >&2
   echo "  with no argument, and a TTY, it opens the menu" >&2
 }
 
@@ -185,6 +185,14 @@ run_install() {
   return "$rc"
 }
 
+run_theme() {
+  require "bin/theme.sh" || return 3
+  local t="${1:-}"
+  [ -n "$t" ] || t=auto
+  echo "▶ Report theme → $t"
+  bin/theme.sh "$t"
+}
+
 run_tests() {
   local rc
   require "$BIN/run-tests.sh" || return 3
@@ -257,6 +265,7 @@ main_menu() {
     echo " 11) Regenerate docs/checks.md from the spec (bin/list-checks.sh)"
     echo " 12) Run the regression tests (bin/run-tests.sh, safe, ~25 s)"
     echo " 13) Requirements check / first-run setup (install.sh --check)"
+    echo " 14) Report theme: light / dark / auto (bin/theme.sh)"
     echo "  q) Quit"
     hr
     printf '  Choice: '
@@ -275,6 +284,7 @@ main_menu() {
       11) run_checks ;;
       12) run_tests ;;
       13) run_install ;;
+      14) printf '  theme (light|dark|auto): '; read -r _t; run_theme "$_t" ;;
       q|Q|"") break ;;
       *) echo "  Invalid option." ;;
     esac
@@ -301,6 +311,7 @@ case "${1:-}" in
   checks)         run_checks; exit $? ;;
   tests)          run_tests; exit $? ;;
   install)        run_install; exit $? ;;
+  theme)          shift; run_theme "${1:-auto}"; exit $? ;;
   menu)           main_menu ;;
   "")             if [ -t 0 ]; then main_menu; else usage; exit 64; fi ;;
   -h|--help|help) usage; exit 0 ;;

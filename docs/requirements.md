@@ -223,6 +223,7 @@ stage 1, so the latest status always has the same path.
 | REQ-RPT-17 | Unwanted behaviour | The machine basis SHALL distinguish a readable negative (`not enrolled`) from a genuinely unreadable value (`unknown`); `?` SHALL only mark the latter. |
 | REQ-RPT-18 | Unwanted behaviour | Every table row SHALL have the same column count as its header (escaped `\|` in cells); empty sections SHALL print an "all matching checks pass" row; section titles like CHANGED SINCE SHALL use a readable date. |
 | REQ-RPT-19 | Ubiquitous | The report SHALL put ACTIONS (what needs changing now) immediately below the machine basis, and the HTML header SHALL render a dashboard: score badge + per-status count chips. |
+| REQ-RPT-20 | Ubiquitous | The HTML report SHALL use the full page width with non-wrapping status/ID/fix-by/link cells, and SHALL support a light/dark/auto background theme via `bin/theme.sh` (re-render, no JavaScript) or `config.json` → `report.theme`. |
 | REQ-RPT-05 | Optional feature | WHERE `--no-refresh` is given, THE report SHALL NOT run stage 1 and SHALL render the newest existing JSON. |
 | REQ-RPT-06 | Optional feature | WHERE `--quiet` is given, THE report SHALL print only the path of the written file. |
 | REQ-RPT-07 | Ubiquitous | The action list shall carry each finding's severity and the verification command taken from the checklist spec. |
@@ -409,8 +410,8 @@ Feature: Notifications
 **User story:** As the owner, I want to double-click one file in Finder and get a menu of
 everything the agent can do, so that I never have to remember a command.
 
-**Summary:** `run.command` is a bash 3.2 script with a thirteen-option menu and a shell
-interface (`status|fast|check|full|vibe|accept|notify|report|folder|config|checks|tests|install|menu`). It needs no `sudo`
+**Summary:** `run.command` is a bash 3.2 script with a fourteen-option menu and a shell
+interface (`status|fast|check|full|vibe|accept|notify|report|folder|config|checks|tests|install|theme|menu`). It needs no `sudo`
 and no dependencies, refuses to open the menu without a TTY, and passes the child's exit code
 through.
 
@@ -431,7 +432,7 @@ through.
 Feature: Launcher
   Scenario: Menu on a terminal
     When ./run.command runs with no arguments on a TTY
-    Then the thirteen options are printed
+    Then the fourteen options are printed
 
   Scenario: Action by name
     When ./run.command fast runs
@@ -520,7 +521,7 @@ Feature: Single language
 **User story:** As the owner, I want one command that proves the agent still works after any
 change, so that a fix never silently regresses.
 
-**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-14): syntax of every
+**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-15): syntax of every
 script, spec↔stage-1 drift, `docs/checks.md` freshness, launcher CLI contract, config
 precedence, gitignore coverage, secret scan, report artifacts, stage-1 JSON schema, and a
 fresh-clone end-to-end run in a temp copy. Every test is read-only on the real machine or

@@ -405,7 +405,7 @@ mdfile="reports/$stamp.md"
 htmlfile=""
 cp "$TMP" "$mdfile" || exit 3          # md is the primary format, always written
 case ",$FORMATS," in
-  *,html,*) bin/report-html.sh "$mdfile" "reports/$stamp.html" >/dev/null 2>&1 \
+  *,html,*) REPORT_THEME="$(cfg '.report.theme' auto)" bin/report-html.sh "$mdfile" "reports/$stamp.html" >/dev/null 2>&1 \
               && htmlfile="reports/$stamp.html" || htmlfile="" ;;
 esac
 cp "$mdfile" reports/latest.md || exit 3

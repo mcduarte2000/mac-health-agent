@@ -135,6 +135,16 @@ before=$(git status --porcelain | md5 2>/dev/null)
 after=$(git status --porcelain | md5 2>/dev/null)
 if [ "$rc" = 0 ] && [ "$before" = "$after" ]; then ok "$t"; else bad "$t" "rc=$rc or tree changed"; fi
 
+# T-15 theme switcher re-renders latest.html with a forced palette, then restores auto
+t="T-15 bin/theme.sh dark/light/auto re-renders latest.html"
+bin/theme.sh dark >/dev/null 2>&1 && grep -q 'theme=dark' reports/latest.html && \
+bin/theme.sh light >/dev/null 2>&1 && grep -q 'theme=light' reports/latest.html && \
+bin/theme.sh auto >/dev/null 2>&1 && grep -q 'theme=auto' reports/latest.html && \
+grep -q 'max-width: 160em' reports/latest.html && grep -q 'white-space: nowrap' reports/latest.html
+rc=$?
+bin/theme.sh auto >/dev/null 2>&1
+[ "$rc" = 0 ] && ok "$t" || bad "$t"
+
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then
   t="T-11 fresh clone: daily-check + status-report + --accept all work"

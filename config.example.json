@@ -24,6 +24,8 @@
       "html"
     ],
     "_comment_formats": "Which report files bin/status-report.sh writes: 'md' and/or 'html'. Both are also copied to reports/latest.md / reports/latest.html. The HTML is a single file with no JavaScript.",
+    "theme": "auto",
+    "_comment_theme": "Background of the HTML report: 'auto' follows the OS, 'light' or 'dark' force it. Switch anytime without re-running checks: bin/theme.sh dark.",
     "_comment_maxActionRows": "Cap on the ACTIONS list printed at the end of the report."
   },
   "agent": {

@@ -88,6 +88,7 @@ for humans.
 | 11 | Regenerate `docs/checks.md` from the spec | instant |
 | 12 | Run the regression tests (`docs/tests.md`) | ~25 s, read-only |
 | 13 | Requirements check / first-run setup (`install.sh --check`) | instant |
+| 14 | Switch the report theme: light / dark / auto (`bin/theme.sh`) | instant |
 
 Accepted risks keep running as checks — they leave the action list and the health score,
 and they are always counted on screen, so nothing gets hidden.
@@ -109,7 +110,10 @@ Formats are configurable via `config.json` → `report.formats` (default `["md",
 Every block is a table with a header — Status (✓/⚠/✖ icons), ID, Check, Value, Expected,
 **Recommendation**, **Why**, **Links** (how-to + verifiable source), **Fix by** (`agent` = the
 agent can prepare a safe unprivileged fix; `owner` = needs sudo/GUI/a decision; `—` when OK) —
-and the ACTIONS table adds the observed state and the verify command.
+and the ACTIONS table adds the observed state and the verify command. Tables use the full
+page width and the Links column keeps `how-to`/`source` on one line. The HTML background
+follows the OS by default — force it with `bin/theme.sh dark` (or `config.json` →
+`report.theme`), still zero JavaScript.
 
 ## Configuration
 

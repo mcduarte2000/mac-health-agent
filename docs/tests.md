@@ -32,6 +32,7 @@ Exit code: `0` all pass · `1` at least one failure (failing test names are prin
 | T-12 | Every spec row is complete | `bin/list-checks.sh --check-only` must not report missing `Recommendation` / `Why` / `Links` / `Fix by` (`agent`\|`owner`) cells |
 | T-13 | The report JSON is complete and secret-free | `reports/latest.json` has the machine basis + schema keys, counts add up, `machine_key` is a sha256, `raw_serial` is `"redacted"`, no UUID/serial strings |
 | T-14 | `install.sh --check` is green and read-only | exit 0 and `git status --porcelain` identical before/after |
+| T-15 | `bin/theme.sh` cycles the HTML theme and the tables use full width | `theme=dark/light/auto` markers in latest.html + full-width CSS; restores auto |
 
 ## Adding a test
 

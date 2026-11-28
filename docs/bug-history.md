@@ -29,6 +29,8 @@ and `local/maintenance-log.md` (private). This file contains no machine data.
 | 2026-11-28 | report (html header) | date/health/generation repeated in header + notice + footer | three copies of the same facts | md drops the redundant pointer line; HTML renders a dashboard (score circle + count chips) and a one-line notice; footer keeps the generation line | live run |
 | 2026-11-28 | report (md) | actions buried at the bottom | ACTIONS was the last block | ACTIONS moved right below MACHINE BASIS, retitled "what needs changing now" | T-09 asserts ACTIONS precedes SECURITY |
 
+| 2026-11-28 | report (html) | Links column cramped ('how-to · source' wrapped mid-word); page did not use full width | body max-width 72em, no nowrap on link/status cells | max-width 160em, nowrap on status/ID/fix-by/links, min-width on the Links column; light/dark/auto theme via bin/theme.sh (re-render, no JS) | visual + T-15 |
+
 ## Rule that came out of this list
 
 Every fix above was found by **running the thing**, not by reading it. The regression

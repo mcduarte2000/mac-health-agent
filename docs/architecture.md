@@ -48,7 +48,8 @@ Four constraints drove every decision:
 | Config viewer | `bin/effective-config.sh` | Prints resolved values; validates the JSON | `jq` |
 | Stage 1 | `bin/daily-check.sh` | 63 read-only checks → JSON + log, exit 0/1/2/3 | bash 3.2, `jq`, `curl`, system tools |
 | Report | `bin/status-report.sh` | JSON → human page: blocks, score, delta, actions → `status-<stamp>.md` + `.html` + `latest.*` | stage 1 output, the spec, `local/` checklist |
-| HTML renderer | `bin/report-html.sh` | status .md → single-file .html, zero JavaScript, colour-coded rows, `<details>` sections, data-not-instructions notice | python3 |
+| HTML renderer | `bin/report-html.sh` | status .md → single-file .html, zero JavaScript, full-width tables, dashboard, light/dark/auto theme (REPORT_THEME) | python3 |
+| Theme switch | `bin/theme.sh` | re-renders reports/latest.html with a forced theme (light|dark|auto) | bash 3.2 |
 | Tests | `bin/run-tests.sh` | regression suite T-01…T-11, read-only or temp-clone only | bash 3.2, `jq`, `git`, python3 |
 | Release | `bin/release.sh` | phased, owner-gated release: --preflight / --propose / --execute | bash 3.2, `git`, `gh` |
 | Installer | `install.sh` | requirements check + local setup + quick tests; `--check` read-only | bash 3.2 |
