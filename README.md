@@ -106,9 +106,10 @@ reports/status-<stamp>.md / .html / report-<stamp>.json   ← timestamped audit 
 
 `bin/daily-run.sh` regenerates them after stage 1, so `latest.*` is always the newest run.
 Formats are configurable via `config.json` → `report.formats` (default `["md","html"]`).
-Every block is a table with a header — Status, ID, Check, Value, Expected, **Recommendation**,
-**Fix by** (`agent` = the agent can prepare a safe unprivileged fix; `owner` = needs sudo/GUI/
-a decision) — and the ACTIONS table adds the observed state and the verify command.
+Every block is a table with a header — Status (✓/⚠/✖ icons), ID, Check, Value, Expected,
+**Recommendation**, **Why**, **Links** (how-to + verifiable source), **Fix by** (`agent` = the
+agent can prepare a safe unprivileged fix; `owner` = needs sudo/GUI/a decision; `—` when OK) —
+and the ACTIONS table adds the observed state and the verify command.
 
 ## Configuration
 

@@ -25,6 +25,10 @@ lines = pathlib.Path(src).read_text(encoding='utf-8').splitlines()
 
 def esc(s): return html.escape(s.replace('**', ''), quote=False)
 
+def md_links(s):
+    # [text](https://…) -> <a href> (after escaping)
+    return re.sub(r'\[([^\]]+)\]\((https?://[^)]+)\)', r'<a href="\2">\1</a>', s)
+
 def slug(s):
     s = re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-')
     return s or 'sec'
@@ -54,7 +58,7 @@ def md_table_html(table_lines):
                 cls = f' class="fix-{c}"'
             elif i == 0 and re.fullmatch(r'P[0-3]', c):
                 cls = f' class="sev-{c}"'
-            tds.append(f'<td{cls}>{esc(c)}</td>')
+            tds.append(f'<td{cls}>{md_links(esc(c))}</td>')
         h += '<tr>' + ''.join(tds) + '</tr>'
     return h + '</tbody></table>'
 
@@ -97,7 +101,7 @@ while i < len(lines):
         elif ln.startswith(' '):
             body.append(f'<p class="row">{esc(s)}</p>')
         else:
-            body.append(f'<p>{esc(s)}</p>')
+            body.append(f'<p>{md_links(esc(s))}</p>')
     i += 1
 
 nav = ' '.join(f'<a href="#{s[0]}">{esc(s[1].split(" — ")[0].split(" ")[0])}</a>' for s in sections)

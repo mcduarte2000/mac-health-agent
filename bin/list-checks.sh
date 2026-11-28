@@ -37,10 +37,10 @@ for line in spec.splitlines():
     if m and cur_sec:
         # protect escaped pipes (\|) before splitting, restore after
         cells = [c.strip().replace('@P@', '|') for c in line.replace('\\|', '@P@').split('|')[1:-1]]
-        if len(cells) >= 8:
-            rows.append((cur_sec, cur_title, cells[0], cells[1], cells[2], cells[3], cells[4], cells[6], cells[7]))
+        if len(cells) >= 10:
+            rows.append((cur_sec, cur_title, cells[0], cells[1], cells[2], cells[3], cells[4], cells[6], cells[7], cells[8], cells[9]))
         else:
-            print(f'  spec row {line.split("|")[1].strip()} has {len(cells)} cells, expected 8 (missing Recommendation/Fix by)', file=sys.stderr)
+            print(f'  spec row {line.split("|")[1].strip()} has {len(cells)} cells, expected 10 (missing Recommendation/Why/Links/Fix by)', file=sys.stderr)
 
 # ---- cross-check against stage-1 emits ----
 emitted = sorted(set(re.findall(r'\b(?:emit|unverified) ((?:SEC|UPD|VUL|HLT|BKP|SRV|CFG)-\d+)\b', check_src)))
@@ -58,12 +58,12 @@ if extra:
     for i in extra: print(f'    {i}', file=sys.stderr)
 if not extra:
     print('  no drift: every emitted ID has a spec row', file=sys.stderr)
-bad_meta = [r[2] for r in rows if r[8] not in ('agent', 'owner') or not r[7] or r[7] == '—' and r[8] == 'agent']
+# tuple: 0 sec, 1 title, 2 id, 3 sev, 4 chk, 5 cmd, 6 pas, 7 rec, 8 why, 9 links, 10 fix
 for r in rows:
-    if r[8] not in ('agent', 'owner'):
-        print(f'  spec row {r[2]}: Fix by must be agent|owner, got {r[8]!r}', file=sys.stderr); 
-if any(r[8] not in ('agent','owner') or not r[7] for r in rows):
-    print('  spec metadata incomplete: every row needs a Recommendation and Fix by (agent|owner)', file=sys.stderr)
+    if r[10] not in ('agent', 'owner'):
+        print(f'  spec row {r[2]}: Fix by must be agent|owner, got {r[10]!r}', file=sys.stderr)
+if any(r[10] not in ('agent','owner') or not r[7] or not r[8] or not r[9] for r in rows):
+    print('  spec metadata incomplete: every row needs Recommendation, Why, Links and Fix by (agent|owner)', file=sys.stderr)
 
 if mode == '--check-only':
     sys.exit(0)
@@ -84,15 +84,15 @@ out.append('Stage 1 emits machine-verifiable rows as JSON (`reports/checks-*.jso
 out.append('Rows owned by the owner (`manual`) or by stage 2 appear here for completeness but are not emitted by stage 1.')
 out.append('')
 last = None
-for sec, title, cid, sev, chk, cmd, pas, rec, fix in rows:
+for sec, title, cid, sev, chk, cmd, pas, rec, why, links, fix in rows:
     if sec != last:
         if last is not None: out.append('')
         out.append(f'## {sec} — {title}')
         out.append('')
-        out.append('| ID | Sev if failing | Check | Reads / runs | Pass condition | Recommendation | Fix by |')
-        out.append('|---|---|---|---|---|---|---|')
+        out.append('| ID | Sev if failing | Check | Reads / runs | Pass condition | Recommendation | Why | Links | Fix by |')
+        out.append('|---|---|---|---|---|---|---|---|---|---|')
         last = sec
-    out.append(f'| {cid} | {sev} | {md(chk)} | `{md(cmd)}` | {md(pas)} | {md(rec)} | {fix} |')
+    out.append(f'| {cid} | {sev} | {md(chk)} | `{md(cmd)}` | {md(pas)} | {md(rec)} | {md(why)} | {links} | {fix} |')
 out.append('')
 out.append('---')
 out.append('')

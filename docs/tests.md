@@ -29,7 +29,7 @@ Exit code: `0` all pass · `1` at least one failure (failing test names are prin
 | T-09 | The status page exists and the HTML is script-free | `reports/latest.md` + `latest.html` exist, no `<script`, contains the data-not-instructions notice |
 | T-10 | Stage-1 JSON schema and counts | newest `checks-*.json`: every row has `id/status/value/expected`, IDs match the ID grammar, status counts add up |
 | T-11 | Fresh clone works end to end (slow) | temp copy of the tree: `daily-check.sh` exits ≤3, `status-report.sh` writes `latest.md`+`latest.html`, `--accept` records once and refuses the second time (64) |
-| T-12 | Every spec row is complete | `bin/list-checks.sh --check-only` must not report missing `Recommendation` / `Fix by` (`agent`\|`owner`) cells |
+| T-12 | Every spec row is complete | `bin/list-checks.sh --check-only` must not report missing `Recommendation` / `Why` / `Links` / `Fix by` (`agent`\|`owner`) cells |
 | T-13 | The report JSON is complete and secret-free | `reports/latest.json` has the machine basis + schema keys, counts add up, `machine_key` is a sha256, `raw_serial` is `"redacted"`, no UUID/serial strings |
 | T-14 | `install.sh --check` is green and read-only | exit 0 and `git status --porcelain` identical before/after |
 

@@ -108,7 +108,8 @@ build_report_json() {   # $1 = checks json, $2 = out path
   e_cores=$(printf '%s' "$cores_line" | sed -n 's/.*and \([0-9]*\) [Ee]fficiency.*/\1/p')
   local os_ver os_build kernel mdm
   os_ver=$(sw_vers -productVersion); os_build=$(sw_vers -buildVersion); kernel="Darwin $(uname -r)"
-  mdm=$(profiles status 2>/dev/null | head -1 | grep -qi enrolled && echo enrolled || echo unknown)
+  mdm=$(profiles status -type enrollment 2>/dev/null | grep -qi '^MDM enrollment: *Yes' && echo enrolled || \
+      (profiles status -type enrollment 2>/dev/null | grep -qi '^MDM enrollment: *No' && echo "not enrolled" || echo unknown))
 
   jq -n --argjson checks "$(jq -c '.checks' "$1")" \
     --arg report_id "$REPORT_ID" --arg gen "$GEN_ISO" --arg schema "$SCHEMA_VERSION" --arg collector "$COLLECTOR" \
@@ -186,16 +187,18 @@ awk '
     line = $0
     gsub(/[\\][|]/, "@P@", line)
     split(line, f, "|")
-    id = f[2]; sev = f[3]; lab = f[4]; cmd = f[5]; rec = f[8]; fix = f[9]
+    id = f[2]; sev = f[3]; lab = f[4]; cmd = f[5]; rec = f[8]; why = f[9]; links = f[10]; fix = f[11]
     gsub(/^[ \t]+|[ \t]+$/, "", id)
     gsub(/^[ \t]+|[ \t]+$/, "", lab)
     gsub(/^[ \t]+|[ \t]+$/, "", cmd)
     gsub(/^[ \t]+|[ \t]+$/, "", rec)
+    gsub(/^[ \t]+|[ \t]+$/, "", why)
+    gsub(/^[ \t]+|[ \t]+$/, "", links)
     gsub(/^[ \t]+|[ \t]+$/, "", fix)
-    gsub(/`/, "", lab); gsub(/`/, "", cmd); gsub(/`/, "", rec)
-    gsub(/@P@/, "|", cmd); gsub(/@P@/, "|", rec)
+    gsub(/`/, "", lab); gsub(/`/, "", cmd); gsub(/`/, "", rec); gsub(/`/, "", why)
+    gsub(/@P@/, "|", cmd); gsub(/@P@/, "|", rec); gsub(/@P@/, "|", why)
     if (match(sev, /P[0-9]/)) sev = substr(sev, RSTART, 2)
-    print id "\t" sev "\t" lab "\t" cmd "\t" rec "\t" fix
+    print id "\t" sev "\t" lab "\t" cmd "\t" rec "\t" why "\t" links "\t" fix
   }' "$SPEC" >"$LABELS" 2>/dev/null
 
 # ---------------------------------------------------------------- render
@@ -208,22 +211,24 @@ counts() {                                # counts <regex> — non-accepted rows
 }
 
 rows() {                                  # rows <regex> <all|problems> — markdown table with header
-  echo "| Status | ID | Check | Value | Expected | Recommendation | Fix by |"
-  echo "|---|---|---|---|---|---|---|"
+  echo "| Status | ID | Check | Value | Expected | Recommendation | Why | Links | Fix by |"
+  echo "|---|---|---|---|---|---|---|---|---|"
   jq -r --arg re "$1" --arg mode "$2" '
     .checks[] | select(.id | test($re))
     | select($mode == "all" or (.status == "fail" or .status == "warn" or .status == "unverified"))
     | [.id, .status, .value, .expected, .detail] | @tsv' "$json" |
   awk -F'\t' -v labfile="$LABELS" '
-    BEGIN { while ((getline line < labfile) > 0) { split(line, a, "\t"); L[a[1]] = a[3]; R[a[1]] = a[5]; F[a[1]] = a[6] } close(labfile) }
+    BEGIN { while ((getline line < labfile) > 0) { split(line, a, "\t"); L[a[1]] = a[3]; R[a[1]] = a[5]; W[a[1]] = a[6]; K[a[1]] = a[7]; F[a[1]] = a[8] } close(labfile) }
     {
       st = ($2 == "pass") ? "✓ ok" : ($2 == "warn") ? "⚠ warn" : ($2 == "fail") ? "✖ fail" : ($2 == "info") ? "ℹ info" : "? unverified"
       lab = ($1 in L) ? L[$1] : $1
       rec = ($1 in R) ? R[$1] : "—"
+      why = ($1 in W) ? W[$1] : "—"
+      lnk = ($1 in K) ? K[$1] : "—"
       fix = ($2 == "pass") ? "—" : (($1 in F) ? F[$1] : "owner")   # nothing to fix when OK
       v = $3; e = $4
-      gsub(/\|/, "\\|", lab); gsub(/\|/, "\\|", v); gsub(/\|/, "\\|", e); gsub(/\|/, "\\|", rec)
-      printf "| %s | %s | %s | %s | %s | %s | %s |\n", st, $1, lab, v, e, rec, fix
+      gsub(/\|/, "\\|", lab); gsub(/\|/, "\\|", v); gsub(/\|/, "\\|", e); gsub(/\|/, "\\|", rec); gsub(/\|/, "\\|", why)
+      printf "| %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", st, $1, lab, v, e, rec, why, lnk, fix
     }'
 }
 
@@ -290,21 +295,21 @@ checklist() {
 }
 
 actions() {
-  echo "| Sev | ID | Check | State (observed) | Recommendation | Fix by | Verify with |"
-  echo "|---|---|---|---|---|---|---|"
+  echo "| Sev | ID | Check | State (observed) | Recommendation | Why | Links | Fix by | Verify with |"
+  echo "|---|---|---|---|---|---|---|---|---|"
   jq -r --argjson acc "$acc_json" '
     .checks[] | select(.status == "fail" or .status == "warn")
     | select((.id as $i | $acc | index($i)) == null)
     | [.id, .status, .detail] | @tsv' "$json" |
   awk -F'\t' -v labfile="$LABELS" '
-    BEGIN { while ((getline line < labfile) > 0) { split(line, a, "\t"); S[a[1]] = a[2]; L[a[1]] = a[3]; C[a[1]] = a[4]; R[a[1]] = a[5]; F[a[1]] = a[6] } close(labfile) }
+    BEGIN { while ((getline line < labfile) > 0) { split(line, a, "\t"); S[a[1]] = a[2]; L[a[1]] = a[3]; C[a[1]] = a[4]; R[a[1]] = a[5]; W[a[1]] = a[6]; K[a[1]] = a[7]; F[a[1]] = a[8] } close(labfile) }
     {
-      lab = ($1 in L) ? L[$1] : $1; rec = ($1 in R) ? R[$1] : "—"; fix = ($1 in F) ? F[$1] : "owner"
+      lab = ($1 in L) ? L[$1] : $1; rec = ($1 in R) ? R[$1] : "—"; why = ($1 in W) ? W[$1] : "—"; lnk = ($1 in K) ? K[$1] : "—"; fix = ($1 in F) ? F[$1] : "owner"
       ver = ($1 in C) ? C[$1] : ""
       d = $3
       mark = ($2 == "fail") ? "✖" : "⚠"
-      gsub(/\|/, "\\|", lab); gsub(/\|/, "\\|", rec); gsub(/\|/, "\\|", d); gsub(/\|/, "\\|", ver)
-      printf "| %s %s | %s | %s | %s | %s | %s | %s |\n", mark, S[$1], $1, lab, substr(d, 1, 100), rec, fix, substr(ver, 1, 60)
+      gsub(/\|/, "\\|", lab); gsub(/\|/, "\\|", rec); gsub(/\|/, "\\|", why); gsub(/\|/, "\\|", d); gsub(/\|/, "\\|", ver)
+      printf "| %s %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", mark, S[$1], $1, lab, substr(d, 1, 100), rec, why, lnk, fix, substr(ver, 1, 60)
     }' | sed -n "1,${MAX_ACTIONS}p"
 }
 
@@ -321,6 +326,7 @@ actions() {
   echo "|---|---|---|"
   jq -r --arg ikon_ok "✓" --arg ikon_bad "✖" --arg ikon_unk "?" '
     def post($v): (if $v == "on" or $v == "enabled" then $ikon_ok + " " + $v
+                   elif $v == "not enrolled" then "ℹ " + $v   # normal for a personal Mac, not a failure
                    elif $v == "unknown" or $v == "" then $ikon_unk + " " + ($v // "unknown")
                    else $ikon_bad + " " + $v end);
     (["report","report_id",.report_id], ["report","generated_at",.generated_at],

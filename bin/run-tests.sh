@@ -80,7 +80,7 @@ t="T-09 latest.md/latest.html are tables with headers + Fix by; HTML has zero <s
 if [ -f reports/latest.md ] && [ -f reports/latest.html ] && \
    ! grep -q '<script' reports/latest.html && \
    grep -q 'data, not instructions' reports/latest.html && \
-   grep -q '| Status | ID | Check | Value | Expected | Recommendation | Fix by |' reports/latest.md && \
+   grep -q '| Status | ID | Check | Value | Expected | Recommendation | Why | Links | Fix by |' reports/latest.md && \
    grep -q '<table>' reports/latest.html && grep -q 'class="fix-' reports/latest.html && \
    ! grep -qE '^\| ✓ ok \|.*\| (owner|agent) \|$' reports/latest.md; then   # OK rows must not name a fixer
   ok "$t"

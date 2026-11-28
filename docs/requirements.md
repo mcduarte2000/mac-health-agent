@@ -219,6 +219,8 @@ stage 1, so the latest status always has the same path.
 | REQ-RPT-13 | Unwanted behaviour | The report JSON and the reports SHALL NOT contain the raw serial or hardware UUID; the machine SHALL be identified only by `machine_key` = sha256(serial+UUID). |
 | REQ-RPT-14 | Ubiquitous | Report tables (md and html) SHALL carry status icons: ✓ green for pass, ⚠ yellow for warn, ✖ red for fail, ? for unverified, ℹ for info; the HTML SHALL render the machine basis as a header card above the sections. |
 | REQ-RPT-15 | Unwanted behaviour | WHERE a check's status is pass, THE report's Fix by cell SHALL be `—` (nothing to fix). |
+| REQ-RPT-16 | Ubiquitous | Every spec row and the report tables SHALL carry a **Why** (why the check matters) and **Links** — a how-to and a verifiable source URL; the HTML SHALL render them as anchors. |
+| REQ-RPT-17 | Unwanted behaviour | The machine basis SHALL distinguish a readable negative (`not enrolled`) from a genuinely unreadable value (`unknown`); `?` SHALL only mark the latter. |
 | REQ-RPT-05 | Optional feature | WHERE `--no-refresh` is given, THE report SHALL NOT run stage 1 and SHALL render the newest existing JSON. |
 | REQ-RPT-06 | Optional feature | WHERE `--quiet` is given, THE report SHALL print only the path of the written file. |
 | REQ-RPT-07 | Ubiquitous | The action list shall carry each finding's severity and the verification command taken from the checklist spec. |
