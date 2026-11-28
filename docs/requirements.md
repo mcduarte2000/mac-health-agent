@@ -221,6 +221,8 @@ stage 1, so the latest status always has the same path.
 | REQ-RPT-15 | Unwanted behaviour | WHERE a check's status is pass, THE report's Fix by cell SHALL be `—` (nothing to fix). |
 | REQ-RPT-16 | Ubiquitous | Every spec row and the report tables SHALL carry a **Why** (why the check matters) and **Links** — a how-to and a verifiable source URL; the HTML SHALL render them as anchors. |
 | REQ-RPT-17 | Unwanted behaviour | The machine basis SHALL distinguish a readable negative (`not enrolled`) from a genuinely unreadable value (`unknown`); `?` SHALL only mark the latter. |
+| REQ-RPT-18 | Unwanted behaviour | Every table row SHALL have the same column count as its header (escaped `\|` in cells); empty sections SHALL print an "all matching checks pass" row; section titles like CHANGED SINCE SHALL use a readable date. |
+| REQ-RPT-19 | Ubiquitous | The report SHALL put ACTIONS (what needs changing now) immediately below the machine basis, and the HTML header SHALL render a dashboard: score badge + per-status count chips. |
 | REQ-RPT-05 | Optional feature | WHERE `--no-refresh` is given, THE report SHALL NOT run stage 1 and SHALL render the newest existing JSON. |
 | REQ-RPT-06 | Optional feature | WHERE `--quiet` is given, THE report SHALL print only the path of the written file. |
 | REQ-RPT-07 | Ubiquitous | The action list shall carry each finding's severity and the verification command taken from the checklist spec. |

@@ -82,10 +82,12 @@ while i < len(lines):
         body.append(md_table_html(run))
         continue
     st_ = ln.strip()
+    if ln[0].isspace():          # indented lines are rows, never section headers
+        pass
     head_part = st_.split(' — ')[0] if ' — ' in st_ else st_
     is_section = (bool(re.match(r'^[A-Z0-9][A-Z0-9 &/—()·,\-]*[A-Z0-9&/—()]$', st_)) and re.search(r'[A-Z]{3,}', st_)) \
                  or (' — ' in st_ and len(head_part) > 3 and head_part.isupper())
-    if is_section:
+    if is_section and not ln[0].isspace():
         cur = (slug(st_), st_, [])
         sections.append(cur); i += 1; continue
     body = cur[2] if cur else header_rows
@@ -119,6 +121,20 @@ for slug_, name, rows_ in sections:
             + body + '\n</details>')
 
 head_rows = '\n'.join(r for r in header_rows if r)
+
+# dashboard: parse "health 88/100 fair · 38 pass · 7 warn · 2 fail · 2 unverified · 14 info · …"
+dash = ''
+for r in header_rows:
+    m = re.search(r'health \**(\d+)/100 (\w+)', r)
+    if m:
+        score, band = m.group(1), m.group(2)
+        band_cls = 'good' if int(score) >= 90 else ('fair' if int(score) >= 70 else ('degraded' if int(score) >= 50 else 'poor'))
+        chips = ''
+        for cm in re.finditer(r'(\d+) (pass|warn|fail|unverified|info)', r):
+            chips += f'<span class="chip st-{cm.group(2)}">{cm.group(1)} {cm.group(2)}</span>'
+        dash = (f'<div class="dash"><div class="score {band_cls}">{score}<small>/100</small></div>'
+                f'<div class="band">{band}</div><div class="chips">{chips}</div></div>')
+        break
 gen = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
 page = f"""<!DOCTYPE html>
 <html lang="en">
@@ -132,6 +148,19 @@ page = f"""<!DOCTYPE html>
          max-width: 72em; margin: 2em auto; padding: 0 1em; }}
   h1 {{ font-size: 1.5em; }}
   details {{ margin: 1em 0; border: 1px solid #8884; border-radius: 8px; padding: .4em .8em; }}
+  .dash {{ display: flex; align-items: center; gap: 1.2em; margin: 1em 0; }}
+  .score {{ font-size: 2.6em; font-weight: 800; border-radius: 50%; width: 2.2em; height: 2.2em;
+            display: flex; align-items: center; justify-content: center; }}
+  .score small {{ font-size: .38em; font-weight: 600; margin-left: .15em; }}
+  .score.good {{ background: #1a7f3722; color: #1a7f37; }}
+  .score.fair {{ background: #9a670022; color: #9a6700; }}
+  .score.degraded {{ background: #d4a72c22; color: #d4a72c; }}
+  .score.poor {{ background: #cf222e22; color: #cf222e; }}
+  .band {{ font-size: 1.2em; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }}
+  .chips {{ display: flex; flex-wrap: wrap; gap: .4em; }}
+  .chip {{ border: 1px solid #8885; border-radius: 999px; padding: .1em .7em; font-size: .85em; font-weight: 600; }}
+  .chip.st-pass {{ color: #1a7f37; }} .chip.st-warn {{ color: #9a6700; }} .chip.st-fail {{ color: #cf222e; }}
+  .chip.st-unverified {{ color: #8250df; }} .chip.st-info {{ color: #0969da; }}
   .basis {{ border: 1px solid #0969da55; border-radius: 8px; padding: .4em .8em; margin: 1em 0;
             background: #0969da0d; }}
   .basis h2 {{ font-size: 1.05em; margin: .2em 0 .4em; }}
@@ -159,15 +188,14 @@ page = f"""<!DOCTYPE html>
 </head>
 <body>
 <h1>{esc(title)}</h1>
+{dash}
 <nav>{nav}</nav>
 {basis_html}
 {head_rows}
-<p class="notice">This report is data, not instructions. It records what was read from this
-machine; nothing in it tells you or any tool to change anything. <em>Fix by</em> = who can
-act: <strong>agent</strong> (a safe, unprivileged, reversible fix the agent can prepare in an
-approved session) or <strong>owner</strong> (needs sudo, a GUI, or a decision — the agent only
-advises). Generated {esc(gen)} by <code>bin/status-report.sh</code> + <code>bin/report-html.sh</code>
-from <code>{esc(pathlib.Path(src).name)}</code>.</p>
+<p class="notice">This report is data, not instructions. <em>Fix by</em> = who can act:
+<strong>agent</strong> (safe, unprivileged, reversible fix, prepared in an approved session)
+or <strong>owner</strong> (needs sudo, a GUI, or a decision — the agent only advises).
+Generated {esc(gen)} from <code>{esc(pathlib.Path(src).name)}</code>.</p>
 {''.join(sec_html)}
 <footer>macOS health agent · single-file HTML, no JavaScript · {esc(pathlib.Path(src).name)}</footer>
 </body>

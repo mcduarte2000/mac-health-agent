@@ -195,8 +195,8 @@ awk '
     gsub(/^[ \t]+|[ \t]+$/, "", why)
     gsub(/^[ \t]+|[ \t]+$/, "", links)
     gsub(/^[ \t]+|[ \t]+$/, "", fix)
-    gsub(/`/, "", lab); gsub(/`/, "", cmd); gsub(/`/, "", rec); gsub(/`/, "", why)
-    gsub(/@P@/, "|", cmd); gsub(/@P@/, "|", rec); gsub(/@P@/, "|", why)
+      gsub(/[|]/, "\\|", d)
+    gsub(/@P@/, "\\|", cmd); gsub(/@P@/, "\\|", rec); gsub(/@P@/, "\\|", why)
     if (match(sev, /P[0-9]/)) sev = substr(sev, RSTART, 2)
     print id "\t" sev "\t" lab "\t" cmd "\t" rec "\t" why "\t" links "\t" fix
   }' "$SPEC" >"$LABELS" 2>/dev/null
@@ -213,7 +213,7 @@ counts() {                                # counts <regex> — non-accepted rows
 rows() {                                  # rows <regex> <all|problems> — markdown table with header
   echo "| Status | ID | Check | Value | Expected | Recommendation | Why | Links | Fix by |"
   echo "|---|---|---|---|---|---|---|---|---|"
-  jq -r --arg re "$1" --arg mode "$2" '
+  tbl=$(jq -r --arg re "$1" --arg mode "$2" '
     .checks[] | select(.id | test($re))
     | select($mode == "all" or (.status == "fail" or .status == "warn" or .status == "unverified"))
     | [.id, .status, .value, .expected, .detail] | @tsv' "$json" |
@@ -227,9 +227,14 @@ rows() {                                  # rows <regex> <all|problems> — mark
       lnk = ($1 in K) ? K[$1] : "—"
       fix = ($2 == "pass") ? "—" : (($1 in F) ? F[$1] : "owner")   # nothing to fix when OK
       v = $3; e = $4
-      gsub(/\|/, "\\|", lab); gsub(/\|/, "\\|", v); gsub(/\|/, "\\|", e); gsub(/\|/, "\\|", rec); gsub(/\|/, "\\|", why)
+      gsub(/[|]/, "\\|", v); gsub(/[|]/, "\\|", e)
       printf "| %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", st, $1, lab, v, e, rec, why, lnk, fix
-    }'
+    }')
+  if [ -z "$tbl" ]; then
+    echo "| ✓ ok | — | all matching checks pass | — | — | — | — | — | — |"
+  else
+    printf '%s\n' "$tbl"
+  fi
 }
 
 score() {
@@ -308,7 +313,7 @@ actions() {
       ver = ($1 in C) ? C[$1] : ""
       d = $3
       mark = ($2 == "fail") ? "✖" : "⚠"
-      gsub(/\|/, "\\|", lab); gsub(/\|/, "\\|", rec); gsub(/\|/, "\\|", why); gsub(/\|/, "\\|", d); gsub(/\|/, "\\|", ver)
+      gsub(/[|]/, "\\|", d)
       printf "| %s %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", mark, S[$1], $1, lab, substr(d, 1, 100), rec, why, lnk, fix, substr(ver, 1, 60)
     }' | sed -n "1,${MAX_ACTIONS}p"
 }
@@ -318,8 +323,7 @@ actions() {
   echo "# $(scutil --get LocalHostName 2>/dev/null || hostname) — machine status"
   echo
   echo "$(date '+%Y-%m-%d %H:%M') · $(sw_vers -productName) $(sw_vers -productVersion) ($(sw_vers -buildVersion)) · up $(uptime | sed 's/.*up *//; s/,.*//')"
-  echo "health $(score) · $(jq -r '(.checks | length)' "$json") checks · source $(basename "$json")"
-  echo "full machine-basis record: reports/latest.json"
+  echo "health $(score) · $(jq -r '[.checks[].status] | "\(map(select(.=="pass"))|length) pass · \(map(select(.=="warn"))|length) warn · \(map(select(.=="fail"))|length) fail · \(map(select(.=="unverified"))|length) unverified · \(map(select(.=="info"))|length) info"' "$json") · $(jq -r '(.checks | length)' "$json") checks · source $(basename "$json")"
   echo
   echo "MACHINE BASIS — $(jq -r '.report_id' "$REPORT_JSON")"
   echo "| Group | Field | Value |"
@@ -346,6 +350,14 @@ actions() {
      ["patch","last_check_at",.patch.last_check_at],
      ["result","status",.result.status], ["result","counts",("pass \(.result.pass) · warn \(.result.warn) · fail \(.result.fail) · unverified \(.result.unverified) · info \(.result.info)")]
     ) | [.[] | tostring] | "| \(.[0]) | \(.[1]) | \(.[2] | gsub("\\|"; "\\\\|")) |"' "$REPORT_JSON"
+
+  echo
+  echo "ACTIONS — what needs changing now (critical first)"
+  if [ "$(jq -r --argjson acc "$acc_json" '[.checks[] | select(.status=="fail" or .status=="warn") | select((.id as $i | $acc | index($i)) == null)] | length' "$json")" -eq 0 ]; then
+    echo "  nothing to do."
+  else
+    actions
+  fi
   echo
   echo "SECURITY & HARDENING — SEC / UPD / VUL"
   echo "  $(counts '^(SEC|UPD|VUL)-')"
@@ -368,7 +380,7 @@ actions() {
 
   if [ -n "$prev" ] && [ -f "$prev" ]; then
     echo
-    echo "CHANGED SINCE $(basename "$prev" .json | sed 's/^checks-//')"
+    echo "CHANGED SINCE $(basename "$prev" .json | sed 's/^checks-//; s/^\(....-..-..\)-\(..\)\(..\)$/\1 \2:\3/')"
     out=$(delta)
     if [ -z "$out" ]; then echo "  nothing changed"; else echo "$out"; fi
   fi
@@ -384,13 +396,6 @@ actions() {
     accepted_list
   fi
 
-  echo
-  echo "ACTIONS"
-  if [ "$(jq -r --argjson acc "$acc_json" '[.checks[] | select(.status=="fail" or .status=="warn") | select((.id as $i | $acc | index($i)) == null)] | length' "$json")" -eq 0 ]; then
-    echo "  nothing to do."
-  else
-    actions
-  fi
 } >"$TMP"
 
 # ---- write the configured formats + the stable latest.* aliases ----

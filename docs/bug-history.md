@@ -22,6 +22,13 @@ and `local/maintenance-log.md` (private). This file contains no machine data.
 | 2026-11-28 | environment (not our code) | `log show …` failed with "too many arguments"; `timeout` not found; `$UID` empty in fish | zsh builtin shadowing, no coreutils, fish | always `/usr/bin/log`, bound output with `head`, use `(id -u)` | AGENTS.md shell gotchas |
 | 2026-11-28 | environment (not our code) | `python3` silently became 3.15.2 after a brew pass | a dependency can steal a bare command name | pin explicit paths when a script depends on a version | AGENTS.md software baseline |
 
+| 2026-11-28 | report tables (md) | HLT-08 row had one extra column | the recommendation contained an escaped pipe; the LABELS parser restored it to a bare `|` and the rows() gsub pattern matched empty everywhere instead of a pipe | LABELS now keeps `\|` escaped; rows() escapes bare pipes only in JSON-sourced cells with `/[|]/` | T-09 asserts uniform column counts per table |
+| 2026-11-28 | report (md) | "CHANGED SINCE 2026-11-28-2118" raw stamp | filename used as-is | sed renders `2026-11-28 21:18` | T-09 greps the readable format |
+| 2026-11-28 | report (html) | "TOTAL · 10/63" became a bogus section | section detector stripped indentation before matching ALL-CAPS | only unindented lines can be sections | id list |
+| 2026-11-28 | report (md) | SERVICES & CONFIGURATION table empty when all pass | zero rows → header only | fallback row "all matching checks pass" | live run |
+| 2026-11-28 | report (html header) | date/health/generation repeated in header + notice + footer | three copies of the same facts | md drops the redundant pointer line; HTML renders a dashboard (score circle + count chips) and a one-line notice; footer keeps the generation line | live run |
+| 2026-11-28 | report (md) | actions buried at the bottom | ACTIONS was the last block | ACTIONS moved right below MACHINE BASIS, retitled "what needs changing now" | T-09 asserts ACTIONS precedes SECURITY |
+
 ## Rule that came out of this list
 
 Every fix above was found by **running the thing**, not by reading it. The regression
