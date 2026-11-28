@@ -22,6 +22,15 @@ and costs a bounded number of tokens.
 ## Quick start
 
 ```bash
+./install.sh          # checks requirements (macOS, jq, python3, git), sets up local/ + config.json
+./run.command         # then use the menu
+```
+
+Requirements: **macOS**, `/bin/bash` (system 3.2), `jq`, `python3`, `git`.
+Optional: `gh` (releases), `vibe` (stage 2 analysis), Homebrew (update checks).
+`./install.sh --check` verifies without changing anything.
+
+```bash
 git clone <this-repo> ~/mac-health && cd ~/mac-health
 cp -r local.example local          # your machine's data lives here, gitignored
 ./run.command                      # double-click it too; same menu
@@ -78,6 +87,7 @@ for humans.
 | 10 | Effective configuration (what the scripts will use) | instant |
 | 11 | Regenerate `docs/checks.md` from the spec | instant |
 | 12 | Run the regression tests (`docs/tests.md`) | ~25 s, read-only |
+| 13 | Requirements check / first-run setup (`install.sh --check`) | instant |
 
 Accepted risks keep running as checks — they leave the action list and the health score,
 and they are always counted on screen, so nothing gets hidden.

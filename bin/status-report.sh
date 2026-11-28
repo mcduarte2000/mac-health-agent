@@ -220,7 +220,7 @@ rows() {                                  # rows <regex> <all|problems> — mark
       st = ($2 == "pass") ? "✓ ok" : ($2 == "warn") ? "⚠ warn" : ($2 == "fail") ? "✖ fail" : ($2 == "info") ? "ℹ info" : "? unverified"
       lab = ($1 in L) ? L[$1] : $1
       rec = ($1 in R) ? R[$1] : "—"
-      fix = ($1 in F) ? F[$1] : "owner"
+      fix = ($2 == "pass") ? "—" : (($1 in F) ? F[$1] : "owner")   # nothing to fix when OK
       v = $3; e = $4
       gsub(/\|/, "\\|", lab); gsub(/\|/, "\\|", v); gsub(/\|/, "\\|", e); gsub(/\|/, "\\|", rec)
       printf "| %s | %s | %s | %s | %s | %s | %s |\n", st, $1, lab, v, e, rec, fix

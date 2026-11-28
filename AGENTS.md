@@ -152,6 +152,7 @@ bin/report-html.sh     # status .md → single-file .html (no JavaScript)
 bin/run-tests.sh       # regression suite T-01…T-11 (docs/tests.md) — read-only/temp-clone
 bin/release.sh         # phased release: --preflight/--propose/--execute (owner-gated, docs/releases.md)
 CONTRIBUTING.md        # dev setup, check contract, tests, release, PR rules
+install.sh             # requirements check + first-run setup (--check is read-only)
 docs/tests.md          # the regression suite contract
 docs/bug-history.md    # every corrected bug: symptom, cause, fix, verification
 LICENSE                # MIT — Copyright (c) 2026 Miguel Duarte

@@ -218,6 +218,7 @@ stage 1, so the latest status always has the same path.
 | REQ-RPT-12 | Ubiquitous | The report SHALL also write `reports/report-<stamp>.json` and the alias `reports/latest.json`: a machine-basis record (report_id, generated_at, schema_version, collector_version, machine, os, posture, patch, result, redacted pii, and the full checks array) that the next AI run reads. |
 | REQ-RPT-13 | Unwanted behaviour | The report JSON and the reports SHALL NOT contain the raw serial or hardware UUID; the machine SHALL be identified only by `machine_key` = sha256(serial+UUID). |
 | REQ-RPT-14 | Ubiquitous | Report tables (md and html) SHALL carry status icons: ✓ green for pass, ⚠ yellow for warn, ✖ red for fail, ? for unverified, ℹ for info; the HTML SHALL render the machine basis as a header card above the sections. |
+| REQ-RPT-15 | Unwanted behaviour | WHERE a check's status is pass, THE report's Fix by cell SHALL be `—` (nothing to fix). |
 | REQ-RPT-05 | Optional feature | WHERE `--no-refresh` is given, THE report SHALL NOT run stage 1 and SHALL render the newest existing JSON. |
 | REQ-RPT-06 | Optional feature | WHERE `--quiet` is given, THE report SHALL print only the path of the written file. |
 | REQ-RPT-07 | Ubiquitous | The action list shall carry each finding's severity and the verification command taken from the checklist spec. |
@@ -404,8 +405,8 @@ Feature: Notifications
 **User story:** As the owner, I want to double-click one file in Finder and get a menu of
 everything the agent can do, so that I never have to remember a command.
 
-**Summary:** `run.command` is a bash 3.2 script with a twelve-option menu and a shell
-interface (`status|fast|check|full|vibe|accept|notify|report|folder|config|checks|tests|menu`). It needs no `sudo`
+**Summary:** `run.command` is a bash 3.2 script with a thirteen-option menu and a shell
+interface (`status|fast|check|full|vibe|accept|notify|report|folder|config|checks|tests|install|menu`). It needs no `sudo`
 and no dependencies, refuses to open the menu without a TTY, and passes the child's exit code
 through.
 
@@ -426,7 +427,7 @@ through.
 Feature: Launcher
   Scenario: Menu on a terminal
     When ./run.command runs with no arguments on a TTY
-    Then the twelve options are printed
+    Then the thirteen options are printed
 
   Scenario: Action by name
     When ./run.command fast runs
@@ -515,7 +516,7 @@ Feature: Single language
 **User story:** As the owner, I want one command that proves the agent still works after any
 change, so that a fix never silently regresses.
 
-**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-13): syntax of every
+**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-14): syntax of every
 script, spec↔stage-1 drift, `docs/checks.md` freshness, launcher CLI contract, config
 precedence, gitignore coverage, secret scan, report artifacts, stage-1 JSON schema, and a
 fresh-clone end-to-end run in a temp copy. Every test is read-only on the real machine or
@@ -686,5 +687,50 @@ Feature: Release script
     When bin/release.sh --execute v1.0.0 --dry-run runs
     Then the push/tag/gh commands are printed
     And git ls-remote --tags origin shows no v1.0.0
+```
+
+---
+
+## US-16 — One-command setup for the minimum requirements
+
+**User story:** As a new user cloning the repo, I want one script that tells me what the
+agent needs, sets up the local files, and proves everything works, so that I am running in
+minutes without reading the docs.
+
+**Summary:** `install.sh` checks macOS + required tools (`jq`, `python3`, `git`; optional
+`gh`, `vibe`, Homebrew), creates `local/` and `config.json` from the examples if absent,
+`chmod +x` the scripts, and finishes with `bin/run-tests.sh --quick`. `--check` is read-only;
+`--install-missing` runs `brew install` for missing required tools only because the owner
+passed the flag — the script itself never pipes curl into bash.
+
+**Requirements (EARS)**
+
+| ID | Type | Requirement |
+|---|---|---|
+| REQ-INS-01 | Ubiquitous | The installer SHALL verify Darwin, `jq`, `python3`, `git` and SHALL exit 1 listing any still missing. |
+| REQ-INS-02 | State-driven | WHILE `local/` or `config.json` are absent, THE installer SHALL create them from `local.example/` / `config.example.json` (unless `--check`). |
+| REQ-INS-03 | Optional feature | WHERE `--install-missing` is given AND Homebrew is present, THE installer SHALL `brew install` the missing required tools; otherwise it SHALL print the exact commands for the owner. |
+| REQ-INS-04 | Unwanted behaviour | The installer SHALL NOT execute `curl … | bash`; it SHALL print the Homebrew installer command for the owner to run. |
+| REQ-INS-05 | Ubiquitous | The installer SHALL end by running the quick regression suite and SHALL report pass/fail counts. |
+
+**Acceptance criteria (Gherkin)**
+
+```gherkin
+Feature: Installer
+  Scenario: Check mode changes nothing
+    When ./install.sh --check runs
+    Then the exit code is 0 (all required tools present)
+    And git status --porcelain is identical before and after
+
+  Scenario: Setup creates the local files once
+    Given no config.json exists
+    When ./install.sh runs
+    Then config.json exists and is valid JSON
+    And a second run reports it already exists
+
+  Scenario: Missing tool is reported, not auto-installed
+    Given jq is not on PATH
+    When ./install.sh runs
+    Then it exits 1 and prints "brew install jq" — without running brew
 ```
 

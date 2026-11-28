@@ -15,6 +15,8 @@ cd "$ROOT" || exit 64
 
 QUICK=0
 [ "${1:-}" = "--quick" ] && QUICK=1
+MYMAC_TESTS_RUNNING=1
+export MYMAC_TESTS_RUNNING   # so install.sh --check inside T-14 does not recurse
 
 pass=0; fail=0; failed_names=()
 ok()  { pass=$((pass+1)); printf '  PASS  %s\n' "$1"; }
@@ -79,7 +81,8 @@ if [ -f reports/latest.md ] && [ -f reports/latest.html ] && \
    ! grep -q '<script' reports/latest.html && \
    grep -q 'data, not instructions' reports/latest.html && \
    grep -q '| Status | ID | Check | Value | Expected | Recommendation | Fix by |' reports/latest.md && \
-   grep -q '<table>' reports/latest.html && grep -q 'class="fix-' reports/latest.html; then
+   grep -q '<table>' reports/latest.html && grep -q 'class="fix-' reports/latest.html && \
+   ! grep -qE '^\| ✓ ok \|.*\| (owner|agent) \|$' reports/latest.md; then   # OK rows must not name a fixer
   ok "$t"
 else bad "$t" "run bin/status-report.sh first"; fi
 
@@ -120,6 +123,13 @@ if [ -f reports/latest.json ] && jq -e '
    ! grep -qE '"[A-Z0-9]{12}"' reports/latest.json; then
   ok "$t"
 else bad "$t" "run bin/status-report.sh first, or serial/UUID leaked"; fi
+
+# T-14 install.sh --check exits 0 and changes nothing
+t="T-14 install.sh --check green + read-only"
+before=$(git status --porcelain | md5 2>/dev/null)
+./install.sh --check >/dev/null 2>&1; rc=$?
+after=$(git status --porcelain | md5 2>/dev/null)
+if [ "$rc" = 0 ] && [ "$before" = "$after" ]; then ok "$t"; else bad "$t" "rc=$rc or tree changed"; fi
 
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then

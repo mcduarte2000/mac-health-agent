@@ -32,7 +32,7 @@ LOG="logs/daily-run.log"
 hr() { printf '%s\n' "────────────────────────────────────────────────────────────"; }
 
 usage() {
-  echo "usage: $(basename "$0") [status|fast|check|full|vibe|accept|notify|report|folder|config|checks|tests|menu]" >&2
+  echo "usage: $(basename "$0") [status|fast|check|full|vibe|accept|notify|report|folder|config|checks|tests|install|menu]" >&2
   echo "  with no argument, and a TTY, it opens the menu" >&2
 }
 
@@ -175,6 +175,16 @@ run_checks() {
   return "$rc"
 }
 
+run_install() {
+  local rc
+  require "install.sh" || return 3
+  echo "▶ Requirements check + first-run setup (install.sh — safe, repo-local)"
+  ./install.sh --check
+  rc=$?
+  [ "$rc" = 0 ] && echo "  → requirements met. Full setup (local/, config.json): ./install.sh"
+  return "$rc"
+}
+
 run_tests() {
   local rc
   require "$BIN/run-tests.sh" || return 3
@@ -246,6 +256,7 @@ main_menu() {
     echo " 10) Effective configuration (what the scripts will use)"
     echo " 11) Regenerate docs/checks.md from the spec (bin/list-checks.sh)"
     echo " 12) Run the regression tests (bin/run-tests.sh, safe, ~25 s)"
+    echo " 13) Requirements check / first-run setup (install.sh --check)"
     echo "  q) Quit"
     hr
     printf '  Choice: '
@@ -263,6 +274,7 @@ main_menu() {
       10) run_config ;;
       11) run_checks ;;
       12) run_tests ;;
+      13) run_install ;;
       q|Q|"") break ;;
       *) echo "  Invalid option." ;;
     esac
@@ -288,6 +300,7 @@ case "${1:-}" in
   config)         run_config; exit $? ;;
   checks)         run_checks; exit $? ;;
   tests)          run_tests; exit $? ;;
+  install)        run_install; exit $? ;;
   menu)           main_menu ;;
   "")             if [ -t 0 ]; then main_menu; else usage; exit 64; fi ;;
   -h|--help|help) usage; exit 0 ;;

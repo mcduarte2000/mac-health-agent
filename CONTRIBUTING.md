@@ -9,13 +9,14 @@ audit anyone can run, read and trust.
 ```bash
 git clone https://github.com/mcduarte2000/mac-health-agent.git
 cd mac-health-agent
-cp local.example local -r        # local/ is gitignored — your machine's data lives here
-cp config.example.json config.json   # optional; commented, self-explaining
+./install.sh                     # checks requirements, creates local/ + config.json, runs tests
 $EDITOR local/machine.md         # fill in your machine (never commit it)
 ```
 
-Requirements: macOS, `/bin/bash` 3.2, `jq`, `python3`, `git`. `gh` only for releases.
-There is no build and no dependency install.
+Requirements: **macOS**, `/bin/bash` 3.2 (system), `jq`, `python3`, `git`.
+Optional: `gh` (releases), `vibe` (stage 2), Homebrew (update checks).
+`./install.sh --check` is read-only; `--install-missing` lets it `brew install` missing
+tools (it never pipes curl into bash). There is no build.
 
 Run it:
 
