@@ -1,0 +1,29 @@
+# Bug History — every bug found in this project and how it was fixed
+
+Append-only. Newest last. Each row: what was wrong, how it showed up, the fix, and how
+the fix was verified. Sources: `docs/daily-agent.md` §14 changelog, the session commits,
+and `local/maintenance-log.md` (private). This file contains no machine data.
+
+| Date | Where | Symptom | Root cause | Fix | Verified by |
+|---|---|---|---|---|---|
+| 2026-11-28 | SEC-13 (stage 1) | Distrusted root CAs counted as 4, real number was 2 | `openssl -print_certs` lists each root as subject **and** issuer; the grep counted both | count `^subject=` lines only | live run: 2 → matches manual count |
+| 2026-11-28 | SEC-06 (stage 1) | Script would not even start | bash 3.2 cannot parse `case` inside `$( … )` | rewrote the pipeline with `[[ … ]]` | `bash -n` + live run |
+| 2026-11-28 | HLT-01 (stage 1) | Disk at 13.0% free reported as pass (≥15%) | `df -h` rounds; 13.0% can round up past the threshold | compute from `df -k` raw blocks | live run: exact percentage |
+| 2026-11-28 | HLT-08 (stage 1) | Load check never warned | warn condition was inverted | warn when 1-min load > 2× cores | live run under load |
+| 2026-11-28 | SRV-03 (stage 1) | Launch-agent count 10 vs real 8 | word-splitting broke on filenames with spaces | `ls -1 … \| wc -l` | live run: 8 = 8 |
+| 2026-11-28 | CFG-02 (stage 1) | 42 rows but 41 unique IDs | the same check was emitted twice | deduplicated | T-10 schema test (counts add up) |
+| 2026-11-28 | VUL-01 / SOFA | Offline and malformed feed looked identical | one error path for both | distinguish unreachable vs invalid JSON; both → `unverified` | code review + live run |
+| 2026-11-28 | SEC-31 (stage 1) | 2 "debug ports" reported on a quiet machine | `grep` matched its own command line in `ps` output | `grep -v grep` | live run: 0 |
+| 2026-11-28 | SEC-17 (stage 1) | Screen-lock check always `unverified` | `sysadminctl -screenLock status` prints the delay to **stderr** on this macOS build; it was discarded with `2>/dev/null` | capture `2>&1` | live run: pass, 300 s |
+| 2026-11-28 | UPD-07 (stage 1) | "1 third-party tap" when 4 were installed | `grep -c .` counts lines; the tap list was one line | `wc -w` | live run: 4 |
+| 2026-11-28 | run.command | A informational note went to stdout, corrupting scripted output | note printed on stdout | moved to stderr | `./run.command status \| jq` style pipelines |
+| 2026-11-28 | bin/list-checks.sh | Generated `docs/checks.md` had mangled em-dashes and broken code spans; `cut` aborted with "Illegal byte sequence" | byte-oriented awk/sed/BSD `cut` under a non-UTF-8 locale | parser rewritten in python3; `LC_ALL=C.UTF-8` pinned | `bin/run-tests.sh` T-02/T-03 |
+| 2026-11-28 | bin/run-tests.sh T-11 | Fresh-clone test failed: `report-html.sh` missing in the clone | `git archive HEAD` skips not-yet-committed files | clone built from `git ls-files -co --exclude-standard` instead | T-11 passes |
+| 2026-11-28 | environment (not our code) | `log show …` failed with "too many arguments"; `timeout` not found; `$UID` empty in fish | zsh builtin shadowing, no coreutils, fish | always `/usr/bin/log`, bound output with `head`, use `(id -u)` | AGENTS.md shell gotchas |
+| 2026-11-28 | environment (not our code) | `python3` silently became 3.15.2 after a brew pass | a dependency can steal a bare command name | pin explicit paths when a script depends on a version | AGENTS.md software baseline |
+
+## Rule that came out of this list
+
+Every fix above was found by **running the thing**, not by reading it. The regression
+suite (`docs/tests.md`) exists so each of these stays fixed: if a fix regresses, a test
+fails, not a user.

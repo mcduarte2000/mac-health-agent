@@ -63,6 +63,11 @@ fi
 report=$(ls -t "$ROOT"/reports/checks-*.json 2>/dev/null | head -1)
 echo "$(stamp) report=$report" >>"$LOG"
 
+# Human page of the latest status: reports/latest.md + latest.html (timestamped copies
+# too). Never changes this script's exit code — the report is a rendering, not a gate.
+"$ROOT/bin/status-report.sh" --no-refresh --quiet >>"$LOG" 2>&1 || true
+echo "$(stamp) status page: $(ls -t "$ROOT"/reports/latest.md 2>/dev/null)" >>"$LOG"
+
 if [ "$skip_agent" -eq 1 ]; then
   echo "$(stamp) stage2 skipped (--no-agent)" >>"$LOG"
   exit "$rc"

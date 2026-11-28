@@ -33,7 +33,7 @@ Four constraints drove every decision:
               bin/status-report.sh
                         │
                         ▼
-              reports/status-<stamp>.md
+              reports/status-<stamp>.md + .html, and reports/latest.md + latest.html
 
    network: softwareupdate (Apple), sofafeed.macadmins.io (SOFA), 127.0.0.1 (services)
    scheduled by: launchd job (specified, NOT yet installed — docs/daily-agent.md §12)
@@ -47,7 +47,9 @@ Four constraints drove every decision:
 | Config loader | `bin/lib-config.sh` | Reads `config.json` (gitignored) with env > file > default precedence | `jq` |
 | Config viewer | `bin/effective-config.sh` | Prints resolved values; validates the JSON | `jq` |
 | Stage 1 | `bin/daily-check.sh` | 63 read-only checks → JSON + log, exit 0/1/2/3 | bash 3.2, `jq`, `curl`, system tools |
-| Report | `bin/status-report.sh` | JSON → human page: blocks, score, delta, actions | stage 1 output, the spec, `local/` checklist |
+| Report | `bin/status-report.sh` | JSON → human page: blocks, score, delta, actions → `status-<stamp>.md` + `.html` + `latest.*` | stage 1 output, the spec, `local/` checklist |
+| HTML renderer | `bin/report-html.sh` | status .md → single-file .html, zero JavaScript, colour-coded rows, `<details>` sections, data-not-instructions notice | python3 |
+| Tests | `bin/run-tests.sh` | regression suite T-01…T-11, read-only or temp-clone only | bash 3.2, `jq`, `git`, python3 |
 | Runner | `bin/daily-run.sh` | Stage 1 → stage 2, one log, budget enforcement | `vibe`, API key, network |
 | Analyst prompt | `prompts/daily-agent.md` | Stage 2 instructions: triage, diff, ≤2 searches, notify-or-silent | the JSON, state, previous report |
 | Notifier | `bin/notify.sh` | One macOS notification | `osascript` |
@@ -55,6 +57,9 @@ Four constraints drove every decision:
 | Requirements | `docs/requirements.md` | User stories, EARS, Gherkin | — |
 | Prior art | `docs/prior-art.md` | What was borrowed, what was rejected and why | — |
 | Check list | `docs/checks.md` | Generated from the spec §5 by `bin/list-checks.sh`; cross-checked against stage 1 | python3 |
+| Tests doc | `docs/tests.md` | what each regression test proves, how to add one | — |
+| Bug history | `docs/bug-history.md` | every corrected bug: symptom, root cause, fix, verification | — |
+| Licence | `LICENSE` | MIT, Copyright (c) 2026 Miguel Duarte | — |
 | Private record | `local/` (gitignored) | machine profile, maintenance log, preferences, hardening checklist | — |
 
 ## 4. Runtime flow
@@ -77,7 +82,7 @@ bin/daily-check.sh          bin/daily-run.sh
   jq builds reports/checks-<stamp>.json  {schema, generatedAt, host, counts, checks[]}
         │
         ├─► logs/daily-check.log   (one header line + non-green rows)
-        ├─► bin/status-report.sh  (human page, score, delta, actions)
+        ├─► bin/status-report.sh  (human page: .md + .html + latest.* aliases)
         └─► stage 2 / reports
 ```
 
@@ -104,7 +109,7 @@ bin/daily-check.sh          bin/daily-run.sh
 **Exit codes, everywhere:** `0` all green · `1` warnings · `2` failures · `3` the checks
 could not run · `64` usage error (launcher, notifier).
 
-**Other artifacts:** `reports/status-<stamp>.md` (human page), `reports/YYYY-MM-DD.md`
+**Other artifacts:** `reports/status-<stamp>.md` + `status-<stamp>.html` and the stable aliases `reports/latest.md` / `reports/latest.html` (human page, refreshed by every `daily-run.sh`), `reports/YYYY-MM-DD.md`
 (stage 2 report), `logs/*.log`, `state/daily-agent.json` (dedupe memory, disposable),
 `state/accepted-risks.txt` (`ID  # reason — accepted <date>`).
 

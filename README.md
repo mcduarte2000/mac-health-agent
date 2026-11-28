@@ -77,9 +77,23 @@ for humans.
 | 9 | Open `reports/` in Finder | instant |
 | 10 | Effective configuration (what the scripts will use) | instant |
 | 11 | Regenerate `docs/checks.md` from the spec | instant |
+| 12 | Run the regression tests (`docs/tests.md`) | ~25 s, read-only |
 
 Accepted risks keep running as checks — they leave the action list and the health score,
 and they are always counted on screen, so nothing gets hidden.
+
+## The latest status, always at the same path
+
+Every run ends by writing the human page in two formats plus stable aliases:
+
+```
+reports/latest.md      ← open this (or hand it to an LLM)
+reports/latest.html    ← single file, no JavaScript, colour-coded, section nav
+reports/status-<stamp>.md / .html   ← timestamped audit trail
+```
+
+`bin/daily-run.sh` regenerates them after stage 1, so `latest.*` is always the newest run.
+Formats are configurable via `config.json` → `report.formats` (default `["md","html"]`).
 
 ## Configuration
 
@@ -103,7 +117,7 @@ one-off run overrides anything without editing the file, e.g.
 |---|---|---|
 | `sofa` | `url`, `timeoutSec` | check `VUL-01` (env `MYMAC_SOFA_URL`) |
 | `checks` | `skip` — list of check IDs to emit no row for | stage 1 |
-| `report` | `scoreWeights` (`pass`/`warn`/`unverified`), `maxActionRows` | status report |
+| `report` | `scoreWeights` (`pass`/`warn`/`unverified`), `maxActionRows`, `formats` (`["md","html"]`) | status report |
 | `agent` | `model`, `thinking`, `tools`, `maxTurns`, `maxTokens`, `timeLimitSec`, `skipAgent` | stage 2 (env `MYMAC_AGENT_*`) |
 | `notify` | `title`, `quietHours` (`start`/`end`), `quietHoursExcept` | notifier — quiet hours suppress delivery except `P0` |
 | `schedule` | `hour`, `minute` | the launchd job you install by hand (§12 of the spec) |
@@ -131,6 +145,8 @@ checklist.
 | [docs/checks.md](docs/checks.md) | every check in one list — generated from the spec by `bin/list-checks.sh` |
 | [docs/prior-art.md](docs/prior-art.md) | what other Mac-audit projects do, and what was rejected |
 | [docs/releases.md](docs/releases.md) | release policy, process and register |
+| [docs/tests.md](docs/tests.md) | the regression suite: what each test proves, how to add one |
+| [docs/bug-history.md](docs/bug-history.md) | every bug found and fixed, with the verification |
 
 ## Private by construction
 
@@ -183,4 +199,5 @@ condition** — a check without all three is prose, not a check. Implement it in
 
 ## Licence
 
-Not chosen yet. Add one before publishing if you intend others to reuse this.
+[MIT](LICENSE) — Copyright (c) 2026 Miguel Duarte. Reuse freely; the agent only ever
+reads your machine, and machine-specific data stays in gitignored `local/`.

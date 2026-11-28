@@ -1,18 +1,15 @@
 {
   "_readme": "User configuration for the macOS health agent. How to use: copy this file to config.json (gitignored) and edit config.json. Precedence is: environment variable > config.json > built-in default, so every key here is optional. Never put API keys or tokens in this file — credentials belong to Vibe's own ~/.vibe/.env. Keys starting with \"_\" are comments and are ignored by the scripts.",
-
   "sofa": {
     "_comment": "Feed used by check VUL-01 to know the newest Apple release, its build and its CVEs. Point it at a mirror, or at an unreachable URL, to force VUL-01 to 'unverified' (offline testing).",
     "url": "https://sofafeed.macadmins.io/v2/macos_data_feed.json",
     "timeoutSec": 12
   },
-
   "checks": {
     "_comment": "Stage 1: bin/daily-check.sh.",
     "skip": [],
     "_comment_skip": "Check IDs to skip entirely, e.g. [\"SEC-16\", \"UPD-06\"]. Skipped checks emit no row at all, so they do not affect counts or the health score."
   },
-
   "report": {
     "_comment": "The human page: bin/status-report.sh.",
     "scoreWeights": {
@@ -22,14 +19,23 @@
       "unverified": 0.4
     },
     "maxActionRows": 20,
+    "formats": [
+      "md",
+      "html"
+    ],
+    "_comment_formats": "Which report files bin/status-report.sh writes: 'md' and/or 'html'. Both are also copied to reports/latest.md / reports/latest.html. The HTML is a single file with no JavaScript.",
     "_comment_maxActionRows": "Cap on the ACTIONS list printed at the end of the report."
   },
-
   "agent": {
     "_comment": "Stage 2: bin/daily-run.sh, the unattended Vibe analysis. Each key maps to a MYMAC_* environment variable, and the environment variable wins. Do not set model to your interactive model: the daily analysis must stay cheap.",
     "model": "mistral-medium-3.5",
     "thinking": "low",
-    "tools": ["read_file", "write_file", "bash", "web_search"],
+    "tools": [
+      "read_file",
+      "write_file",
+      "bash",
+      "web_search"
+    ],
     "_comment_tools": "Tool allowlist passed as repeated --enabled-tools flags. Fewer tool schemas in the prompt means fewer input tokens on every request.",
     "maxTurns": 12,
     "maxTokens": 60000,
@@ -37,7 +43,6 @@
     "skipAgent": false,
     "_comment_skipAgent": "true runs stage 1 only, like --no-agent / MYMAC_SKIP_AGENT=1."
   },
-
   "notify": {
     "_comment": "bin/notify.sh and the notification policy (docs/daily-agent.md §7).",
     "title": "Mac health agent",
@@ -46,9 +51,10 @@
       "start": "23:00",
       "end": "07:00"
     },
-    "quietHoursExcept": ["P0"]
+    "quietHoursExcept": [
+      "P0"
+    ]
   },
-
   "schedule": {
     "_comment": "Time of day for the launchd job (docs/daily-agent.md §12). The job itself is still installed by hand.",
     "hour": 8,

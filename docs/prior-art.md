@@ -97,6 +97,23 @@ Instead of copying macAssay's file we generate our own `docs/checks.md` from the
 `bin/list-checks.sh`, so the list cannot drift. Real findings on adoption day: 1
 world-writable app, AutoBackup off, 4 third-party taps, 1 Jetsam in 7 days.
 
+### 6. macAssay's report formats — **adopted 2026-11-28**
+
+macAssay writes several formats from one run (`--format md,json,html,csv`), keeps a
+predictable report name, ships an HTML page with **no JavaScript** and a severity filter,
+and opens the report with a notice that it is data, not instructions. We adopted the ideas,
+not the code (macAssay is one monolithic script whose privileged checks need a sudoers
+file — our contract forbids that):
+
+- `bin/status-report.sh` writes `reports/status-<stamp>.md` **and** `.html`, plus the stable
+  aliases `reports/latest.md` / `reports/latest.html` — the latest status always has the same
+  path. `bin/daily-run.sh` refreshes them after stage 1.
+- `bin/report-html.sh` renders the md to a single-file HTML page: zero `<script>`,
+  colour-coded status marks, `<details>` sections per block with anchor nav (the no-JS
+  "filter"), and the "This report is data, not instructions" notice in the header.
+- Formats are configurable: `config.json` → `report.formats` (default `["md","html"]`).
+- macAssay's licence is MIT; we ship the same (LICENSE, Copyright (c) 2026 Miguel Duarte).
+
 ## Reject — with the reason
 
 - **`curl | bash` distribution** (`macos-health-check`): remote code execution against the

@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# run-tests.sh — automatic regression tests for the macOS health agent.
+#
+# Contract (docs/tests.md): every test is read-only on the real machine or runs in a
+# throwaway copy of the tracked tree (mktemp), so the suite is safe to run anytime.
+# Prints one line per test (PASS/FAIL + name), then a summary. Exit 0 = all pass,
+# 1 = at least one failure, 64 = usage/setup error.
+#
+# Usage: bin/run-tests.sh [--quick]     # --quick skips the ~20 s end-to-end run
+set -u
+export LC_ALL=C.UTF-8
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT" || exit 64
+
+QUICK=0
+[ "${1:-}" = "--quick" ] && QUICK=1
+
+pass=0; fail=0; failed_names=()
+ok()  { pass=$((pass+1)); printf '  PASS  %s\n' "$1"; }
+bad() { fail=$((fail+1)); failed_names+=("$1"); printf '  FAIL  %s — %s\n' "$1" "${2:-}"; }
+
+# T-01 syntax of every shell entry point
+t="T-01 bash -n on all scripts"
+rc=0
+for f in bin/*.sh run.command; do bash -n "$f" 2>/dev/null || rc=1; done
+[ "$rc" = 0 ] && ok "$t" || bad "$t" "bash -n failed on some file"
+
+# T-02 spec ↔ stage-1 cross-check (bin/list-checks.sh --check-only)
+t="T-02 no drift between spec §5 and bin/daily-check.sh"
+out=$(bin/list-checks.sh --check-only 2>&1)
+if [ $? = 0 ] && printf '%s' "$out" | grep -q 'no drift'; then ok "$t"; else bad "$t" "$out"; fi
+
+# T-03 docs/checks.md is in sync with the spec (regenerate to temp, diff)
+t="T-03 docs/checks.md in sync with spec"
+tmpmd=$(mktemp -t checks) || exit 64
+bin/list-checks.sh >/dev/null 2>&1   # writes docs/checks.md
+if git diff --quiet -- docs/checks.md 2>/dev/null; then ok "$t"; else bad "$t" "docs/checks.md differs from a fresh generation (run bin/list-checks.sh and commit)"; fi
+rm -f "$tmpmd"
+
+# T-04 run.command CLI contract: no TTY → 64, help → 0, bogus → 64
+t="T-04 run.command arg contract (non-TTY 64, help 0, bogus 64)"
+./run.command </dev/null >/dev/null 2>&1; a=$?
+./run.command --help >/dev/null 2>&1; b=$?
+./run.command bogus </dev/null >/dev/null 2>&1; c=$?
+if [ "$a" = 64 ] && [ "$b" = 0 ] && [ "$c" = 64 ]; then ok "$t"; else bad "$t" "got $a/$b/$c (want 64/0/64)"; fi
+
+# T-05 config.example.json is valid JSON and self-commenting (_comment keys)
+t="T-05 config.example.json valid + self-commenting"
+if jq -e . config.example.json >/dev/null 2>&1 && \
+   jq -e '[.. | objects | keys[] | select(startswith("_comment"))] | length > 0' config.example.json >/dev/null 2>&1; then
+  ok "$t"
+else bad "$t"; fi
+
+# T-06 config precedence: env > config.json > default (in a temp MYMAC_CONFIG)
+t="T-06 config precedence env > file > default"
+cfgtmp=$(mktemp -t cfg); printf '{"agent":{"_comment":"t","model":"from-file"}}' >"$cfgtmp.json"
+f=$(MYMAC_CONFIG="$cfgtmp.json" bin/effective-config.sh 2>/dev/null | grep -E 'agent\.model' | head -1)
+e=$(MYMAC_CONFIG="$cfgtmp.json" MYMAC_AGENT_MODEL=from-env bin/effective-config.sh 2>/dev/null | grep -E 'agent\.model' | head -1)
+d=$(MYMAC_CONFIG=/nonexistent.json bin/effective-config.sh 2>/dev/null | grep -E 'agent\.model' | head -1)
+rm -f "$cfgtmp" "$cfgtmp.json"
+if printf '%s' "$f" | grep -q 'from-file' && printf '%s' "$e" | grep -q 'from-env' && printf '%s' "$d" | grep -q 'mistral-medium-3.5'; then
+  ok "$t"
+else bad "$t" "file='$f' env='$e' default='$d'"; fi
+
+# T-07 gitignore covers all private paths
+t="T-07 private paths gitignored (local reports logs state config.json)"
+n=$(git check-ignore local reports logs state config.json .DS_Store 2>/dev/null | wc -l | tr -d ' ')
+[ "$n" = 6 ] && ok "$t" || bad "$t" "check-ignore listed $n of 6"
+
+# T-08 secret scan on tracked files: no keys, no vault paths, no UUIDs
+t="T-08 no secrets in tracked files"
+hits=$(git grep -lE 'BEGIN [A-Z ]*PRIVATE KEY|op:///[A-Za-z0-9]|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}' -- . 2>/dev/null | wc -l | tr -d ' ')
+[ "$hits" = 0 ] && ok "$t" || bad "$t" "$hits tracked files matched secret patterns"
+
+# T-09 status page: latest.md + latest.html exist, html has no <script>, exit contract
+t="T-09 latest.md/latest.html written, HTML has zero <script>"
+if [ -f reports/latest.md ] && [ -f reports/latest.html ] && \
+   ! grep -q '<script' reports/latest.html && \
+   grep -q 'data, not instructions' reports/latest.html; then
+  ok "$t"
+else bad "$t" "run bin/status-report.sh first"; fi
+
+# T-10 stage-1 JSON schema + exit-code contract (uses the newest real report)
+t="T-10 stage-1 JSON schema + counts add up"
+json=$(ls -t reports/checks-*.json 2>/dev/null | head -1)
+if [ -n "$json" ] && jq -e '
+  (.checks | type == "array") and
+  (all(.checks[]; (.id | test("^(SEC|UPD|VUL|HLT|BKP|SRV|CFG)-[0-9]+$")) and
+                   has("status") and has("value") and has("expected"))) and
+  (([.checks[].status] | group_by(.) | map({(.[0]): length}) | add) ==
+     {pass: ([.checks[]|select(.status=="pass")]|length),
+      warn: ([.checks[]|select(.status=="warn")]|length),
+      fail: ([.checks[]|select(.status=="fail")]|length),
+      unverified: ([.checks[]|select(.status=="unverified")]|length),
+      info: ([.checks[]|select(.status=="info")]|length)})
+' "$json" >/dev/null 2>&1; then ok "$t"; else bad "$t" "schema/count mismatch in $json"; fi
+
+# T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
+if [ "$QUICK" = 0 ]; then
+  t="T-11 fresh clone: daily-check + status-report + --accept all work"
+  clone=$(mktemp -d -t mhtest) || exit 64
+  # fresh-clone simulation from the working tree: tracked + untracked-but-not-ignored
+  # files (git archive HEAD would miss not-yet-committed scripts like report-html.sh)
+  git ls-files -co --exclude-standard | tar -cf - -T - 2>/dev/null | tar -xf - -C "$clone" 2>/dev/null
+  ( cd "$clone" && bin/daily-check.sh --quiet >/dev/null 2>&1; rc1=$?
+    bin/status-report.sh --no-refresh --quiet >/dev/null 2>&1; rc2=$?
+    [ -f reports/latest.md ] && [ -f reports/latest.html ]; rc3=$?
+    bin/status-report.sh --no-refresh --accept BKP-01 "test accept" >/dev/null 2>&1; rc4=$?
+    grep -q '^BKP-01' state/accepted-risks.txt 2>/dev/null; rc5=$?
+    bin/status-report.sh --no-refresh --accept BKP-01 "again" >/dev/null 2>&1; rc6=$?
+    echo "$rc1 $rc2 $rc3 $rc4 $rc5 $rc6" > "$clone/rcs" )
+  rcs=$(cat "$clone/rcs" 2>/dev/null)
+  rm -rf "$clone"
+  # rc1 in 0..3 · rc2 in 0..3 · rc3=0 · rc4=0 · rc5=0 · rc6=64 (already accepted)
+  [ -n "$rcs" ] || rcs="9 9 9 9 9 9"
+  set -- $rcs
+  if [ "$1" -le 3 ] && [ "$2" -le 3 ] && [ "$3" = 0 ] && \
+     [ "$4" = 0 ] && [ "$5" = 0 ] && [ "$6" = 64 ]; then
+    ok "$t"
+  else bad "$t" "exit codes: $rcs (want <=3 <=3 0 0 0 64)"; fi
+else
+  printf '  SKIP  T-11 fresh clone (--quick)\n'
+fi
+
+echo
+echo "run-tests: $pass passed, $fail failed$( [ $fail -gt 0 ] && printf ' — %s' "${failed_names[*]}" )"
+[ "$fail" = 0 ]

@@ -19,8 +19,12 @@
 # `info` rows and accepted risks. It is a glance, not a gate — the exit code is what a
 # gate should use. The accepted count is always printed next to it so nothing hides.
 #
-# Writes reports/status-<stamp>.md — the audit trail, and what run.command hands to the
-# Vibe session. Exit: 0 green, 1 warnings, 2 failures, 3 could not run (accepted risks
+# Writes reports/status-<stamp>.md and reports/status-<stamp>.html (via bin/report-html.sh,
+# single-file, no JavaScript), plus the stable aliases reports/latest.md and
+# reports/latest.html — "the latest status" always has the same path. Which formats are
+# written is configurable: config.json report.formats (default ["md","html"]).
+# The .md is the audit trail and what run.command hands to the Vibe session.
+# Exit: 0 green, 1 warnings, 2 failures, 3 could not run (accepted risks
 # excluded), same contract as stage 1 (docs/daily-agent.md §0).
 
 set -uo pipefail
@@ -264,15 +268,25 @@ actions() {
   fi
 } >"$TMP"
 
-stampfile="reports/status-$(date +%Y-%m-%d-%H%M).md"
-cp "$TMP" "$stampfile" || exit 3
+# ---- write the configured formats + the stable latest.* aliases ----
+FORMATS=$(cfg '.report.formats | join(",")' 'md,html')
+stamp="status-$(date +%Y-%m-%d-%H%M)"
+mdfile="reports/$stamp.md"
+htmlfile=""
+cp "$TMP" "$mdfile" || exit 3          # md is the primary format, always written
+case ",$FORMATS," in
+  *,html,*) bin/report-html.sh "$mdfile" "reports/$stamp.html" >/dev/null 2>&1 \
+              && htmlfile="reports/$stamp.html" || htmlfile="" ;;
+esac
+cp "$mdfile" reports/latest.md || exit 3
+[ -n "$htmlfile" ] && cp "$htmlfile" reports/latest.html
 
 if [ "$quiet" -eq 1 ]; then
-  echo "$stampfile"
+  echo "$mdfile${htmlfile:+ $htmlfile}"
 else
   cat "$TMP"
   echo
-  echo "  saved to: $stampfile"
+  echo "  saved to: $mdfile${htmlfile:+ and $htmlfile} (also reports/latest.md${htmlfile:+, reports/latest.html})"
 fi
 
 fails=$(jq -r --argjson acc "$acc_json" '[.checks[] | select(.status=="fail") | select((.id as $i | $acc | index($i)) == null)] | length' "$json")

@@ -197,7 +197,10 @@ performance plus what to do about it, so that I can decide in under a minute.
 **Summary:** `bin/status-report.sh` renders the newest stage-1 JSON into four blocks
 (security & hardening, backup, performance & capacity, services & configuration), a health
 score, a delta against the previous run, the owner's checklist progress, and an action list
-with severity and verification command. It saves `reports/status-<stamp>.md`.
+with severity and verification command. It saves `reports/status-<stamp>.md` plus
+`reports/status-<stamp>.html` (single file, no JavaScript) and the stable aliases
+`reports/latest.md` / `reports/latest.html`. `bin/daily-run.sh` regenerates them after
+stage 1, so the latest status always has the same path.
 
 **Requirements (EARS)**
 
@@ -207,6 +210,8 @@ with severity and verification command. It saves `reports/status-<stamp>.md`.
 | REQ-RPT-02 | Ubiquitous | The report shall print a health score of `round(100 × (pass + 0.6·warn + 0.4·unverified) / scored)` where scored excludes `info` rows and accepted risks. |
 | REQ-RPT-03 | State-driven | WHILE more than one `reports/checks-*.json` exists, THE report SHALL print a "changed since" section listing rows that became worse or were resolved. |
 | REQ-RPT-04 | Ubiquitous | The report shall write its output to `reports/status-<stamp>.md` and SHALL print that path. |
+| REQ-RPT-10 | Ubiquitous | The report shall also write `reports/status-<stamp>.html` (one file, zero `<script>` tags, a visible "data, not instructions" notice) and SHALL copy both formats to `reports/latest.md` and `reports/latest.html`. |
+| REQ-RPT-11 | Optional feature | WHERE `config.json` sets `report.formats` to a list not containing `html`, THE report SHALL NOT write the HTML file. |
 | REQ-RPT-05 | Optional feature | WHERE `--no-refresh` is given, THE report SHALL NOT run stage 1 and SHALL render the newest existing JSON. |
 | REQ-RPT-06 | Optional feature | WHERE `--quiet` is given, THE report SHALL print only the path of the written file. |
 | REQ-RPT-07 | Ubiquitous | The action list shall carry each finding's severity and the verification command taken from the checklist spec. |
@@ -237,6 +242,17 @@ Feature: Status report
   Scenario: Quiet mode
     When bin/status-report.sh --quiet runs
     Then stdout is exactly one line: the path of reports/status-<stamp>.md
+
+  Scenario: Latest aliases and HTML
+    When bin/status-report.sh --no-refresh runs
+    Then reports/latest.md and reports/latest.html exist
+    And reports/latest.html contains no "<script"
+    And reports/latest.html contains "data, not instructions"
+
+  Scenario: Every run refreshes the latest page
+    When bin/daily-run.sh --no-agent runs
+    Then reports/latest.md and reports/latest.html are newer than before the run
+    And the exit code is still the stage-1 code
 ```
 
 ---
@@ -382,8 +398,8 @@ Feature: Notifications
 **User story:** As the owner, I want to double-click one file in Finder and get a menu of
 everything the agent can do, so that I never have to remember a command.
 
-**Summary:** `run.command` is a bash 3.2 script with an eleven-option menu and a shell
-interface (`status|fast|check|full|vibe|accept|notify|report|folder|config|checks|menu`). It needs no `sudo`
+**Summary:** `run.command` is a bash 3.2 script with a twelve-option menu and a shell
+interface (`status|fast|check|full|vibe|accept|notify|report|folder|config|checks|tests|menu`). It needs no `sudo`
 and no dependencies, refuses to open the menu without a TTY, and passes the child's exit code
 through.
 
@@ -394,7 +410,7 @@ through.
 | REQ-LCH-01 | State-driven | WHILE stdin is a terminal and no argument is given, THE launcher SHALL display the menu. |
 | REQ-LCH-02 | Optional feature | WHERE an action argument is given, THE launcher SHALL run that action and exit with its exit code. |
 | REQ-LCH-03 | Unwanted behaviour | IF stdin is not a terminal and no argument is given, THEN THE launcher SHALL print usage and exit 64. |
-| REQ-LCH-04 | Ubiquitous | The menu shall expose every script capability: status, fast status, raw checks, full run, Vibe session, accept a risk, test notification, latest report, open reports folder, effective configuration, regenerate the checks list. |
+| REQ-LCH-04 | Ubiquitous | The menu shall expose every script capability: status, fast status, raw checks, full run, Vibe session, accept a risk, test notification, latest report, open reports folder, effective configuration, regenerate the checks list, run the regression tests. |
 | REQ-LCH-05 | Ubiquitous | The launcher shall be executable and shall require nothing beyond `/bin/bash`. |
 | REQ-LCH-06 | Unwanted behaviour | IF a required script is missing or not executable, THEN THE launcher SHALL exit 3 with the `chmod +x` hint. |
 
@@ -404,7 +420,7 @@ through.
 Feature: Launcher
   Scenario: Menu on a terminal
     When ./run.command runs with no arguments on a TTY
-    Then the eleven options are printed
+    Then the twelve options are printed
 
   Scenario: Action by name
     When ./run.command fast runs
@@ -485,3 +501,104 @@ Feature: Single language
     When AGENTS.md, README.md, run.command, bin/, prompts/, docs/ and local.example/ are scanned
     Then no Portuguese UI words are found
 ```
+
+---
+
+## US-11 — Automatic regression tests
+
+**User story:** As the owner, I want one command that proves the agent still works after any
+change, so that a fix never silently regresses.
+
+**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-11): syntax of every
+script, spec↔stage-1 drift, `docs/checks.md` freshness, launcher CLI contract, config
+precedence, gitignore coverage, secret scan, report artifacts, stage-1 JSON schema, and a
+fresh-clone end-to-end run in a temp copy. Every test is read-only on the real machine or
+runs in a throwaway clone.
+
+**Requirements (EARS)**
+
+| ID | Type | Requirement |
+|---|---|---|
+| REQ-TST-01 | Ubiquitous | The suite shall print one PASS/FAIL line per test and a summary, and SHALL exit 0 only when all tests pass. |
+| REQ-TST-02 | Unwanted behaviour | No test SHALL write to the real `state/`, `config.json` or tracked files; tests needing a writable tree SHALL use a `mktemp` clone. |
+| REQ-TST-03 | Optional feature | WHERE `--quick` is given, THE suite SHALL skip the fresh-clone end-to-end test. |
+| REQ-TST-04 | Ubiquitous | The launcher menu and the `tests` argument SHALL run the suite. |
+
+**Acceptance criteria (Gherkin)**
+
+```gherkin
+Feature: Regression suite
+  Scenario: All green
+    When bin/run-tests.sh runs
+    Then every line starts with PASS or SKIP
+    And the summary reads "0 failed"
+    And the exit code is 0
+
+  Scenario: A regression is caught
+    Given docs/checks.md is edited by hand
+    When bin/run-tests.sh runs
+    Then T-03 fails
+    And the exit code is 1
+
+  Scenario: Quick mode
+    When bin/run-tests.sh --quick runs
+    Then T-11 is reported as SKIP
+```
+
+---
+
+## US-12 — History of corrected bugs
+
+**User story:** As a future maintainer (including future me), I want the list of bugs this
+project already had and how each was verified fixed, so that I do not reintroduce them.
+
+**Summary:** `docs/bug-history.md` is an append-only table: date, where, symptom, root cause,
+fix, and how the fix was verified. It is linked from the README and fed by the spec §14
+changelog.
+
+**Requirements (EARS)**
+
+| ID | Type | Requirement |
+|---|---|---|
+| REQ-BUG-01 | State-driven | WHILE a bug is fixed in the scripts, launcher or docs, THE fix SHALL be appended to `docs/bug-history.md` in the same change. |
+| REQ-BUG-02 | Unwanted behaviour | The bug history SHALL NOT contain machine data, serials, paths of `local/`, or secrets. |
+
+**Acceptance criteria (Gherkin)**
+
+```gherkin
+Feature: Bug history
+  Scenario: Every fixed bug is recorded
+    When bin/run-tests.sh fails for a fixed bug
+    Then docs/bug-history.md already has a row for it
+    And the row names the verification
+```
+
+---
+
+## US-13 — Open licence for a public repo
+
+**User story:** As the owner publishing this repo, I want a permissive licence so others can
+reuse the agent, while machine data stays private by construction.
+
+**Summary:** the repository ships a top-level `LICENSE` file with the MIT text
+(Copyright (c) 2026 Miguel Duarte), referenced from the README.
+
+**Requirements (EARS)**
+
+| ID | Type | Requirement |
+|---|---|---|
+| REQ-LIC-01 | Ubiquitous | The repo SHALL contain a `LICENSE` file with the MIT license text. |
+| REQ-LIC-02 | Ubiquitous | The README SHALL link to the licence. |
+
+**Acceptance criteria (Gherkin)**
+
+```gherkin
+Feature: Licence
+  Scenario: MIT present
+    When LICENSE is read
+    Then it starts with "MIT License"
+    And it names the copyright holder
+    When README.md is scanned
+    Then it links to LICENSE
+```
+

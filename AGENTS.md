@@ -148,6 +148,11 @@ docs/architecture.md   # components, data contracts, budgets, privacy boundary
 docs/prior-art.md      # what other Mac-audit projects do, what is taken or rejected
 docs/releases.md       # release policy (vMAJOR.MINOR.BUGFIX + date), process, register
 bin/list-checks.sh     # regenerates docs/checks.md + cross-checks IDs vs bin/daily-check.sh
+bin/report-html.sh     # status .md → single-file .html (no JavaScript)
+bin/run-tests.sh       # regression suite T-01…T-11 (docs/tests.md) — read-only/temp-clone
+docs/tests.md          # the regression suite contract
+docs/bug-history.md    # every corrected bug: symptom, cause, fix, verification
+LICENSE                # MIT — Copyright (c) 2026 Miguel Duarte
 runbooks/              # symptom → fix procedures
 local.example/         # templates to copy into local/ on a new machine
 local/                 # NOT PUBLISHED: this machine's profile, history, preferences

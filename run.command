@@ -32,7 +32,7 @@ LOG="logs/daily-run.log"
 hr() { printf '%s\n' "────────────────────────────────────────────────────────────"; }
 
 usage() {
-  echo "usage: $(basename "$0") [status|fast|check|full|vibe|accept|notify|report|folder|config|checks|menu]" >&2
+  echo "usage: $(basename "$0") [status|fast|check|full|vibe|accept|notify|report|folder|config|checks|tests|menu]" >&2
   echo "  with no argument, and a TTY, it opens the menu" >&2
 }
 
@@ -175,6 +175,16 @@ run_checks() {
   return "$rc"
 }
 
+run_tests() {
+  local rc
+  require "$BIN/run-tests.sh" || return 3
+  echo "▶ Regression tests (read-only / temp clones only — see docs/tests.md)"
+  "$BIN/run-tests.sh" ${1:-}
+  rc=$?
+  [ "$rc" = 0 ] && echo "  → all green." || echo "  → failures above."
+  return "$rc"
+}
+
 run_notify() {
   local rc
   require "$BIN/notify.sh" || return 3
@@ -209,6 +219,7 @@ run_report() {
   if [ -z "$md" ]; then
     echo "  No agent report (stage 2) yet — only stage 1 has run."
   else
+    [ -f reports/latest.html ] && echo "  latest status page: reports/latest.html (also latest.md)"
     echo "  $md — first 30 lines:"
     sed -n '1,30p' "$md" | sed 's/^/  /'
     echo "  …rest: less \"$md\"   ·   open reports/"
@@ -234,6 +245,7 @@ main_menu() {
     echo "  9) Open reports folder"
     echo " 10) Effective configuration (what the scripts will use)"
     echo " 11) Regenerate docs/checks.md from the spec (bin/list-checks.sh)"
+    echo " 12) Run the regression tests (bin/run-tests.sh, safe, ~25 s)"
     echo "  q) Quit"
     hr
     printf '  Choice: '
@@ -250,6 +262,7 @@ main_menu() {
       9) open reports 2>/dev/null || echo "  no reports/ yet" ;;
       10) run_config ;;
       11) run_checks ;;
+      12) run_tests ;;
       q|Q|"") break ;;
       *) echo "  Invalid option." ;;
     esac
@@ -274,6 +287,7 @@ case "${1:-}" in
   folder)         open reports 2>/dev/null || { echo "no reports/ yet" >&2; exit 1; } ;;
   config)         run_config; exit $? ;;
   checks)         run_checks; exit $? ;;
+  tests)          run_tests; exit $? ;;
   menu)           main_menu ;;
   "")             if [ -t 0 ]; then main_menu; else usage; exit 64; fi ;;
   -h|--help|help) usage; exit 0 ;;
