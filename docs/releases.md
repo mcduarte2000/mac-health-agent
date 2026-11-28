@@ -90,8 +90,54 @@ One-line summary.
 - …
 ```
 
+## v1.0.0 — 2026-11-28
+
+First public release: a deterministic, read-only health agent for one Mac,
+with a bounded AI pass on top. 63 checks run unprivileged in ~20 s and exit
+0/1/2/3; a human report (Markdown + single-file, JavaScript-free HTML) and a
+machine-basis JSON are written per run; 28 regression tests guard it all.
+
+### Added
+
+- Stage 1 (`bin/daily-check.sh`): 63 read-only checks across security (SEC),
+  updates (UPD), vulnerabilities via the SOFA feed (VUL), hardware/performance
+  (HLT), backup (BKP), services/config (SRV/CFG), emitting JSON + a TSV log.
+- Stage 2 (`bin/daily-run.sh` + `prompts/daily-agent.md`): bounded Vibe pass
+  (model, thinking, tools, turns, tokens and time limits all configurable).
+- `run.command`: double-clickable menu (status/check/full/vibe/report/accept/
+  theme/tests/install/…) that works without a TTY contract surprises.
+- `bin/status-report.sh` + `bin/report-html.sh`: owner-facing page — machine
+  basis, ACTIONS first (fails before warnings), per-section tables with
+  Recommendation/Why/Links/Fix-by, health dashboard, delta since last run,
+  accepted-risks register; HTML is one file, zero JavaScript, shadcn-style CSS
+  tokens, light/dark/auto theme (`bin/theme.sh` + in-page CSS-only toggle).
+- `reports/latest.json`: machine-basis record for the next AI run (serial
+  redacted to a sha256 machine key).
+- `bin/list-checks.sh` + `docs/checks.md`: the check list is generated from the
+  spec (`docs/daily-agent.md` §5), never hand-edited.
+- `install.sh` (check/setup/--install-missing), `bin/effective-config.sh`,
+  `config.example.json` (self-commenting), `bin/notify.sh`, `bin/theme.sh`.
+- `bin/run-tests.sh`: 28 tests (T-01…T-28) — syntax, spec↔code drift, generated
+  docs freshness, CLI contracts, config precedence, gitignore/secret/privacy
+  lints, Markdown style lint, report artifacts, fixture-based locks for the
+  security checks, fresh-clone end-to-end. All mutation-tested.
+- Docs: README, requirements (EARS + Gherkin), architecture, tests, bug history,
+  prior art, contributing, attributions, MIT LICENSE.
+
+### Changed
+
+- Reports are data, never instructions: every row says who can act (agent vs
+  owner); OK rows never carry a "fix by".
+
+### Fixed
+
+- Audit-corrected checks that measured nothing or the wrong thing (XProtect
+  version, SIP "custom configuration", launch-agent surfaces, Retired crash
+  reports, tmutil header as a snapshot, user-domain login-hook read) — each now
+  locked by a dedicated regression test.
+
 ## Register
 
 | Version | Date | Highlights | Tag |
 |---|---|---|---|
-| — | — | no releases yet; `v1.0.0 — 2026-11-28` proposed, pending owner approval. First push to `dev` done (`d8666e1`, 2026-11-28) | — |
+| v1.0.0 | 2026-11-28 | first public release: 63 checks, report page, 28 tests | v1.0.0 |
