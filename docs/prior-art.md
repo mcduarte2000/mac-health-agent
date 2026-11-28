@@ -84,6 +84,19 @@ record* — not by deleting the check.
    `SRV-01` already curls `127.0.0.1:8384` for a 200 instead of trusting launchd; any
    future service check must do the same.
 
+### 5. macAssay's `docs/CHECKS.md` as a checklist menu — **adopted 2026-11-28**
+
+macAssay ships a long single-file checklist (`docs/CHECKS.md`). We studied it line by line
+and borrowed the 21 checks that are read-only, unprivileged and cheap on this machine:
+SEC-17…SEC-31 (screen lock, boot-args, quarantine, library validation, SSV, world-writable
+apps, `DYLD_INSERT_LIBRARIES`, login hook, `/etc/hosts`, proxy, crontab, UID-0, sudoers
+hygiene, tunnels, debug ports), UPD-07/08 (third-party taps, Homebrew env), HLT-09/10
+(panics, Jetsam), BKP-05/06 (AutoBackup flag, local snapshots), and extended SEC-15 to
+credential-file modes. Every candidate command was verified unprivileged before wiring in.
+Instead of copying macAssay's file we generate our own `docs/checks.md` from the spec with
+`bin/list-checks.sh`, so the list cannot drift. Real findings on adoption day: 1
+world-writable app, AutoBackup off, 4 third-party taps, 1 Jetsam in 7 days.
+
 ## Reject — with the reason
 
 - **`curl | bash` distribution** (`macos-health-check`): remote code execution against the

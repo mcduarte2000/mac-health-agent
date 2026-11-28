@@ -88,7 +88,7 @@ baseline diff (stage 2/state owns it), launchd scheduling, any auto-fix, passwor
 **User story:** As the owner of a Mac, I want a script that measures my machine's health
 with plain system commands, so that I get reproducible facts instead of an AI's recollection.
 
-**Summary:** `bin/daily-check.sh` runs 42 read-only checks across security, updates,
+**Summary:** `bin/daily-check.sh` runs 63 read-only checks across security, updates,
 vulnerabilities, hardware, backup, services and configuration, and writes them as JSON plus
 a human log. It never needs `sudo`, never changes the machine, runs on `/bin/bash` 3.2 with
 only `jq` and `curl` added, and finishes in about 20 seconds.
@@ -113,7 +113,7 @@ Feature: Stage 1 health checks
     Given a machine where every check passes
     When bin/daily-check.sh runs
     Then it exits 0
-    And reports/checks-<stamp>.json contains 42 checks with status "pass" or "info"
+    And reports/checks-<stamp>.json contains 63 checks with status "pass" or "info"
 
   Scenario: Warnings only
     Given a check with status "warn"
@@ -382,8 +382,8 @@ Feature: Notifications
 **User story:** As the owner, I want to double-click one file in Finder and get a menu of
 everything the agent can do, so that I never have to remember a command.
 
-**Summary:** `run.command` is a bash 3.2 script with a nine-option menu and a shell
-interface (`status|fast|check|full|vibe|accept|notify|report|folder|menu`). It needs no `sudo`
+**Summary:** `run.command` is a bash 3.2 script with an eleven-option menu and a shell
+interface (`status|fast|check|full|vibe|accept|notify|report|folder|config|checks|menu`). It needs no `sudo`
 and no dependencies, refuses to open the menu without a TTY, and passes the child's exit code
 through.
 
@@ -394,7 +394,7 @@ through.
 | REQ-LCH-01 | State-driven | WHILE stdin is a terminal and no argument is given, THE launcher SHALL display the menu. |
 | REQ-LCH-02 | Optional feature | WHERE an action argument is given, THE launcher SHALL run that action and exit with its exit code. |
 | REQ-LCH-03 | Unwanted behaviour | IF stdin is not a terminal and no argument is given, THEN THE launcher SHALL print usage and exit 64. |
-| REQ-LCH-04 | Ubiquitous | The menu shall expose every script capability: status, fast status, raw checks, full run, Vibe session, accept a risk, test notification, latest report, open reports folder. |
+| REQ-LCH-04 | Ubiquitous | The menu shall expose every script capability: status, fast status, raw checks, full run, Vibe session, accept a risk, test notification, latest report, open reports folder, effective configuration, regenerate the checks list. |
 | REQ-LCH-05 | Ubiquitous | The launcher shall be executable and shall require nothing beyond `/bin/bash`. |
 | REQ-LCH-06 | Unwanted behaviour | IF a required script is missing or not executable, THEN THE launcher SHALL exit 3 with the `chmod +x` hint. |
 
@@ -404,7 +404,7 @@ through.
 Feature: Launcher
   Scenario: Menu on a terminal
     When ./run.command runs with no arguments on a TTY
-    Then the nine options are printed
+    Then the eleven options are printed
 
   Scenario: Action by name
     When ./run.command fast runs

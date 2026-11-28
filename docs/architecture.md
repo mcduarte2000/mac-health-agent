@@ -46,7 +46,7 @@ Four constraints drove every decision:
 | Launcher | `run.command` | Menu + shell dispatch over the scripts; exit-code pass-through | `/bin/bash` only |
 | Config loader | `bin/lib-config.sh` | Reads `config.json` (gitignored) with env > file > default precedence | `jq` |
 | Config viewer | `bin/effective-config.sh` | Prints resolved values; validates the JSON | `jq` |
-| Stage 1 | `bin/daily-check.sh` | 42 read-only checks → JSON + log, exit 0/1/2/3 | bash 3.2, `jq`, `curl`, system tools |
+| Stage 1 | `bin/daily-check.sh` | 63 read-only checks → JSON + log, exit 0/1/2/3 | bash 3.2, `jq`, `curl`, system tools |
 | Report | `bin/status-report.sh` | JSON → human page: blocks, score, delta, actions | stage 1 output, the spec, `local/` checklist |
 | Runner | `bin/daily-run.sh` | Stage 1 → stage 2, one log, budget enforcement | `vibe`, API key, network |
 | Analyst prompt | `prompts/daily-agent.md` | Stage 2 instructions: triage, diff, ≤2 searches, notify-or-silent | the JSON, state, previous report |
@@ -54,6 +54,7 @@ Four constraints drove every decision:
 | Spec | `docs/daily-agent.md` | Contract: checks, thresholds, severity, evolution, scheduling | — |
 | Requirements | `docs/requirements.md` | User stories, EARS, Gherkin | — |
 | Prior art | `docs/prior-art.md` | What was borrowed, what was rejected and why | — |
+| Check list | `docs/checks.md` | Generated from the spec §5 by `bin/list-checks.sh`; cross-checked against stage 1 | python3 |
 | Private record | `local/` (gitignored) | machine profile, maintenance log, preferences, hardening checklist | — |
 
 ## 4. Runtime flow

@@ -165,8 +165,18 @@ for f in "$HOME"/.ssh/*; do
       ;;
   esac
 done
-if [ -z "$bad_keys" ]; then
-  emit SEC-15 pass "ok" "600" "private keys are 600"
+bad_cred=""
+for f in "$HOME/.netrc" "$HOME/.git-credentials" "$HOME/.docker/config.json" \
+         "$HOME/.kube/config" "$HOME/.config/gh/hosts.yml" "$HOME/.aws/credentials"; do
+  if [ -e "$f" ]; then
+    m=$(stat -f '%Lp' "$f" 2>/dev/null)
+    case "$m" in 600|400) : ;; *) bad_cred="$bad_cred$(basename "$f"):$m " ;; esac
+  fi
+done
+if [ -z "$bad_keys" ] && [ -z "$bad_cred" ]; then
+  emit SEC-15 pass "ok" "600" "ssh keys and credential files are 600/400"
+elif [ -n "$bad_cred" ]; then
+  emit SEC-15 warn "$bad_keys$bad_cred" "600" "chmod 600 the listed keys and credential files (modes only — contents never read)"
 else
   emit SEC-15 warn "$bad_keys" "600" "chmod 600 the listed keys"
 fi
@@ -184,6 +194,147 @@ for app in /Applications/*.app; do
 done
 newest_app=$(find /Applications -maxdepth 1 -name '*.app' -exec stat -f '%m %N' {} \; 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
 emit SEC-16 info "$q_count quarantined; newest: ${newest_app:-none}" "baseline" "quarantine-flagged apps in /Applications:${q_apps:- none}"
+
+
+# ---- SEC-17..31: platform hardening and exposure checks borrowed from macAssay's
+# ---- CHECKS.md (docs/prior-art.md). All read-only, none need sudo or Full Disk Access;
+# ---- each was verified unprivileged on this Mac before wiring in.
+
+# SEC-17 screen lock
+# note: sysadminctl prints the delay line to stderr on this macOS build
+sl_all=$(sysadminctl -screenLock status 2>&1)
+sl=$(printf '%s' "$sl_all" | sed -n 's/.*delay is \([0-9]*\) seconds.*/\1/p')
+if [ -n "$sl" ]; then
+  if [ "$sl" -gt 300 ]; then
+    emit SEC-17 warn "${sl}s" "<=300" "screen lock delay ${sl}s"
+  else
+    emit SEC-17 pass "${sl}s" "<=300" "screen lock delay ${sl}s"
+  fi
+elif printf '%s' "$sl_all" | grep -qi "off"; then
+  emit SEC-17 fail "off" "<=300" "screen lock disabled — owner: sysadminctl -screenLock enable"
+else
+  unverified SEC-17 "screenLock status unreadable" "sysadminctl -screenLock status"
+fi
+
+# SEC-18 boot-args
+ba=$(nvram boot-args 2>/dev/null | sed -n 's/^[[:space:]]*boot-args[[:space:]]*//p')
+if [ -z "$ba" ]; then
+  emit SEC-18 pass "none" "none" "no boot-args set"
+else
+  case "$ba" in
+    *csr-active-config*|*kext-dev-mode=1*|*amfi*=0*|*"-v"*|*dart=0*)
+      emit SEC-18 fail "$ba" "none" "dangerous boot-args — owner: sudo nvram boot-args=\"\"" ;;
+    *)
+      emit SEC-18 warn "$ba" "none" "non-standard boot-args present" ;;
+  esac
+fi
+
+# SEC-19 download quarantine (absent key means the default: on)
+lq=$(defaults read com.apple.LaunchServices LSQuarantine 2>/dev/null)
+if [ "$lq" = "0" ]; then
+  emit SEC-19 fail "off" "on" "LSQuarantine disabled — owner: sudo defaults write com.apple.LaunchServices LSQuarantine -bool true"
+else
+  emit SEC-19 pass "${lq:-absent=default on}" "on" "download quarantine on"
+fi
+
+# SEC-20 library validation
+lv=$(defaults read /Library/Preferences/com.apple.security.libraryvalidation DisableLibraryValidation 2>/dev/null)
+if [ "$lv" = "1" ]; then
+  emit SEC-20 fail "disabled" "enabled" "library validation off — owner: sudo defaults delete /Library/Preferences/com.apple.security.libraryvalidation DisableLibraryValidation"
+else
+  emit SEC-20 pass "enabled" "enabled" "library validation on"
+fi
+
+# SEC-21 signed system volume (authenticated root)
+ar=$(csrutil authenticated-root status 2>/dev/null | awk '{print tolower($NF)}')
+if [ "$ar" = "enabled" ]; then
+  emit SEC-21 pass "enabled" "enabled" "authenticated root (SSV) on"
+else
+  emit SEC-21 fail "${ar:-unknown}" "enabled" "authenticated root off"
+fi
+
+# SEC-22 world-writable apps
+ww=$(find /Applications -maxdepth 2 -name '*.app' -perm -2 2>/dev/null | head -5 | tr '\n' ';')
+n_ww=$(printf '%s' "$ww" | grep -c . || true)
+if [ "$n_ww" -gt 0 ]; then
+  emit SEC-22 warn "$n_ww" "0" "world-writable apps: $ww — owner: sudo chmod -R go-w on them"
+else
+  emit SEC-22 pass "0" "0" "no world-writable .app under /Applications"
+fi
+
+# SEC-23 DYLD_INSERT_LIBRARIES in the launchd environment
+dy=$(launchctl getenv DYLD_INSERT_LIBRARIES 2>/dev/null)
+if [ -n "$dy" ]; then
+  emit SEC-23 fail "set" "unset" "DYLD_INSERT_LIBRARIES=$dy — owner: sudo launchctl unsetenv DYLD_INSERT_LIBRARIES"
+else
+  emit SEC-23 pass "unset" "unset" "no DYLD_INSERT_LIBRARIES in launchd env"
+fi
+
+# SEC-24 login hook
+lh=$(defaults read com.apple.loginwindow LoginHook 2>/dev/null)
+if [ -n "$lh" ]; then
+  emit SEC-24 fail "$lh" "unset" "login hook set — owner: sudo defaults delete com.apple.loginwindow LoginHook"
+else
+  emit SEC-24 pass "unset" "unset" "no login hook"
+fi
+
+# SEC-25 non-default /etc/hosts entries
+hosts_extra=$(awk '!/^[[:space:]]*(#|$)/ && !/^(127\.0\.0\.1|255\.255\.255\.255|::1)[[:space:]]/' /etc/hosts 2>/dev/null | grep -c . || true)
+if [ "$hosts_extra" -gt 0 ]; then
+  emit SEC-25 warn "$hosts_extra" "0" "non-default /etc/hosts entries — inspect: cat /etc/hosts"
+else
+  emit SEC-25 pass "0" "0" "/etc/hosts has only default entries"
+fi
+
+# SEC-26 system proxy
+px=$(scutil --proxy 2>/dev/null | awk '/(HTTPEnable|HTTPSEnable|SOCKSEnable|ProxyAutoConfigEnable) *:/ {if ($NF==1) c++} END{print c+0}')
+if [ "$px" -gt 0 ]; then
+  emit SEC-26 warn "$px" "0" "a system proxy is enabled — scutil --proxy"
+else
+  emit SEC-26 pass "0" "0" "no system proxy"
+fi
+
+# SEC-27 user crontab
+if crontab -l >/dev/null 2>&1; then
+  n_cr=$(crontab -l 2>/dev/null | grep -vcE '^[[:space:]]*(#|$)')
+  emit SEC-27 warn "$n_cr" "0" "user crontab has $n_cr entries — crontab -l"
+else
+  emit SEC-27 pass "none" "none" "no user crontab"
+fi
+
+# SEC-28 UID-0 accounts besides root
+u0=$(dscl . -list /Users UniqueID 2>/dev/null | awk '$2==0 && $1!="root"{print $1}' | tr '\n' ' ')
+if [ -n "$u0" ]; then
+  emit SEC-28 fail "$u0" "only root" "UID-0 accounts besides root: $u0"
+else
+  emit SEC-28 pass "only root" "only root" "no UID-0 account besides root"
+fi
+
+# SEC-29 sudoers hygiene — names and modes only, contents are never read
+sd=$(ls /etc/sudoers.d 2>/dev/null | grep -vE '^\.|~$' | tr '\n' ' ')
+sm=$(stat -f '%Lp %u' /etc/sudoers 2>/dev/null)
+if [ -n "$sd" ] || [ "$sm" != "440 0" ]; then
+  emit SEC-29 warn "${sd:-none}; sudoers=$sm" "no extra files; 440 0" "unexpected sudoers.d entries or wrong mode — names only, never contents"
+else
+  emit SEC-29 pass "clean" "clean" "/etc/sudoers.d empty, /etc/sudoers is $sm"
+fi
+
+# SEC-30 tunnel tools running
+tn=$(ps -axo comm= 2>/dev/null | grep -E 'cloudflared|ngrok|frpc' | sort -u | tr '\n' ' ')
+if [ -n "$tn" ]; then
+  emit SEC-30 warn "$tn" "none" "tunnel tools running: $tn"
+else
+  emit SEC-30 pass "none" "none" "no tunnel tools running"
+fi
+
+# SEC-31 processes exposing a remote debugging port
+dp=$(ps -axwwo comm=,command= 2>/dev/null | grep -E -- '--remote-debugging-port|--inspect=' | grep -v grep | cut -c1-70 | tr '\n' ';')
+n_dp=$(printf '%s' "$dp" | grep -c . || true)
+if [ "$n_dp" -gt 0 ]; then
+  emit SEC-31 warn "$n_dp" "0" "remote debugging ports open: $dp"
+else
+  emit SEC-31 pass "0" "0" "no remote debugging ports"
+fi
 
 # ---------------------------------------------------------------- UPD
 if have softwareupdate; then
@@ -226,6 +377,20 @@ fi
 
 xprotect=$(pkgutil --pkgs 2>/dev/null | grep -ci xprotect || true)
 emit UPD-06 info "$xprotect" "increasing" "XProtect config packages installed"
+
+
+# ---- UPD-07/08 borrowed from macAssay CHECKS.md (third-party taps, Homebrew env)
+
+taps=$(ls "$(brew --prefix 2>/dev/null)/Library/Taps" 2>/dev/null | tr '\n' ' ')
+n_taps=$(printf '%s' "$taps" | wc -w | tr -d ' ')
+emit UPD-07 info "$n_taps${taps:+: $taps}" "expected" "third-party Homebrew taps (brew doctor may flag them untrusted)"
+
+be=$(env | grep -cE '^HOMEBREW_(NO_VERIFY_ATTESTATIONS|NO_INSECURE_REDIRECT)=1' || true)
+if [ "$be" -gt 0 ]; then
+  emit UPD-08 warn "$be" "0" "Homebrew env disables attestations or insecure-redirect checks"
+else
+  emit UPD-08 pass "0" "0" "Homebrew env keeps attestations enabled"
+fi
 
 # ---------------------------------------------------------------- VUL
 # SOFA (macadmins/sofa) mirrors Apple's security releases as JSON: one request gives the
@@ -364,6 +529,23 @@ else
   emit HLT-08 pass "${load1}/${cores}" "<2x cores" "1-min load (single sample)"
 fi
 
+
+# ---- HLT-09/10 borrowed from macAssay CHECKS.md (panics, OOM events)
+
+panics=$(find /Library/Logs/DiagnosticReports -maxdepth 1 -name '*.panic' -mtime -30 2>/dev/null | wc -l | tr -d ' ')
+if [ "${panics:-0}" -gt 0 ]; then
+  emit HLT-09 fail "$panics" "0" "kernel panics in the last 30 days"
+else
+  emit HLT-09 pass "0" "0" "no kernel panics in the last 30 days"
+fi
+
+jets=$(find /Library/Logs/DiagnosticReports -maxdepth 2 -name 'JetsamEvent-*' -mtime -7 2>/dev/null | wc -l | tr -d ' ')
+if [ "${jets:-0}" -ge 3 ]; then
+  emit HLT-10 warn "$jets" "<3" "OOM/Jetsam reports in the last 7 days: $jets"
+else
+  emit HLT-10 pass "${jets:-0}" "<3" "Jetsam reports in the last 7 days"
+fi
+
 # ---------------------------------------------------------------- BKP
 dest=$(tmutil destinationinfo 2>/dev/null)
 if printf '%s' "$dest" | grep -q "Kind *: *Local"; then
@@ -397,6 +579,21 @@ if tmutil isexcluded "$HOME/Pictures" 2>/dev/null | grep -q "\[Excluded\]"; then
 else
   emit BKP-04 pass "included" "included" "Pictures is in the backup set"
 fi
+
+
+# ---- BKP-05/06 borrowed from macAssay CHECKS.md (AutoBackup flag, local snapshots)
+
+ab=$(defaults read /Library/Preferences/com.apple.TimeMachine AutoBackup 2>/dev/null)
+if [ "$ab" = "1" ]; then
+  emit BKP-05 pass "on" "on" "Time Machine automatic backups on"
+elif [ "$ab" = "0" ]; then
+  emit BKP-05 warn "off" "on" "Time Machine AutoBackup is off — owner: sudo tmutil enablebackup"
+else
+  emit BKP-05 info "unset" "on" "AutoBackup key absent (no destination configured)"
+fi
+
+snaps=$(tmutil listlocalsnapshots / 2>/dev/null | wc -l | tr -d ' ')
+emit BKP-06 info "${snaps:-0}" "expected" "local APFS snapshots — reclaimable with tmutil deletelocalsnapshots"
 
 # ---------------------------------------------------------------- SRV
 code=$(curl -s -m 3 -o /dev/null -w "%{http_code}" http://127.0.0.1:8384/ 2>/dev/null || echo "000")

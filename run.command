@@ -32,7 +32,7 @@ LOG="logs/daily-run.log"
 hr() { printf '%s\n' "────────────────────────────────────────────────────────────"; }
 
 usage() {
-  echo "usage: $(basename "$0") [status|fast|check|full|vibe|accept|notify|report|folder|config|menu]" >&2
+  echo "usage: $(basename "$0") [status|fast|check|full|vibe|accept|notify|report|folder|config|checks|menu]" >&2
   echo "  with no argument, and a TTY, it opens the menu" >&2
 }
 
@@ -165,6 +165,16 @@ run_config() {
   return "$rc"
 }
 
+run_checks() {
+  local rc
+  require "$BIN/list-checks.sh" || return 3
+  echo "▶ Regenerating docs/checks.md from docs/daily-agent.md §5 (with ID cross-check)"
+  "$BIN/list-checks.sh"
+  rc=$?
+  [ "$rc" = 0 ] && echo "  → docs/checks.md is up to date."
+  return "$rc"
+}
+
 run_notify() {
   local rc
   require "$BIN/notify.sh" || return 3
@@ -223,6 +233,7 @@ main_menu() {
     echo "  8) Latest agent report"
     echo "  9) Open reports folder"
     echo " 10) Effective configuration (what the scripts will use)"
+    echo " 11) Regenerate docs/checks.md from the spec (bin/list-checks.sh)"
     echo "  q) Quit"
     hr
     printf '  Choice: '
@@ -238,6 +249,7 @@ main_menu() {
       8) run_report ;;
       9) open reports 2>/dev/null || echo "  no reports/ yet" ;;
       10) run_config ;;
+      11) run_checks ;;
       q|Q|"") break ;;
       *) echo "  Invalid option." ;;
     esac
@@ -261,6 +273,7 @@ case "${1:-}" in
   report)         run_report; exit 0 ;;
   folder)         open reports 2>/dev/null || { echo "no reports/ yet" >&2; exit 1; } ;;
   config)         run_config; exit $? ;;
+  checks)         run_checks; exit $? ;;
   menu)           main_menu ;;
   "")             if [ -t 0 ]; then main_menu; else usage; exit 64; fi ;;
   -h|--help|help) usage; exit 0 ;;

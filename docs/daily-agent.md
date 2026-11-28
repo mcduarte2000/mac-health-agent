@@ -182,8 +182,23 @@ Rules for the checklist itself:
 | SEC-12 | P2 | Secure token enabled for user | `sudo sysadminctl -secureTokenStatus $USER` | `ENABLED` recorded in state | manual |
 | SEC-13 | P1 | No distrusted root CA in system bundle | `openssl crl2pkcs7 -nocrl -certfile /etc/ssl/cert.pem \| openssl pkcs7 -print_certs -noout \| grep -Eci 'AAA Certificate Services\|emSign ECC Root CA - G3'` | `0`, or accepted in state with a date | yes |
 | SEC-14 | P1 | DNS filtering active | `scutil --dns \| grep -c 127.0.0.1` | `>0` (NextDNS resolver present) | yes |
-| SEC-15 | P2 | `~/.ssh` private keys are 0600 (skip `.pub`, `.DS_Store`, `config`) | `for f in ~/.ssh/*; do case "$(head -1 "$f")" in *"PRIVATE KEY"*) p=$(stat -f %Lp "$f"); [ "$p" = 600 ] \|\| echo "BAD $f $p";; esac; done` | no output | yes |
+| SEC-15 | P2 | `~/.ssh` private keys **and** credential files (`~/.netrc`, `~/.git-credentials`, `~/.docker/config.json`, `~/.kube/config`, `~/.config/gh/hosts.yml`, `~/.aws/credentials`) are 0600/0400 — `stat` modes only, contents never read | `stat -f %Lp` on each (key files detected by `head -1` = `*PRIVATE KEY*`) | all 600/400 | yes |
 | SEC-16 | P2 | No new quarantine-flagged app in `/Applications` since baseline | `xattr -l` on `/Applications/*.app`, count + newest by `stat -f %m` | no unrecognised additions | yes — **implemented 2026-11-28 as a measurement (info)**: the count and the newest app; the baseline diff stays in stage 2/state |
+| SEC-17 | P2 | Screen lock delay | `sysadminctl -screenLock status 2>&1` (note: prints to **stderr**) | delay ≤ 300 s, not off | yes |
+| SEC-18 | P1 | No dangerous `boot-args` | `nvram boot-args` | none, or none of `csr-active-config`/`kext-dev-mode=1`/`amfi*=0`/`-v`/`dart=0` | yes |
+| SEC-19 | P2 | Download quarantine (LSQuarantine) on | `defaults read com.apple.LaunchServices LSQuarantine` | not `0` (absent = default on) | yes |
+| SEC-20 | P2 | Library validation on | `defaults read /Library/Preferences/com.apple.security.libraryvalidation DisableLibraryValidation` | not `1` | yes |
+| SEC-21 | P1 | Authenticated root (SSV) on | `csrutil authenticated-root status` | `enabled` | yes |
+| SEC-22 | P1 | No world-writable apps | `find /Applications -maxdepth 2 -name '*.app' -perm -2` | none | yes |
+| SEC-23 | P1 | No `DYLD_INSERT_LIBRARIES` in launchd env | `launchctl getenv DYLD_INSERT_LIBRARIES` | empty | yes |
+| SEC-24 | P1 | No login hook | `defaults read com.apple.loginwindow LoginHook` | key absent | yes |
+| SEC-25 | P2 | `/etc/hosts` has only default entries | `awk` non-comment, non-`127.0.0.1`/`255.255.255.255`/`::1` lines | 0 extra entries | yes |
+| SEC-26 | P2 | No system proxy | `scutil --proxy` | no `*Enable = 1` | yes |
+| SEC-27 | P2 | User crontab empty or expected | `crontab -l` | no non-comment entries unless in state | yes |
+| SEC-28 | P0 | No UID-0 account besides root | `dscl . -list /Users UniqueID \| awk '$2==0 && $1!="root"'` | no output | yes |
+| SEC-29 | P2 | sudoers hygiene — names/modes only, contents never read | `ls /etc/sudoers.d` + `stat -f '%Lp %u' /etc/sudoers` | no extra files; `440 0` | yes |
+| SEC-30 | P2 | No tunnel tools running | `ps -axo comm= \| grep -E 'cloudflared\|ngrok\|frpc'` | no output | yes |
+| SEC-31 | P2 | No remote debugging ports | `ps -axwwo command= \| grep -E -- '--remote-debugging-port\|--inspect=' \| grep -v grep` | no output | yes |
 
 #### 5.1 Note — how SEC-06 must be implemented (learned the hard way)
 
@@ -235,6 +250,8 @@ Without a seeded allowlist, day one produces 20 findings and the owner stops rea
 | UPD-04 | P2 | Homebrew casks drift | `brew outdated --cask --quiet` | none | yes |
 | UPD-05 | P2 | `brew doctor` clean except allowlist | `brew doctor` | only allowlisted warnings (state) | yes |
 | UPD-06 | INFO | XProtect config version | `pkgutil --pkgs \| grep -ci xprotect` | increasing over time, never decreasing | yes |
+| UPD-07 | INFO | Third-party Homebrew taps present | `ls "$(brew --prefix)/Library/Taps"` | count reported; each tap is a supply-chain trust decision | yes |
+| UPD-08 | P2 | Homebrew attestation/re redirect checks not disabled in env | `env \| grep -cE '^HOMEBREW_(NO_VERIFY_ATTESTATIONS\|NO_INSECURE_REDIRECT)=1'` | `0` | yes |
 
 ### VUL — vulnerability watch (see §8)
 
@@ -258,6 +275,8 @@ Without a seeded allowlist, day one produces 20 findings and the owner stops rea
 | HLT-06 | P1 | Thermal throttling | `pmset -g therm` | no `CPU_Speed_Limit < 100` | yes |
 | HLT-07 | P2 | New crash reports | `ls -lt ~/Library/Logs/DiagnosticReports/ \| head` | none newer than last run | yes |
 | HLT-08 | P2 | Load average sustained | `sysctl -n vm.loadavg` (single sample — two samples 60 s apart would double stage 1's runtime) | 1-min load < 2× cores | yes |
+| HLT-09 | P0 | No kernel panics in 30 days | `find /Library/Logs/DiagnosticReports -name '*.panic' -mtime -30` | none | yes |
+| HLT-10 | P2 | OOM/Jetsam reports in 7 days | `find /Library/Logs/DiagnosticReports -name 'JetsamEvent-*' -mtime -7 \| wc -l` | < 3 | yes |
 
 ### BKP — backup
 
@@ -267,6 +286,8 @@ Without a seeded allowlist, day one produces 20 findings and the owner stops rea
 | BKP-02 | P0 >7d, P1 >48h | Last successful backup age | `tmutil latestbackup` | ≤ 48 h | yes |
 | BKP-03 | P2 | Restore test age | state only | ≤ 90 days since last verified restore | manual |
 | BKP-04 | P1 | `~/Pictures` included in backup | `tmutil isexcluded ~/Pictures` | not excluded | yes |
+| BKP-05 | P2 | Time Machine AutoBackup flag on | `defaults read /Library/Preferences/com.apple.TimeMachine AutoBackup` | `1` (absent = no destination) | yes |
+| BKP-06 | INFO | Local APFS snapshots count | `tmutil listlocalsnapshots / \| wc -l` | reported; reclaimable via `tmutil deletelocalsnapshots` | yes |
 
 ### SRV — services and expected state
 
@@ -559,5 +580,6 @@ Still open:
 | 2026-11-28 | Score, delta and accepted risks added to `bin/status-report.sh`; accepted rows leave the action list and the score but are always counted on screen | `docs/prior-art.md` §2–§4 |
 | 2026-11-28 | Repo split: `local/` (machine data) gitignored, `local.example/` committed; everything the owner reads is English | owner request |
 | 2026-11-28 | **Audit fixes:** `HLT-01` now computes from `df -k` raw blocks (df -h rounded 13.0% free up to "15/pass"); `HLT-08` actually warns above 2× cores (single sample); `SRV-03` counts with `ls -1 \| wc -l` — splitting on spaces miscounted filenames containing spaces (measured 10 vs 8); `CFG-02` was emitted twice (42 rows, 41 IDs) — now one row, 42/42; `SEC-16` implemented as a measurement; SOFA distinguishes unreachable from invalid JSON | full project audit, owner request |
+| 2026-11-28 | **+21 checks borrowed from macAssay's `docs/CHECKS.md`** (all verified unprivileged first): SEC-17 screen lock (`sysadminctl` prints to stderr — learned live), SEC-18 boot-args, SEC-19 LSQuarantine, SEC-20 library validation, SEC-21 authenticated root, SEC-22 world-writable apps, SEC-23 `DYLD_INSERT_LIBRARIES`, SEC-24 login hook, SEC-25 `/etc/hosts`, SEC-26 system proxy, SEC-27 crontab, SEC-28 UID-0 besides root, SEC-29 sudoers hygiene (names/modes only), SEC-30 tunnel procs, SEC-31 debug ports, UPD-07 third-party taps, UPD-08 Homebrew env, HLT-09 panics, HLT-10 Jetsam, BKP-05 AutoBackup, BKP-06 local snapshots; SEC-15 extended to credential-file modes (`stat` only). Stage 1 now **63 checks, ~19 s**; `docs/checks.md` is generated from this table by `bin/list-checks.sh` | `docs/prior-art.md` §macAssay; owner request |
 
 <!-- Append a row for every check added, retired, or re-thresholded. -->

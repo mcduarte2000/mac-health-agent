@@ -46,12 +46,14 @@ Prefer the shell:
 | `bin/lib-config.sh` | Shared config loader: `config.json` (gitignored) with env > file > default precedence |
 | `bin/effective-config.sh` | Prints the resolved configuration; validates `config.json` |
 | `config.example.json` | The commented template — copy it to `config.json` to configure |
-| `bin/daily-check.sh` | Stage 1: 42 checks over security, updates, vulnerabilities, hardware, backup, services, config drift → `reports/checks-<stamp>.json` |
+| `bin/daily-check.sh` | Stage 1: 63 read-only checks over security, updates, vulnerabilities, hardware, backup, services, config drift → `reports/checks-<stamp>.json` |
 | `bin/status-report.sh` | Renders stage 1 for a human: four blocks, health score, delta, checklist progress, actions with severities |
 | `bin/daily-run.sh` | The scheduled entry point: stage 1, then stage 2 under a token budget |
 | `bin/notify.sh` | One macOS notification, five lines at most |
 | `prompts/daily-agent.md` | Stage 2 instructions: triage, diff, bounded research, notify-or-stay-silent |
 | `docs/daily-agent.md` | The spec: architecture, the full check table, thresholds, severity, how the checklist evolves |
+| `docs/checks.md` | The plain-language list of all checks — **generated** by `bin/list-checks.sh` from the spec, never edited by hand |
+| `bin/list-checks.sh` | Regenerates `docs/checks.md` from `docs/daily-agent.md` §5 and cross-checks IDs against `bin/daily-check.sh` |
 | `docs/prior-art.md` | What other Mac audit projects do, what is taken, what is rejected and why |
 | `local.example/` | Templates for `local/`: machine profile, maintenance log, preferences, hardening checklist |
 | `runbooks/` | Symptom → diagnose → fix → verify → rollback procedures |
@@ -73,6 +75,8 @@ for humans.
 | 7 | Test notification | instant |
 | 8 | Latest agent report | instant |
 | 9 | Open `reports/` in Finder | instant |
+| 10 | Effective configuration (what the scripts will use) | instant |
+| 11 | Regenerate `docs/checks.md` from the spec | instant |
 
 Accepted risks keep running as checks — they leave the action list and the health score,
 and they are always counted on screen, so nothing gets hidden.
@@ -124,6 +128,7 @@ checklist.
 | [docs/requirements.md](docs/requirements.md) | what the system must do: user stories, EARS requirements, Gherkin acceptance criteria |
 | [docs/architecture.md](docs/architecture.md) | how it is built: components, data contracts, budgets, the privacy boundary |
 | [docs/daily-agent.md](docs/daily-agent.md) | the operating contract of the daily agent, and the checklist that evolves |
+| [docs/checks.md](docs/checks.md) | every check in one list — generated from the spec by `bin/list-checks.sh` |
 | [docs/prior-art.md](docs/prior-art.md) | what other Mac-audit projects do, and what was rejected |
 | [docs/releases.md](docs/releases.md) | release policy, process and register |
 
