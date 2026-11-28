@@ -167,8 +167,12 @@ execute() {
   if ! grep -qF "| $TAG | $TODAY |" docs/releases.md; then
     printf '| %s | %s | (see the release notes above) | %s |\n' "$TAG" "$TODAY" "$TAG" >> docs/releases.md
   fi
-  git add docs/releases.md
-  git commit -m "docs: release $TITLE" >/dev/null && pass "committed docs/releases.md" || fail "commit" "nothing to commit?"
+  if [ -n "$(git status --porcelain docs/releases.md)" ]; then
+    git add docs/releases.md
+    git commit -m "docs: release $TITLE" >/dev/null && pass "committed docs/releases.md" || fail "commit" "git commit failed"
+  else
+    pass "docs/releases.md already committed"
+  fi
 
   phase "Phase 4 — push dev (and cut main at the first release)"
   echo "  → git push origin dev"
