@@ -145,6 +145,7 @@ checklist.
 | [docs/checks.md](docs/checks.md) | every check in one list — generated from the spec by `bin/list-checks.sh` |
 | [docs/prior-art.md](docs/prior-art.md) | what other Mac-audit projects do, and what was rejected |
 | [docs/releases.md](docs/releases.md) | release policy, process and register |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | how to hack on this: setup, the check contract, tests, releases |
 | [docs/tests.md](docs/tests.md) | the regression suite: what each test proves, how to add one |
 | [docs/bug-history.md](docs/bug-history.md) | every bug found and fixed, with the verification |
 

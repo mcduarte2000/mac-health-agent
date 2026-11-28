@@ -114,6 +114,27 @@ file — our contract forbids that):
 - Formats are configurable: `config.json` → `report.formats` (default `["md","html"]`).
 - macAssay's licence is MIT; we ship the same (LICENSE, Copyright (c) 2026 Miguel Duarte).
 
+### 7. gfreedman/mac_audit's `CONTRIBUTING.md` + `release.sh` — **adopted 2026-11-28**
+
+mac_audit ships a contributor guide (dev setup, project structure, the check contract,
+testing, cutting a release, style guide) and a phased `release.sh`: preflight (clean
+tree, branch, tools, tests) → version gate (semver, must increase) → changelog gate
+(human-written entry required, abort otherwise) → commit/tag/push (idempotent) →
+GitHub release with the changelog as body → summary.
+
+We adopted the shape in `CONTRIBUTING.md` and `bin/release.sh`, with three deliberate
+differences:
+
+- **Owner-gated, not automatic.** Our rule is that the agent never pushes/tags without
+  approval, so `--execute` is the owner's approval action; the agent only runs
+  `--preflight`/`--propose`. Upstream's Homebrew-formula phase is dropped (we are not a
+  formula); its docs check-count sync is replaced by our `list-checks.sh` cross-check
+  (T-02/T-03).
+- **The changelog gate reads `docs/releases.md`** (our human-written release text), and
+  the version rule is ours: `vMAJOR.MINOR.BUGFIX — YYYY-MM-DD`, tag `vX.Y.Z`, `main` cut
+  from `dev` at the first release.
+- Idempotency kept: existing tag/release on origin are detected and skipped.
+
 ## Reject — with the reason
 
 - **`curl | bash` distribution** (`macos-health-check`): remote code execution against the

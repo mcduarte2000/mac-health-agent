@@ -602,3 +602,83 @@ Feature: Licence
     Then it links to LICENSE
 ```
 
+---
+
+## US-14 — Contributor guide
+
+**User story:** As a contributor, I want one page that tells me how to set up, add a check,
+test and release, so that I can improve the agent without breaking its contracts.
+
+**Summary:** `CONTRIBUTING.md` (modelled on gfreedman/mac_audit's) covers dev setup, the
+project structure, the check contract (one spec row + one `emit`), testing rules, releases
+and the style guide.
+
+**Requirements (EARS)**
+
+| ID | Type | Requirement |
+|---|---|---|
+| REQ-CON-01 | Ubiquitous | The repo SHALL contain `CONTRIBUTING.md` covering setup, structure, the check contract, testing, releases, style and PRs. |
+| REQ-CON-02 | Ubiquitous | The check contract documented SHALL be: one row in `docs/daily-agent.md` §5 plus one `emit` in `bin/daily-check.sh`, with `bin/list-checks.sh` enforcing no drift. |
+| REQ-CON-03 | Unwanted behaviour | CONTRIBUTING SHALL state that checks are read-only, unprivileged, never read secrets, and emit `unverified` rather than guess. |
+
+**Acceptance criteria (Gherkin)**
+
+```gherkin
+Feature: Contributing guide
+  Scenario: Present and complete
+    When CONTRIBUTING.md is read
+    Then it has sections for dev setup, project structure, checks, testing, releases, style
+    And it links the check contract to docs/daily-agent.md §5 and bin/list-checks.sh
+```
+
+---
+
+## US-15 — Scripted, owner-gated releases
+
+**User story:** As the owner, I want one script that runs a release safely — preflight,
+proposal, tag, push, GitHub release — but only when I explicitly approve, so that nothing
+is ever published by accident.
+
+**Summary:** `bin/release.sh` (modelled on gfreedman/mac_audit's `release.sh`) with modes
+`--preflight`, `--propose vX.Y.Z`, `--execute vX.Y.Z [--dry-run]`. `--execute` is the
+approval action. Versioning `vMAJOR.MINOR.BUGFIX — YYYY-MM-DD`; release text is the
+human-written `## vX.Y.Z — YYYY-MM-DD` section of `docs/releases.md`; `main` is cut from
+`dev` at the first release; idempotent on existing tags/releases.
+
+**Requirements (EARS)**
+
+| ID | Type | Requirement |
+|---|---|---|
+| REQ-REL-01 | Ubiquitous | The release script SHALL run preflight (branch, tools, clean tree, `bash -n`, gitignore coverage, secret scan, valid example config, green tests, tag absent locally and on origin, release entry present) before any mutation. |
+| REQ-REL-02 | Optional feature | WHERE `--propose` is given, THE script SHALL print the version, date, release text and exact commands and SHALL NOT modify the repo, push, tag or release. |
+| REQ-REL-03 | State-driven | WHILE `--execute` runs, THE script SHALL commit `docs/releases.md`, push `dev`, cut `main` from `dev` if `origin/main` is absent, create annotated tag `vX.Y.Z`, push it, and create the GitHub release titled `vX.Y.Z — YYYY-MM-DD` with the release text as notes. |
+| REQ-REL-04 | Optional feature | WHERE `--dry-run` is combined with `--execute`, THE script SHALL run only the read-only phases and print the commands without executing them. |
+| REQ-REL-05 | Unwanted behaviour | IF the tag already exists locally or on origin, THEN THE script SHALL refuse to release. |
+| REQ-REL-06 | Unwanted behaviour | IF `docs/releases.md` has no `## vX.Y.Z — YYYY-MM-DD` section, THEN THE script SHALL abort instead of auto-generating release notes. |
+
+**Acceptance criteria (Gherkin)**
+
+```gherkin
+Feature: Release script
+  Scenario: Preflight is read-only
+    When bin/release.sh --preflight runs
+    Then it prints PASS/FAIL lines and a verdict
+    And git status --porcelain is unchanged afterwards
+
+  Scenario: Proposal changes nothing
+    When bin/release.sh --propose v9.9.9 runs
+    Then no tag v9.9.9 exists afterwards
+    And no push happened
+
+  Scenario: Execute refuses without the release text
+    Given docs/releases.md has no "## v9.9.9" section
+    When bin/release.sh --execute v9.9.9 runs
+    Then it exits non-zero in preflight
+    And nothing is pushed or tagged
+
+  Scenario: Dry run
+    When bin/release.sh --execute v1.0.0 --dry-run runs
+    Then the push/tag/gh commands are printed
+    And git ls-remote --tags origin shows no v1.0.0
+```
+

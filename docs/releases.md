@@ -15,34 +15,36 @@ proposes, the owner approves, then the agent executes.
 **The date is always part of the release.** Tag and title are `vX.Y.Z — YYYY-MM-DD`, and the
 entry in this file carries the same date. Example: `v1.2.3 — 2026-11-28`.
 
-## Process
+## Process — driven by `bin/release.sh`
 
-1. **Proposal (agent → owner, in chat).** Version, date, and the full release text
-   (`### Added` / `### Changed` / `### Fixed`). Nothing is tagged before approval.
-2. **Approval (owner).** Approve as-is or edit the text; the agent re-proposes if the edit
-   changes the version.
-3. **Execution (agent, only after approval):**
-   ```bash
-   # 0. pre-flight — nothing machine-specific may be staged
-   git status --porcelain
-   git check-ignore local reports logs state config.json   # all five must be listed
-   for f in bin/*.sh run.command; do bash -n "$f"; done
-   jq -e . config.example.json >/dev/null
-   ./run.command status          # one clean run before tagging
+The process is scripted (modelled on gfreedman/mac_audit's `release.sh`, see
+`docs/prior-art.md` §7) but **owner-gated**: the agent only ever runs the read-only
+modes; `--execute` is the owner's approval action.
 
-   # 1. document the release in this file, commit
-   git add docs/releases.md README.md
-   git commit -m "docs: release vX.Y.Z — YYYY-MM-DD"
+1. **Proposal.** `bin/release.sh --propose vX.Y.Z` runs the full preflight (branch, tools,
+   clean tree, `bash -n`, gitignore coverage, secret scan, valid `config.example.json`,
+   green regression suite, tag absent locally and on origin, release entry present in this
+   file) and prints the version, date, release text and the exact commands. Nothing is
+   changed. The agent runs this mode and shows the proposal in chat.
+2. **Text.** The release text is the `## vX.Y.Z — YYYY-MM-DD` section of this file —
+   human-written, never auto-generated (the script refuses to execute without it).
+   `--propose` drafts the section if it is missing.
+3. **Approval + execution (owner).** `bin/release.sh --execute vX.Y.Z` — running it IS the
+   approval. It re-runs preflight, commits this file, pushes `dev`, cuts `main` from `dev`
+   at the first release, creates the annotated tag `vX.Y.Z` (message `vX.Y.Z — YYYY-MM-DD`
+   + the release text), pushes the tag, creates the GitHub release with the same text,
+   and verifies. `--dry-run` prints every command without pushing, tagging or releasing.
+   Idempotent: an existing tag/release is detected and skipped.
 
-   # 2. tag and publish — the tag message and the release notes are the same text
-   git tag -a vX.Y.Z -m "vX.Y.Z — YYYY-MM-DD" -m "<release text>"
-   git push origin <branch> && git push origin vX.Y.Z
-   gh release create vX.Y.Z --title "vX.Y.Z — YYYY-MM-DD" --notes-file <release-notes.md>
+Manual equivalent of one execution (for the record):
 
-   # 3. verify
-   git tag -l 'v*' && gh release view vX.Y.Z
-   ```
-4. **Register.** Append the row to the table below in the same commit as the release notes.
+```bash
+git push origin dev && git push origin dev:main   # main only at the first release
+git tag -a vX.Y.Z -m "vX.Y.Z — YYYY-MM-DD" -m "<release text>"
+git push origin vX.Y.Z
+gh release create vX.Y.Z --title "vX.Y.Z — YYYY-MM-DD" --notes-file <release-notes.md>
+git ls-remote --tags origin vX.Y.Z && gh release view vX.Y.Z   # verify
+```
 
 ### One-time prerequisites — status 2026-11-28
 

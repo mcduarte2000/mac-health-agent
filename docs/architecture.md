@@ -50,6 +50,8 @@ Four constraints drove every decision:
 | Report | `bin/status-report.sh` | JSON → human page: blocks, score, delta, actions → `status-<stamp>.md` + `.html` + `latest.*` | stage 1 output, the spec, `local/` checklist |
 | HTML renderer | `bin/report-html.sh` | status .md → single-file .html, zero JavaScript, colour-coded rows, `<details>` sections, data-not-instructions notice | python3 |
 | Tests | `bin/run-tests.sh` | regression suite T-01…T-11, read-only or temp-clone only | bash 3.2, `jq`, `git`, python3 |
+| Release | `bin/release.sh` | phased, owner-gated release: --preflight / --propose / --execute | bash 3.2, `git`, `gh` |
+| Contributing | `CONTRIBUTING.md` | dev setup, the check contract, tests, releases, PR rules | — |
 | Runner | `bin/daily-run.sh` | Stage 1 → stage 2, one log, budget enforcement | `vibe`, API key, network |
 | Analyst prompt | `prompts/daily-agent.md` | Stage 2 instructions: triage, diff, ≤2 searches, notify-or-silent | the JSON, state, previous report |
 | Notifier | `bin/notify.sh` | One macOS notification | `osascript` |
