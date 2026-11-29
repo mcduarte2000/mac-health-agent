@@ -268,11 +268,10 @@ to other Macs.
   `bin/lib-config.sh` is the single reader of that code.
 - **The stage-2 default is `deepseek-v4-1-flash-1017`** at thinking `off`, with
   15 turns / 400,000 tokens / 900 s. The previous default could not finish:
-  `low`
-  reasoning is a HTTP 400 on that model, `web_search` is not a tool this build
-  exposes (it is `connector_web_search_web_search`), and 60,000 tokens ran out
-  at
-  the second turn. A run that exits 0 without writing a report is now a failure.
+  `low` reasoning is a HTTP 400 on that model, `web_search` is not a tool this
+  build exposes (it is `connector_web_search_web_search`), and 60,000 tokens ran
+  out at the second turn. A run that exits 0 without writing a report is now a
+  failure.
 - Menu: 18 options in three sections — EVERYDAY (1–8), ADMIN (9–14), DEVELOPER
   (15–18) — with `schedule` added and Vibe moved into the everyday group.
 - `run.command` option 14 answers the question the launcher used to leave open:
@@ -284,8 +283,7 @@ to other Macs.
 - `BKP-02` no longer reports `0.0% of 0 GiB` on the first backup of the day; an
   in-progress backup is progress, and a blind `latestbackup` is `unverified`.
 - `CFG-04` was a placeholder emitting `df -h` — a duplicate of `HLT-01` that
-read
-  as a monitored allowlist. It diffs the sets now.
+  read as a monitored allowlist. It diffs the sets now.
 - `socketfilterfw` is called by full path: there is no bare command on this OS.
 - `docs/checks.md` no longer stamps a date into its footer (it made the
   generated file differ on every run).
