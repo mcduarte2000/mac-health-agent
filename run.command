@@ -8,8 +8,8 @@
 #   ./run.command accept    # record a risk as accepted (state/accepted-risks.txt)
 #   ./run.command theme     # report theme: light / dark / auto
 #   ./run.command folder    # open reports/ (the .md and .json) in Finder
-#   ./run.command site      # open html/index.html — every page in one place
-#   ./run.command help      # rebuild html/ (docs + index) and open it
+#   ./run.command site      # open html/index.html — one page linking every report and doc
+#   ./run.command help      # open the README (install, menu, configuration, retention)
 #   ./run.command check     # raw stage 1, every check printed
 #   ./run.command full      # stage 1 + stage 2 (Vibe agent), unattended, token-bounded
 #   ./run.command notify    # one test notification
@@ -230,7 +230,8 @@ run_site() {
 run_help() {
   local rc
   require "$BIN/help.sh" || return 3
-  echo "▶ Help — html/index.html: the README, every doc page, the newest status report"
+  echo "▶ Help — the README, in detail (install, menu, configuration, retention)"
+  echo "  every page, including this README and the newest report: html/index.html"
   "$BIN/help.sh"
   rc=$?
   return "$rc"
@@ -312,8 +313,8 @@ main_menu() {
     echo "   3) Latest agent report"
     echo "   4) Accept a risk (recorded, leaves the action list)"
     echo "   5) Report theme: light / dark / auto"
-    echo "   6) Open the HTML index — every page, report and doc, in your browser"
-    echo "   7) Rebuild the HTML site and open it (help)"
+    echo "   6) Open the HTML index — one page linking every report and doc"
+    echo "   7) Help — read the README: install, menu, configuration, retention"
     echo
     echo "  ADMIN — machine maintenance"
     echo "   8) Raw health checks, every check printed (~20 s)"

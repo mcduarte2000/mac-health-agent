@@ -45,6 +45,24 @@ export REPORT_THEME="$THEME"
 [ -x bin/render-md.sh ] || { echo "build-html: bin/render-md.sh missing" >&2; exit 3; }
 mkdir -p "$OUT" || exit 3
 
+# Migration: before v1.1.0 the pages were written into reports/. An upgraded install
+# must not end up with a second, stale copy of the report or the README, so:
+#   html/latest.html, html/help.html, html/index.html  are rebuilt every run -> a
+#                                                      leftover in reports/ is dropped
+#   html/status-*.html, html/agent-*.html              are the archive -> moved into
+#                                                      the site, or dropped when the
+#                                                      site already has that page
+if [ "$OUT" = "html" ]; then
+  for old in reports/*.html; do
+    [ -f "$old" ] || continue
+    base=$(basename "$old")
+    case "$base" in
+      latest.html|help.html|index.html) rm -f "$old" ;;
+      *) [ -e "html/$base" ] && rm -f "$old" || mv "$old" "html/$base" 2>/dev/null || true ;;
+    esac
+  done
+fi
+
 TMPD="$(mktemp -d -t buildhtml)" || exit 3
 trap 'rm -rf "$TMPD"' EXIT
 MAPF="$TMPD/map.json"

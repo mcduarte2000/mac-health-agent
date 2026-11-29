@@ -95,8 +95,8 @@ the help and the documentation are the same file.
 | 3 | Latest agent report | instant |
 | 4 | Accept a risk — recorded in `state/accepted-risks.txt` with a reason | instant |
 | 5 | Report theme: light / dark / auto | instant |
-| 6 | Open the HTML index — every page, report and doc, in the browser | instant |
-| 7 | Rebuild the HTML site and open it (help) | instant |
+| 6 | Open the HTML index — one page linking every report and doc | instant |
+| 7 | Help — read the README: install, menu, configuration, retention | instant |
 
 | # | Admin | Cost |
 |---|---|---|
