@@ -252,6 +252,8 @@ and reads the CLI's own usage export:
 | `deepseek-v4-1-flash-1017` (default) | off | 310,743 | 89.9% | **31,447** | 88 s | 88/100 |
 | `mistral-medium-latest` | none | 423,068 | 83.7% | 69,020 | 125 s | 91/100 |
 | `zai-glm-5-3-flash` | low | 221,905 | 68.0% | 70,993 | 39 s | 96/100 |
+| `deepseek-v4-1-flash-1017` | high | 339,312 | 86.1% | 46,960 | 87 s | 96/100 |
+| `zai-glm-5-3-flash` | high | 305,466 | 56.6% | 132,666 | 260 s | 96/100 |
 
 Read the **not cached** column, not the total. Cache hits are billed at a
 discount, so the cheapest-looking run can be the dearest: GLM Flash totals a
@@ -259,8 +261,11 @@ tie with DeepSeek and then spends twice the real tokens, because it needs more
 turns. The default is a deliberate tie-break, not a winner: GLM 5.3 is 0.4%
 away from DeepSeek's spend — inside the run-to-run spread, which moved DeepSeek
 between 27,477 and 39,755 on this machine — so the default waits for a repeat
-before it changes. `zai-glm-5-3-flash-vibe-free`, also in the catalogue, is
-**not offered by the API** and is measured as a failure, on purpose.
+before it changes. Thinking level is priced, and priced honestly: DeepSeek
+moves 88 → 96 for +49% uncached spend, while GLM Flash scores 96 at `low` and
+again 96 at `high` for 132,666 uncached tokens — strictly worse. The catalogue's
+`…-flash-vibe-free` stays out of the table: the API refuses it, so the installer
+probes and refuses it too.
 
 `bin/score-report.sh <report.md>` grades any stage-2 report on structure,
 provenance, coverage, facts, precision, counts and action; `--json` for
