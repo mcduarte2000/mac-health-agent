@@ -32,18 +32,19 @@ read-only modes; `--execute` is the owner's approval action.
 1. **Text.** The release text is the `## vX.Y.Z — YYYY-MM-DD` section of this
    file — human-written, never auto-generated (the script refuses to execute
    without it). `--propose` drafts the section if it is missing.
-1. **Approval + execution (owner).** `bin/release.sh --execute vX.Y.Z` — running
-   it IS the approval. It re-runs preflight, commits this file, pushes `dev`,
-   cuts `main` from `dev` at the first release, creates the annotated tag
-   `vX.Y.Z` (message `vX.Y.Z — YYYY-MM-DD` + the release text), pushes the tag,
-   creates the GitHub release with the same text, and verifies. `--dry-run`
-   prints every command without pushing, tagging or releasing. Idempotent: an
-   existing tag/release is detected and skipped.
+1. **Approval + execution (owner).** `bin/release.sh --execute vX.Y.Z` —
+   running it IS the approval. It re-runs preflight, commits this file, pushes
+   `dev`, pushes `main` to the same commit (created at the first release,
+   fast-forwarded afterwards), creates the annotated tag `vX.Y.Z` (message
+   `vX.Y.Z — YYYY-MM-DD` plus the release text), pushes the tag, creates the
+   GitHub release with the same text, and verifies. `--dry-run` prints every
+   command without pushing, tagging or releasing. Idempotent: an existing
+   tag/release is detected and skipped.
 
 Manual equivalent of one execution (for the record):
 
 ```bash
-git push origin dev && git push origin dev:main   # main only at the first release
+git push origin dev && git push origin dev:main   # main follows the release commit
 git tag -a vX.Y.Z -m "vX.Y.Z — YYYY-MM-DD" -m "<release text>"
 git push origin vX.Y.Z
 gh release create vX.Y.Z --title "vX.Y.Z — YYYY-MM-DD" --notes-file <release-notes.md>

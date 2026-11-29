@@ -137,13 +137,13 @@ $body
 
 Commands that --execute will run after approval:
   git push origin dev
-  git push origin dev:main        # only if origin/main does not exist yet
+  git push origin dev:main        # main follows the release commit
   git tag -a $TAG -m "$TITLE" -m "<release text>"
   git push origin $TAG
   gh release create $TAG --repo $OWNER_REPO --title "$TITLE" --notes-file <release text>
 
-Blast radius: one push of dev, one new tag pushed, one GitHub release, and (first
-release only) creation of main. Undo: gh release delete $TAG --yes; git push origin
+Blast radius: one push of dev, one fast-forward of main, one new tag pushed, one
+GitHub release. Undo: gh release delete $TAG --yes; git push origin
 :refs/tags/$TAG; git push origin :refs/heads/main (main only if you want it gone).
 
 Nothing has been changed. Approve by running:  bin/release.sh --execute $TAG
@@ -174,14 +174,15 @@ execute() {
     pass "docs/releases.md already committed"
   fi
 
-  phase "Phase 4 — push dev (and cut main at the first release)"
+  phase "Phase 4 — push dev, then main (fast-forward to the release commit)"
   echo "  → git push origin dev"
   git push origin dev || exit 1
-  if [ -z "$(git ls-remote --heads origin main 2>/dev/null)" ]; then
-    echo "  → first release: git push origin dev:main"
-    git push origin dev:main || exit 1
-    pass "main cut from dev"
-  fi
+  # main always points at the released commit: created on the first release, and
+  # fast-forwarded afterwards. v1.0.1 and v1.1.0 had to be finished by hand because
+  # this branch only ran when main was missing.
+  echo "  → git push origin dev:main"
+  git push origin dev:main || exit 1
+  pass "main at the release commit"
 
   phase "Phase 5 — annotated tag + push"
   local notes tmp
