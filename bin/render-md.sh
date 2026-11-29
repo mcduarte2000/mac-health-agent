@@ -153,13 +153,17 @@ light = ('--background:#ffffff; --foreground:#09090b; --muted:#f4f4f5; '
 dark = ('--background:#0a0a0b; --foreground:#fafafa; --muted:#1c1c1f; '
         '--muted-foreground:#a1a1aa; --border:#27272a; --accent:#18181b; '
         '--link:#58a6ff; --radius:0.625rem;')
-if theme == 'light':
-    root = ':root { color-scheme: light; %s }' % light
-elif theme == 'dark':
-    root = ':root { color-scheme: dark; %s }' % dark
-else:
-    root = (':root { color-scheme: light dark; %s }\n'
-            '  @media (prefers-color-scheme: dark) { :root { %s } }') % (light, dark)
+# `auto` follows the hour of the day at render time (07:00-18:59 = light), so every
+# page of the site agrees with every other. MYMAC_THEME_HOUR overrides it for tests.
+try:
+    hour = int(os.environ.get('MYMAC_THEME_HOUR', datetime.datetime.now().hour))
+except ValueError:
+    hour = datetime.datetime.now().hour
+base = 'dark' if (theme == 'dark' or (theme == 'auto' and (hour < 7 or hour >= 19))) else 'light'
+root = ':root { color-scheme: light dark; %s }' % (dark if base == 'dark' else light)
+# CSS-only flip (checkbox hack, zero JavaScript): per page by design — the durable
+# switch is bin/theme.sh (menu option 5), which re-renders every page.
+flip = 'body:has(#tt:checked) { %s }' % (light if base == 'dark' else dark)
 
 home = ''
 if os.environ.get('RENDER_MD_NO_INDEX', '') != '1':
@@ -177,13 +181,14 @@ except ValueError:
 gen = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
 
 page = """<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="%(theme)s" data-palette="%(base)s" data-hour="%(hour)s">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>%(title)s</title>
 <style>
   %(root)s
+  %(flip)s
   body { font: 16px/1.55 -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif;
     max-width: 60em; margin: 1.5em auto; padding: 0 1.2em; background: var(--background);
     color: var(--foreground); }
@@ -204,9 +209,16 @@ page = """<!DOCTYPE html>
   nav a { margin-right: 1em; white-space: nowrap; }
   nav a.back { font-weight: 600; }
   footer { margin-top: 2.5em; font-size: .8em; color: var(--muted-foreground); }
+  .tt { position: absolute; opacity: 0; width: 0; height: 0; }
+  .ttbtn { position: fixed; top: .8em; left: 1em; z-index: 9; cursor: pointer;
+    border: 1px solid var(--border); border-radius: 999px; padding: .25em .8em;
+    background: var(--muted); color: var(--foreground); font-size: .9em; user-select: none; }
 </style>
 </head>
 <body>
+<input type="checkbox" id="tt" class="tt"
+       title="flip this page light/dark — menu option 5 re-themes every page (no JS)">
+<label for="tt" class="ttbtn">&#9686; theme</label>
 <nav>%(nav)s</nav>
 %(body)s
 <footer>Rendered %(gen)s from %(srcname)s by bin/render-md.sh &middot; single file, no JavaScript
@@ -214,7 +226,8 @@ page = """<!DOCTYPE html>
 </body>
 </html>
 """ % {'title': esc(title), 'root': root, 'nav': navhtml, 'body': body_html,
-       'gen': esc(gen), 'srcname': '<code>%s</code>' % esc(shown), 'theme': theme}
+       'gen': esc(gen), 'srcname': '<code>%s</code>' % esc(shown), 'theme': theme,
+       'base': base, 'hour': hour, 'flip': flip}
 
 try:
     pathlib.Path(dst).parent.mkdir(parents=True, exist_ok=True)

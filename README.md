@@ -71,7 +71,7 @@ Prefer the shell:
 | `bin/build-html.sh` | Builds the whole site under `html/`: `index.html`, one page per tracked doc, the report pages |
 | `bin/help.sh` | Builds `html/` and opens it (menu option 7); renders a single file on request |
 | `bin/render-md.sh` | The Markdown → single-file HTML renderer behind every doc page: theme, link map, back-link to the index |
-| `bin/theme.sh` | Rewrites the report theme (`light`/`dark`/`auto`) and re-renders `reports/latest.html` |
+| `bin/theme.sh` | Palette for every page: `l`/`d`/`a`, saved in `config.json` and re-rendered across `html/` |
 | `bin/release.sh` | Release preflight (read-only) plus the owner-gated `--propose` / `--execute` steps |
 | `docs/prior-art.md` | What other Mac audit projects do, what is taken, what is rejected and why |
 | `local.example/` | Templates for `local/`: machine profile, maintenance log, preferences, hardening checklist |
@@ -94,7 +94,7 @@ the help and the documentation are the same file.
 | 2 | Same report from the last JSON, nothing measured | instant |
 | 3 | Latest agent report | instant |
 | 4 | Accept a risk — recorded in `state/accepted-risks.txt` with a reason | instant |
-| 5 | Report theme: light / dark / auto | instant |
+| 5 | Palette for every page — type `l`, `d` or `a` (auto is the default) | instant |
 | 6 | Open the HTML index — one page linking every report and doc | instant |
 | 7 | Help — read the README: install, menu, configuration, retention | instant |
 
@@ -189,12 +189,17 @@ icons), ID, Check, Value, Expected, **Recommendation**, **Why**, **Links**
 unprivileged fix; `owner` = needs sudo/GUI/a decision; `—` when OK) — and the
 ACTIONS table adds the observed state and the verify command. Tables use the
 full page width and the Links column keeps `how-to`/`source` on one line. The
-HTML background follows the OS by default — flip it in-page with the ◐ theme
-button (top right, pure CSS checkbox hack, still zero JavaScript), or force it
-with `bin/theme.sh dark` (or `config.json` → `report.theme`). The look uses
-shadcn/ui-style CSS design tokens (light/dark palettes, radius, muted surfaces —
-MIT, see ATTRIBUTIONS.md). Every section lists all its checks, one row per
-check.
+Every page — the report, the README and every doc — carries the same `◐ theme`
+control in the top left corner: a pure CSS checkbox, still zero JavaScript, that
+flips that page. The palette itself is decided when a page is rendered, so the
+durable switch is menu option 5 (`l`, `d` or `a`) or `bin/theme.sh d`: it saves
+`config.json` → `report.theme` and re-renders the whole of `html/`, which is
+what makes the choice hold across pages and across later runs. `auto` — the
+default — is light from 07:00 to 18:59 and dark otherwise, decided from the
+hour at render time, so a daily run keeps the site in step with the day. The
+look uses shadcn/ui-style CSS design tokens (light/dark palettes, radius, muted
+surfaces — MIT, see ATTRIBUTIONS.md). Every section lists all its checks, one
+row per check.
 
 ## Configuration
 
@@ -219,7 +224,7 @@ default**, so a one-off run overrides anything without editing the file, e.g.
 |---|---|---|
 | `sofa` | `url`, `timeoutSec` | check `VUL-01` (env `MYMAC_SOFA_URL`) |
 | `checks` | `skip` — list of check IDs to emit no row for | stage 1 |
-| `report` | `scoreWeights` (`pass`/`warn`/`unverified`), `maxActionRows`, `formats` (`["md","html"]`) | status report |
+| `report` | `scoreWeights` (`pass`/`warn`/`unverified`), `maxActionRows`, `formats` (`["md","html"]`), `theme` (`light`/`dark`/`auto`, written by menu option 5) | status report + every page |
 | `agent` | `model`, `thinking`, `tools`, `maxTurns`, `maxTokens`, `timeLimitSec`, `skipAgent` | stage 2 (env `MYMAC_AGENT_*`) |
 | `notify` | `title`, `quietHours` (`start`/`end`), `quietHoursExcept` | notifier — quiet hours suppress delivery except `P0` |
 | `schedule` | `hour`, `minute` | the launchd job you install by hand (§12 of the spec) |

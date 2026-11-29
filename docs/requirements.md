@@ -235,7 +235,10 @@ regenerates them after stage 1, so the latest status always has the same path.
 | REQ-RPT-17 | Unwanted behaviour | The machine basis SHALL distinguish a readable negative (`not enrolled`) from a genuinely unreadable value (`unknown`); `?` SHALL only mark the latter. |
 | REQ-RPT-18 | Unwanted behaviour | Every table row SHALL have the same column count as its header (escaped `\|` in cells); empty sections SHALL print an "all matching checks pass" row; section titles like CHANGED SINCE SHALL use a readable date. |
 | REQ-RPT-19 | Ubiquitous | The report SHALL put ACTIONS (what needs changing now) immediately below the machine basis, and the HTML header SHALL render a dashboard: score badge + per-status count chips. |
-| REQ-RPT-20 | Ubiquitous | The HTML report SHALL use the full page width with non-wrapping status/ID/fix-by/link cells, and SHALL support light/dark/auto theming both via `bin/theme.sh` / `config.json` → `report.theme` (re-render) AND via an in-page toggle button implemented with the CSS checkbox hack — zero JavaScript. Every report section SHALL list all its checks, one row each. |
+| REQ-RPT-20 | Ubiquitous | The HTML report SHALL use the full page width with non-wrapping status/ID/fix-by/link cells. Every report section SHALL list all its checks, one row each. |
+| REQ-RPT-27 | Ubiquitous | EVERY page in `html/` (report, README, each doc, the index) SHALL carry the same palette control in the top-left corner: a CSS-checkbox toggle that flips that page to the other palette — zero JavaScript, no external asset. |
+| REQ-RPT-28 | Ubiquitous | `auto` SHALL mean light from 07:00 to 18:59 and dark otherwise, decided from the hour at render time, and both renderers SHALL agree on the palette for the same hour. |
+| REQ-RPT-29 | Ubiquitous | The palette choice SHALL be durable and site-wide: `bin/theme.sh` (menu option 5, accepting `l`, `d`, `a` or the full word) SHALL write `config.json` → `report.theme` and re-render every page, so a choice made once applies to every page and to later runs; `--no-save` SHALL re-render without writing the config. |
 | REQ-RPT-21 | Ubiquitous | The HTML SHALL be themed with CSS design tokens (custom properties, light/dark palettes — the shadcn/ui approach, MIT) and SHALL print the health summary exactly once (dashboard; not repeated as a header paragraph). |
 | REQ-ATT-01 | Ubiquitous | The repo SHALL contain `ATTRIBUTIONS.md` listing every external project/data source used, what was taken, and its license; the README SHALL link it. |
 | REQ-RPT-05 | Optional feature | WHERE `--no-refresh` is given, THE report SHALL NOT run stage 1 and SHALL render the newest existing JSON. |
@@ -297,6 +300,17 @@ Feature: Status report
     When bin/retention.sh --dry-run runs
     Then it prints what would be deleted
     And the number of files in reports/ is unchanged
+
+  Scenario: One palette for the whole site
+    When bin/theme.sh d runs
+    Then config.json carries report.theme = "dark"
+    And html/latest.html, html/help.html and html/index.html all render dark
+    And every page still has the top-left theme toggle and zero <script>
+
+  Scenario: Auto follows the day
+    Given the page is rendered at 03:00
+    Then the palette is dark
+    And rendering the same page at 12:00 gives light
 
   Scenario: The report is one click from its documentation
     When bin/status-report.sh writes reports/latest.html
@@ -566,7 +580,7 @@ Feature: Single language
 **User story:** As the owner, I want one command that proves the agent still
 works after any change, so that a fix never silently regresses.
 
-**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-30):
+**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-32):
 syntax of every script, spec↔stage-1 drift, `docs/checks.md` freshness, launcher
 CLI contract, config precedence, gitignore coverage, secret scan, report
 artifacts, stage-1 JSON schema, and a fresh-clone end-to-end run in a temp copy,

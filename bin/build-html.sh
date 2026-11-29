@@ -38,7 +38,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-THEME="$(cfg '.report.theme' auto)"
+# An explicit REPORT_THEME wins (bin/theme.sh --no-save uses it for a one-off
+# re-render); otherwise the saved choice in config.json decides.
+THEME="${REPORT_THEME:-$(cfg '.report.theme' auto)}"
 case "$THEME" in light|dark|auto) ;; *) THEME="auto" ;; esac
 export REPORT_THEME="$THEME"
 

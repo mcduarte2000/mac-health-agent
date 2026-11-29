@@ -20,7 +20,7 @@ THEME="${REPORT_THEME:-auto}"
 case "$THEME" in light|dark|auto) ;; *) echo "report-html: REPORT_THEME must be light|dark|auto" >&2; exit 64 ;; esac
 
 python3 - "$SRC" "$DST" "$THEME" <<'PYEOF'
-import html, re, sys, pathlib, datetime
+import html, os, re, sys, pathlib, datetime
 
 src, dst, theme = sys.argv[1], sys.argv[2], sys.argv[3]
 lines = pathlib.Path(src).read_text(encoding='utf-8').splitlines()
@@ -141,49 +141,35 @@ for r in header_rows:
                 f'<div class="band">{band}</div><div class="chips">{chips}</div></div>')
         break
 gen = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
-cs = {'light': 'light', 'dark': 'dark', 'auto': 'light dark'}[theme]
+cs = 'light dark'
+# `auto` follows the hour of the day at render time (07:00-18:59 = light), so every
+# page of the site agrees with every other. MYMAC_THEME_HOUR overrides it for tests.
+try:
+    hour = int(os.environ.get('MYMAC_THEME_HOUR', datetime.datetime.now().hour))
+except ValueError:
+    hour = datetime.datetime.now().hour
+auto_dark = hour < 7 or hour >= 19
 DARK = ("--background:#0a0a0b; --foreground:#fafafa; --muted:#1c1c1f; --muted-foreground:#a1a1aa; "
         "--border:#27272a; --primary:#fafafa; --accent:#18181b; --ok:#3fb950; --warn:#d29922; "
         "--fail:#f85149; --info:#58a6ff; --unk:#bc8cff;")
 LIGHT = ("--background:#ffffff; --foreground:#09090b; --muted:#f4f4f5; --muted-foreground:#71717a; "
          "--border:#e4e4e7; --primary:#18181b; --accent:#f4f4f5; --ok:#1a7f37; --warn:#9a6700; "
          "--fail:#cf222e; --info:#0969da; --unk:#8250df;")
-if theme == 'dark':
-    theme_css = ":root { " + DARK + " }"
-elif theme == 'light':
-    theme_css = ":root { " + LIGHT + " }"
-else:
-    theme_css = ""
-# CSS-only toggle (checkbox hack, zero JavaScript): checked = opposite of the
-# current base (OS-following in auto mode, the forced theme otherwise)
-if theme == 'auto':
-    toggle_css = ("body:has(#tt:checked) { " + DARK + " } "
-                  "@media (prefers-color-scheme: dark) { body:has(#tt:checked) { " + LIGHT + " } }")
-elif theme == 'dark':
-    toggle_css = "body:has(#tt:checked) { " + LIGHT + " }"
-else:
-    toggle_css = "body:has(#tt:checked) { " + DARK + " }"
+base = 'dark' if (theme == 'dark' or (theme == 'auto' and auto_dark)) else 'light'
+theme_css = ":root { " + (DARK if base == 'dark' else LIGHT) + " }"
+# CSS-only toggle (checkbox hack, zero JavaScript): checked flips this page to the
+# other palette. It is per page by design — the durable switch is bin/theme.sh
+# (menu option 5), which re-renders every page with the chosen palette.
+toggle_css = "body:has(#tt:checked) { " + (LIGHT if base == 'dark' else DARK) + " }"
 
 page = f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="{theme}" data-palette="{base}" data-hour="{hour}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)}</title>
 <style>
-  :root {{
-    color-scheme: {cs};
-    --background: #ffffff; --foreground: #09090b; --muted: #f4f4f5; --muted-foreground: #71717a;
-    --border: #e4e4e7; --primary: #18181b; --accent: #f4f4f5; --radius: 0.625rem;
-    --ok: #1a7f37; --warn: #9a6700; --fail: #cf222e; --info: #0969da; --unk: #8250df;
-  }}
-  @media (prefers-color-scheme: dark) {{
-    :root {{
-      --background: #0a0a0b; --foreground: #fafafa; --muted: #1c1c1f; --muted-foreground: #a1a1aa;
-      --border: #27272a; --primary: #fafafa; --accent: #18181b;
-      --ok: #3fb950; --warn: #d29922; --fail: #f85149; --info: #58a6ff; --unk: #bc8cff;
-    }}
-  }}
+  :root {{ color-scheme: {cs}; --radius: 0.625rem; }}
   {theme_css}
   {toggle_css}
   body {{ font: 15px/1.45 -apple-system, "SF Pro Text", Helvetica, Arial, sans-serif;
@@ -233,14 +219,15 @@ page = f"""<!DOCTYPE html>
   a {{ color: var(--info); }}
   footer {{ color: var(--muted-foreground); }}
   .tt {{ position: absolute; opacity: 0; width: 0; height: 0; }}
-  .ttbtn {{ position: fixed; top: .8em; right: 1em; z-index: 9; cursor: pointer;
+  .ttbtn {{ position: fixed; top: .8em; left: 1em; z-index: 9; cursor: pointer;
             border: 1px solid var(--border); border-radius: 999px; padding: .25em .8em;
             background: var(--muted); color: var(--foreground); font-size: .9em; user-select: none; }}
   footer {{ margin-top: 2em; font-size: .8em; opacity: .6; }}
 </style>
 </head>
 <body>
-<input type="checkbox" id="tt" class="tt" title="toggle light/dark (CSS only, no JS)">
+<input type="checkbox" id="tt" class="tt"
+       title="flip this page light/dark — menu option 5 re-themes every page (no JS)">
 <label for="tt" class="ttbtn">◐ theme</label>
 <h1>{esc(title)}</h1>
 {dash}

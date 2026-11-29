@@ -6,7 +6,7 @@
 #   ./run.command fast      # same report from the last JSON, nothing is measured
 #   ./run.command report    # newest agent report, runs nothing
 #   ./run.command accept    # record a risk as accepted (state/accepted-risks.txt)
-#   ./run.command theme     # report theme: light / dark / auto
+#   ./run.command theme     # palette for every page: l (light) / d (dark) / a (auto)
 #   ./run.command folder    # open reports/ (the .md and .json) in Finder
 #   ./run.command site      # open html/index.html — one page linking every report and doc
 #   ./run.command help      # open the README (install, menu, configuration, retention)
@@ -198,8 +198,13 @@ run_install() {
 run_theme() {
   require "bin/theme.sh" || return 3
   local t="${1:-}"
-  [ -n "$t" ] || t=auto
-  echo "▶ Report theme → $t"
+  case "$t" in
+    ''|a|A|auto|AUTO) t=auto ;;
+    l|L|light|LIGHT)  t=light ;;
+    d|D|dark|DARK)    t=dark ;;
+    *) echo "  theme: pick l, d or a (or leave empty for auto)" >&2; return 64 ;;
+  esac
+  echo "▶ Theme → $t (every page in html/ is re-rendered and the choice is saved)"
   bin/theme.sh "$t"
 }
 
@@ -338,7 +343,7 @@ main_menu() {
       2) run_fast ;;
       3) run_report ;;
       4) run_accept ;;
-      5) printf '  theme (light|dark|auto): '; read -r _t; run_theme "$_t" ;;
+      5) printf '  theme (l=light, d=dark, a=auto) [auto]: '; read -r _t; run_theme "$_t" ;;
       6) run_site ;;
       7) run_help ;;
       8) run_check ;;
@@ -377,7 +382,9 @@ case "${1:-}" in
   checks)         run_checks; exit $? ;;
   tests)          run_tests; exit $? ;;
   install)        run_install; exit $? ;;
-  theme)          shift; run_theme "${1:-auto}"; exit $? ;;
+  theme)          shift
+                  if [ -n "${1:-}" ]; then run_theme "$1"; else bin/theme.sh; fi
+                  exit $? ;;
   help)           run_help; exit $? ;;
   prune)          run_prune; exit $? ;;
   release)        run_release; exit $? ;;

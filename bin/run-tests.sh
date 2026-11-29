@@ -142,25 +142,29 @@ before=$(git status --porcelain | md5 2>/dev/null)
 after=$(git status --porcelain | md5 2>/dev/null)
 if [ "$rc" = 0 ] && [ "$before" = "$after" ]; then ok "$t"; else bad "$t" "rc=$rc or tree changed"; fi
 
-# T-15 theme switcher re-renders latest.html with a forced palette, then restores the
-# theme it found (not always "auto": the owner may have forced light or dark)
-t="T-15 bin/theme.sh dark/light/auto re-renders latest.html"
-theme0=$(bin/theme.sh 2>/dev/null | sed -n 's/^current theme: \([a-z]*\).*/\1/p')
-case "$theme0" in light|dark|auto) ;; *) theme0=auto ;; esac
-bin/theme.sh dark >/dev/null 2>&1 && grep -q 'theme=dark' html/latest.html && \
-bin/theme.sh light >/dev/null 2>&1 && grep -q 'theme=light' html/latest.html && \
-bin/theme.sh auto >/dev/null 2>&1 && grep -q 'theme=auto' html/latest.html && \
-grep -q 'max-width: 160em' html/latest.html && grep -q 'white-space: nowrap' html/latest.html && \
-   grep -q 'id="tt"' html/latest.html && grep -q ':has(#tt:checked)' html/latest.html && ! grep -q '<script' html/latest.html
-rc=$?
-bin/theme.sh "$theme0" >/dev/null 2>&1
-[ "$rc" = 0 ] && ok "$t" || bad "$t"
+# T-15 theme: l/d/a re-render every page, the toggle is on each of them, and the
+# choice is saved in config.json (the test uses --no-save so it never rewrites it)
+t="T-15 bin/theme.sh l/d/a re-render every page; toggle on each page"
+saved_theme=$(jq -r '.report.theme // "auto"' config.json 2>/dev/null || echo auto)
+[ -n "$saved_theme" ] || saved_theme=auto
+if bin/theme.sh d --no-save >/dev/null 2>&1 && grep -q 'data-palette="dark"' html/latest.html && \
+   grep -q 'data-palette="dark"' html/help.html && \
+   bin/theme.sh l --no-save >/dev/null 2>&1 && grep -q 'data-palette="light"' html/latest.html && \
+   grep -q 'data-palette="light"' html/help.html && \
+   bin/theme.sh a --no-save >/dev/null 2>&1 && grep -q 'data-theme="auto"' html/latest.html && \
+   grep -q 'max-width: 160em' html/latest.html && grep -q 'white-space: nowrap' html/latest.html && \
+   grep -q 'id="tt"' html/latest.html && grep -q ':has(#tt:checked)' html/latest.html && \
+   grep -q 'class="ttbtn"' html/help.html && grep -q 'class="ttbtn"' html/index.html && \
+   ! grep -q '<script' html/latest.html html/help.html; then
+  ok "$t"
+else bad "$t" "palette/toggle markers missing (saved theme $saved_theme)"; fi
+bin/theme.sh "$saved_theme" --no-save >/dev/null 2>&1 || true
 
 # T-16 attributions file + token-based theming in the html
 t="T-16 ATTRIBUTIONS.md present; html uses CSS design tokens (shadcn-style)"
 if [ -f ATTRIBUTIONS.md ] && grep -qi 'shadcn' ATTRIBUTIONS.md && grep -qi 'macAssay' ATTRIBUTIONS.md && \
    grep -qi 'mac_audit' ATTRIBUTIONS.md && grep -qi 'SOFA' ATTRIBUTIONS.md && \
-   grep -q -- '--background' html/latest.html && grep -q 'prefers-color-scheme: dark' html/latest.html && \
+   grep -q -- '--background' html/latest.html && grep -q 'data-palette="' html/latest.html && \
    grep -q -- '--radius' html/latest.html && [ "$(grep -c 'health [0-9]*/100' html/latest.html)" = 0 ] && grep -q 'class="dash"' html/latest.html; then
   ok "$t"
 else bad "$t"; fi
@@ -514,11 +518,14 @@ pages=$(ls "$site"/*.html 2>/dev/null | wc -l | tr -d ' ')
 scripted=$(grep -l '<script' "$site"/*.html 2>/dev/null | wc -l | tr -d ' ')
 noindex=$(grep -L 'href="index.html"' "$site"/*.html 2>/dev/null | sed 's|.*/||' | grep -cv '^index.html$')
 quick=$(grep -c 'id="quick-start"' "$site/help.html" 2>/dev/null)
+notoggle=$(grep -L 'class="ttbtn"' "$site"/*.html 2>/dev/null | wc -l | tr -d ' ')
+left=$(grep -l 'top: .8em; left: 1em' "$site"/*.html 2>/dev/null | wc -l | tr -d ' ')
 index_links=$(grep -o 'href="[a-z0-9-]*\.html"' "$site/index.html" 2>/dev/null | sort -u | wc -l | tr -d ' ')
 if [ "$rcsite" = 0 ] && [ "$scripted" = 0 ] && [ "$noindex" = 0 ] && [ "$quick" -ge 1 ] && \
+   [ "$notoggle" = 0 ] && [ "$left" = "$pages" ] && \
    [ "$pages" -ge "$docs" ] && [ "$index_links" -ge "$docs" ]; then
   ok "$t"
-else bad "$t" "rc=$rcsite pages=$pages docs=$docs scripted=$scripted no-backlink=$noindex index_links=$index_links"; fi
+else bad "$t" "rc=$rcsite pages=$pages docs=$docs scripted=$scripted no-backlink=$noindex notoggle=$notoggle left=$left index_links=$index_links"; fi
 rm -rf "$site"
 
 # T-31 no dead links: every relative href in html/ points at a file that exists
@@ -544,6 +551,23 @@ bin/help.sh --render-only --quiet >/dev/null 2>&1 || true
 out=$(python3 "$lint" html); rc=$?
 rm -f "$lint"
 [ "$rc" = 0 ] && ok "$t" || bad "$t" "$(printf '%s' "$out" | head -3)"
+
+# T-32 auto follows the hour: same palette for the report page and a doc page
+t="T-32 auto = light 07:00-18:59, dark otherwise (report and doc pages agree)"
+d3=$(mktemp -d -t hour) || exit 64
+MYMAC_THEME_HOUR=3 REPORT_THEME=auto bin/report-html.sh reports/latest.md "$d3/night.html" >/dev/null 2>&1
+MYMAC_THEME_HOUR=3 REPORT_THEME=auto bin/render-md.sh README.md "$d3/night-doc.html" >/dev/null 2>&1
+MYMAC_THEME_HOUR=12 REPORT_THEME=auto bin/report-html.sh reports/latest.md "$d3/noon.html" >/dev/null 2>&1
+MYMAC_THEME_HOUR=12 REPORT_THEME=auto bin/render-md.sh README.md "$d3/noon-doc.html" >/dev/null 2>&1
+MYMAC_THEME_HOUR=19 REPORT_THEME=auto bin/report-html.sh reports/latest.md "$d3/evening.html" >/dev/null 2>&1
+hours=0
+grep -q 'data-palette="dark"' "$d3/night.html" && grep -q 'data-palette="dark"' "$d3/night-doc.html" && \
+  grep -q 'data-palette="light"' "$d3/noon.html" && grep -q 'data-palette="light"' "$d3/noon-doc.html" && \
+  grep -q 'data-palette="dark"' "$d3/evening.html" && \
+  grep -q 'data-hour="3"' "$d3/night.html" && \
+  ! grep -q 'prefers-color-scheme' "$d3/night.html" && hours=1
+rm -rf "$d3"
+if [ "$hours" = 1 ]; then ok "$t"; else bad "$t" "palette did not follow the hour"; fi
 
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then
