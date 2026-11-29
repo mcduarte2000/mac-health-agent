@@ -107,9 +107,10 @@ STAMP=$(date +%Y-%m-%d-%H%M)
 SUMMARY="$OUT/bench-$STAMP.tsv"
 : >"$SUMMARY"
 
-# The repo path contains a space ("AI Projects"), so the arguments must stay an
-# array: word-splitting a string turns a path fragment into a second positional
-# prompt and vibe refuses to start. bin/daily-run.sh builds its array the same way.
+# The checkout path can contain a space, and this one does, so the arguments must
+# stay an array: word-splitting a string turns a path fragment into a second
+# positional prompt and vibe refuses to start. bin/daily-run.sh builds its array
+# the same way — this is not a style preference, it is a bug that cost a run.
 build_args() {  # $1 = model, $2 = thinking -> sets ARGS
   local t
   ARGS=(--prompt-file "$PROMPT"
