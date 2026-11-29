@@ -581,6 +581,44 @@ case "$p2" in
 esac
 if [ "$hand" = 1 ]; then ok "$t"; else bad "$t" "fast→'$p1' report→'$p2'"; fi
 
+# T-34 table cells may contain pipes: escaped (\|) and inside `code` (the SEC-13 row
+# of the agent report is one long shell command and used to explode into 9 columns)
+t="T-34 render-md keeps escaped and in-code pipes inside their cell"
+fx3=$(mktemp -d -t pipes) || exit 64
+cat >"$fx3/f.md" <<'MDEOF'
+# Pipe fixture
+
+| ID | What | Command |
+|---|---|---|
+| SEC-13 | two roots | `openssl crl2pkcs7 \| grep -Eci 'AAA\|emSign'` |
+| RAW-1 | bare code pipe | `a | b` |
+| SHORT | one cell short |
+MDEOF
+bin/render-md.sh "$fx3/f.md" "$fx3/f.html" >/dev/null 2>&1
+counts=$(grep -o '<tr>' "$fx3/f.html" | wc -l | tr -d ' ')
+cells=$(python3 - "$fx3/f.html" <<'PYEOF'
+import re, sys
+text = open(sys.argv[1], encoding='utf-8').read()
+sizes = {len(re.findall(r'<t[dh][ >]', row)) for row in re.findall(r'<tr>.*?</tr>', text)}
+print(','.join(str(n) for n in sorted(sizes)))
+PYEOF
+)
+kept=0
+grep -q "grep -Eci 'AAA|emSign'" "$fx3/f.html" && grep -q '<code>a | b</code>' "$fx3/f.html" && kept=1
+# the report renderer must obey the same rule
+bin/report-html.sh "$fx3/f.md" "$fx3/f-report.html" >/dev/null 2>&1
+cells2=$(python3 - "$fx3/f-report.html" <<'PYEOF'
+import re, sys
+text = open(sys.argv[1], encoding='utf-8').read()
+sizes = {len(re.findall(r'<t[dh][ >]', row)) for row in re.findall(r'<tr>.*?</tr>', text)}
+print(','.join(str(n) for n in sorted(sizes)))
+PYEOF
+)
+rm -rf "$fx3"
+if [ "$counts" = 4 ] && [ "$cells" = 3 ] && [ "$cells2" = 3 ] && [ "$kept" = 1 ]; then
+  ok "$t"
+else bad "$t" "rows=$counts render-md=$cells report-html=$cells2 pipes-kept=$kept"; fi
+
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then
   t="T-11 fresh clone: daily-check + status-report + --accept all work"

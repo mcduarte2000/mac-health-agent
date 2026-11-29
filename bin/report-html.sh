@@ -35,17 +35,38 @@ def slug(s):
     s = re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-')
     return s or 'sec'
 
+def cells_of(line):
+    "Split a row on unescaped pipes, outside backtick spans (same rule as render-md)."
+    t = line.strip()
+    if t.startswith('|'):
+        t = t[1:]
+    if t.endswith('|') and not t.endswith('\\|'):
+        t = t[:-1]
+    cells, cur, code, k = [], '', False, 0
+    while k < len(t):
+        ch = t[k]
+        if ch == '\\' and k + 1 < len(t) and t[k + 1] == '|':
+            cur += '|'; k += 2; continue
+        if ch == '`':
+            code = not code; cur += ch; k += 1; continue
+        if ch == '|' and not code:
+            cells.append(cur); cur = ''; k += 1; continue
+        cur += ch; k += 1
+    cells.append(cur)
+    return [c.strip() for c in cells]
+
 def md_table_html(table_lines):
     rows = []
     for ln in table_lines:
-        prot = ln.strip().strip('|').replace('\\|', '@P@')
-        cells = [c.strip().replace('@P@', '|') for c in prot.split('|')]
+        cells = cells_of(ln)
         if all(re.fullmatch(r':?-{2,}:?', c) for c in cells):
             continue  # separator row
         rows.append(cells)
     if not rows:
         return ''
     head, body = rows[0], rows[1:]
+    width = len(head)
+    body = [r + [''] * (width - len(r)) if len(r) < width else r for r in body]
     h = '<table><thead><tr>' + ''.join(f'<th>{esc(c)}</th>' for c in head) + '</tr></thead><tbody>'
     GLYPH = {'✓': 'st-ok', '⚠': 'st-warn', '✖': 'st-fail', '?': 'st-xx', 'ℹ': 'st-info'}
     for r in body:

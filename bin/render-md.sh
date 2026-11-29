@@ -86,6 +86,31 @@ def inline(s):
 def slug(s):
     return re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-') or 'sec'
 
+def cells_of(line):
+    """Split a table row on unescaped pipes, outside backtick spans.
+
+    A cell may legitimately contain a pipe: `\\|` is an escaped one (how the agent
+    report quotes a shell command), and a pipe inside `code` never separates cells.
+    Splitting naively on '|' pushed the SEC-13 row into nine columns.
+    """
+    t = line.strip()
+    if t.startswith('|'):
+        t = t[1:]
+    if t.endswith('|') and not t.endswith('\\|'):
+        t = t[:-1]
+    cells, cur, code, k = [], '', False, 0
+    while k < len(t):
+        ch = t[k]
+        if ch == '\\' and k + 1 < len(t) and t[k + 1] == '|':
+            cur += '|'; k += 2; continue
+        if ch == '`':
+            code = not code; cur += ch; k += 1; continue
+        if ch == '|' and not code:
+            cells.append(cur); cur = ''; k += 1; continue
+        cur += ch; k += 1
+    cells.append(cur)
+    return [c.strip() for c in cells]
+
 out, nav = [], []
 i, n = 0, len(lines)
 title = want_title
@@ -114,13 +139,16 @@ while i < n:
     if ln.lstrip().startswith('|'):
         rows = []
         while i < n and lines[i].lstrip().startswith('|'):
-            cells = [c.strip() for c in lines[i].strip().strip('|').split('|')]
+            cells = cells_of(lines[i])
             if not all(re.fullmatch(r':?-{2,}:?', c) for c in cells):
                 rows.append(cells)
             i += 1
         if rows:
+            width = len(rows[0])
             h = '<table><thead><tr>' + ''.join('<th>%s</th>' % inline(c) for c in rows[0]) + '</tr></thead><tbody>'
             for r in rows[1:]:
+                if len(r) < width:
+                    r = r + [''] * (width - len(r))   # keep the grid rectangular
                 h += '<tr>' + ''.join('<td>%s</td>' % inline(c) for c in r) + '</tr>'
             out.append(h + '</tbody></table>')
         continue
