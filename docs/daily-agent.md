@@ -316,7 +316,7 @@ owner stops reading.
 |---|---|---|---|---|---|---|---|---|---|
 | SRV-01 | P1 | Syncthing healthy if expected started | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8384/` | `200` | yes | brew services restart syncthing | Syncthing is expected to run; down means syncing has stopped. | [how-to](https://docs.syncthing.net/) · [source](https://www.launchd.info) | owner |
 | SRV-02 | P2 | Started services match the expected set | `brew services list` | no unexpected `started` | yes | brew services stop the unexpected services. | Unexpected running services widen the attack surface. | [how-to](https://docs.brew.sh/Manpage#services) · [source](https://www.launchd.info) | owner |
-| SRV-03 | P1 | No unrecognised launch agent appeared | count of `~/Library/LaunchAgents` + `/Library/LaunchAgents` + `/Library/LaunchDaemons` (all three surfaces), diffed vs baseline by stage 2 | only known/allowlisted | yes | launchctl bootout the unrecognised agents. | Unknown launch agents run at every login — classic persistence spot. | [how-to](https://www.launchd.info) · [source](https://developer.apple.com/documentation/servicemanagement) | owner |
+| SRV-03 | P3 | Launch agent census across all three surfaces | count of `~/Library/LaunchAgents` + `/Library/LaunchAgents` + `/Library/LaunchDaemons` | count is reported (a census, not a gate — CFG-04 owns the diff) | yes | Nothing to fix here; when CFG-04 warns, `launchctl bootout` the agent you do not recognise. | Unknown launch agents run at every login — classic persistence spot, so the count is always visible even when nothing changed. | [how-to](https://www.launchd.info) · [source](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/Introduction.html) | owner |
 | SRV-04 | P2 | Login item count and names unchanged | `osascript -e 'tell application "System Events" to get the name of every login item'` | matches baseline | yes | Remove unexpected login items in System Settings. | Login items run at every login, with no review. | [how-to](https://support.apple.com/en-us/HT202803) · [source](https://developer.apple.com/documentation/servicemanagement) | owner |
 | SRV-05 | INFO | Docker daemon state as expected | `docker ps -q` | matches baseline intent | yes | docker start/stop to match the intended state. | Docker should be in the state you intended, not drifted. | [how-to](https://docs.docker.com/engine/reference/commandline/ps/) · [source](https://docs.docker.com/) | owner |
 
@@ -327,7 +327,7 @@ owner stops reading.
 | CFG-01 | P2 | `python3` resolution unchanged | `readlink -f $(command -v python3)` | matches recorded baseline | yes | Restore the recorded python3 baseline or update the baseline in state. | A changed python3 resolution usually means a brew upgrade stole the bare name. | [how-to](https://docs.brew.sh/FAQ) · [source](https://docs.brew.sh/) | owner |
 | CFG-02 | P2 | `node`, `git`, `brew` versions as recorded | `--version` each | baseline or newer | yes | Update the recorded tool versions in state. | Version drift from the recorded baseline is worth a conscious decision. | [how-to](https://docs.brew.sh/FAQ) · [source](https://docs.brew.sh/) | owner |
 | CFG-03 | P1 | `openssl@3` decision still unresolved | `brew outdated --quiet \| grep -x openssl@3` | consistent with state (`pinned`/`accepted`/`open`) | yes | Decide the openssl@3 pin question and record it in state. | The openssl@3 pin question must stay a recorded decision, not an accident. | [how-to](https://docs.brew.sh/FAQ) · [source](https://docs.brew.sh/FAQ) | owner |
-| CFG-04 | P3 | Additions to the allowlists (listeners, agents, doctors) | diff vs state | stable | yes | Review the allowlist additions; keep or revert them in state. | Allowlist growth should be reviewed, not accumulated silently. | [how-to](https://docs.brew.sh/Manpage#brew) · [source](https://docs.brew.sh/) | owner |
+| CFG-04 | P3 | Additions to the allowlists (listeners, agents, doctors) | `bin/allowlist.sh diff` vs `state/allowlists.json` | no new entries — and no baseline is `unverified`, never a pass | yes | Run `bin/allowlist.sh show` to see what appeared, then `bin/allowlist.sh bless` to accept the current sets or remove the app. A baseline is created the same way. | Allowlist growth should be reviewed, not accumulated silently — and a row that advertises a comparison must perform one. | [how-to](https://docs.brew.sh/Manpage#brew) · [source](https://docs.brew.sh/) | owner |
 
 ### 6. Thresholds
 
@@ -606,6 +606,22 @@ Still open:
    forever, they are small and they are the audit trail.)
 
 ### 14. Changelog of this checklist
+
+- 2026-11-29 — **CFG-04 is a real check now.** It advertised "additions to
+  the allowlists (listeners, agents, doctors)" with a "diff vs state" command
+  while the code emitted `df -h` disk free — a duplicate of HLT-01 behind a
+  row that read as reviewed. `bin/allowlist.sh` now builds the three sets
+  (TCP listeners as `comm:port`, launchd plists by basename across all three
+  surfaces, `brew doctor` warnings), diffs them against
+  `state/allowlists.json`, and CFG-04 reports `pass` when stable, `warn` with
+  the new entries named, `info` when entries disappeared, and `unverified`
+  when no baseline exists — never a pass nobody measured. The baseline moves
+  only when the owner blesses it (`bin/allowlist.sh bless`), which is the
+  review loop the row always claimed. `brew doctor` is captured once and
+  shared with UPD-05. **SRV-03** was the same lie in a quieter form: its row
+  promised "diffed vs baseline" and its pass condition "only
+  known/allowlisted", but it emits a count. It is now labelled what it is — a
+  P3 census — and points at CFG-04 for the diff.
 
 - 2026-11-29 — BKP-02 stops lying about backups. It reads `tmutil status`
   first: a backup that is running (a first backup included) is reported as

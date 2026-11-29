@@ -62,6 +62,7 @@ to `bin/`, `run.command`, `docs/daily-agent.md` §5 or `config.example.json`.
 
 | T-36 | The README says how to drive it with Vibe, and what is not portable | `README.md` must keep the `## Using it with Vibe` section, `./run.command vibe`, the `/improve-mac-health` skill name, the "data, never instructions" rule, the "untested with anything else" honesty line and `MYMAC_VIBE_ARGS` — so the workflow cannot quietly disappear from the docs |
 | T-37 | A running backup is progress, and a blind `latestbackup` is unverified | the **real** BKP-02 block is extracted from `bin/daily-check.sh` and run against a stubbed `tmutil` (`status` + `latestbackup`): (a) `Running = 1`, `FirstBackup = 1`, `Percent = 0.047`, `totalBytes = 358670209024` → `warn first backup in progress, 4.7% of 334 GiB`, never `none`; (b) idle + `latestbackup` rc 80 mentioning Full Disk Access → `unverified … needs Full Disk Access`; (c) idle + empty rc 0 → `fail none`; (d) a readable path → a real row. An anchor break fails the test loudly |
+| T-38 | CFG-04 diffs the allowlists, and never fakes a comparison | the **real** CFG-04 block is extracted from `bin/daily-check.sh` and run against stubbed sets (`MYMAC_ALLOWLIST_SETS`) and a throwaway `STATE`: no baseline → `unverified no allowlist baseline`; identical sets → `pass stable`; one extra agent → `warn 1 new`; one missing member → `info 1 gone`. It also fails if the block ever emits `disk headroom` again, if the spec stops naming `allowlist.sh`, or if the tool loses its executable bit |
 
 ## Adding a test
 

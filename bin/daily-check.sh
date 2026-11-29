@@ -24,7 +24,8 @@ mkdir -p "$REPORTS" "$LOGS" "$STATE" || exit 3
 STAMP="$(date +%Y-%m-%d-%H%M)"
 TODAY="$(date +%Y-%m-%d)"
 TMP="$(mktemp -t dailycheck)" || exit 3
-trap 'rm -f "$TMP"' EXIT
+DOCTOR_TXT=""
+trap 'rm -f "$TMP" ${DOCTOR_TXT:+"$DOCTOR_TXT"}' EXIT
 
 started=$(date +%s)
 QUIET=0
@@ -377,8 +378,11 @@ if have brew; then
   else
     emit UPD-04 warn "$cask" "0" "$(brew outdated --cask --quiet 2>/dev/null | tr '\n' ' ')"
   fi
-  docwarn=$(brew doctor 2>&1 | grep -c "^Warning:" || true)
-  emit UPD-05 info "$docwarn" "allowlist" "brew doctor warnings — agent compares with allowlist"
+  # captured once: CFG-04 diffs these same lines against its baseline
+  DOCTOR_TXT="$(mktemp -t brewdoctor 2>/dev/null || echo "")"
+  [ -n "$DOCTOR_TXT" ] && brew doctor >"$DOCTOR_TXT" 2>&1
+  docwarn=$(grep -c "^Warning:" "$DOCTOR_TXT" 2>/dev/null || true)
+  emit UPD-05 info "$docwarn" "allowlist" "brew doctor warnings — CFG-04 diffs them against the allowlist"
 else
   unverified UPD-03 "brew missing" "brew outdated --quiet | wc -l"
 fi
@@ -654,7 +658,7 @@ emit SRV-02 info "${started_services:-none}" "expected" "brew services started"
 n_agents=$(( $(ls -1 "$HOME/Library/LaunchAgents" 2>/dev/null | wc -l | tr -d ' ') \
               + $(ls -1 /Library/LaunchAgents 2>/dev/null | wc -l | tr -d ' ') \
               + $(ls -1 /Library/LaunchDaemons 2>/dev/null | wc -l | tr -d ' ') ))
-emit SRV-03 info "$n_agents across 3 surfaces" "expected" "launch agents/daemons across user + both /Library surfaces (diff against state)"
+emit SRV-03 info "$n_agents across 3 surfaces" "expected" "launch agents/daemons across user + both /Library surfaces (census — CFG-04 diffs the set against state/allowlists.json)"
 
 items=$(osascript -e 'tell application "System Events" to get the name of every login item' 2>/dev/null || echo "")
 if [ -z "$items" ]; then
@@ -677,7 +681,45 @@ node_v=$(node --version 2>/dev/null || echo "missing")
 git_v=$(git --version 2>/dev/null | awk '{print $3}')
 emit CFG-02 info "node $node_v; git $git_v; $(brew --version 2>/dev/null | head -1)" "baseline" "toolchain versions (node, git, brew)"
 
-emit CFG-04 info "$(df -h /System/Volumes/Data 2>/dev/null | awk 'NR==2{print $4" free"}')" "baseline" "disk headroom"
+# CFG-04 start
+# Additions to the three allowlists, diffed against a baseline the owner
+# blessed (state/allowlists.json, written by bin/allowlist.sh bless). This
+# replaced an `info` row that printed disk free — a duplicate of HLT-01 that
+# advertised a comparison nothing performed. No baseline is `unverified`,
+# never `pass`.
+if [ ! -x "$ROOT/bin/allowlist.sh" ]; then
+  unverified CFG-04 "bin/allowlist.sh missing" "bin/allowlist.sh diff"
+else
+  if [ -n "$DOCTOR_TXT" ] && [ -f "$DOCTOR_TXT" ]; then
+    al=$("$ROOT/bin/allowlist.sh" diff --json --base "$STATE/allowlists.json" \
+           --doctors-file "$DOCTOR_TXT" 2>/dev/null)
+  else
+    al=$("$ROOT/bin/allowlist.sh" diff --json --base "$STATE/allowlists.json" 2>/dev/null)
+  fi
+  if [ -z "$al" ]; then
+    unverified CFG-04 "allowlist diff failed" "bin/allowlist.sh diff"
+  elif [ "$(printf '%s' "$al" | jq -r '.baseline')" != "true" ]; then
+    unverified CFG-04 "no allowlist baseline" \
+      "bin/allowlist.sh show, then bin/allowlist.sh bless"
+  else
+    nadd=$(printf '%s' "$al" | jq -r '.add_count')
+    nrem=$(printf '%s' "$al" | jq -r '.rem_count')
+    alsum=$(printf '%s' "$al" | jq -r '.summary')
+    alnew=$(printf '%s' "$al" | jq -r '
+      [.additions | to_entries[] | .key as $k | .value[] | "\($k): \(.)"]
+      | join(", ")' | cut -c1-260)
+    if [ "$nadd" -gt 0 ]; then
+      emit CFG-04 warn "$nadd new" "stable" \
+        "$alsum — new: $alnew. Review, then bless (bin/allowlist.sh bless) or revert"
+    elif [ "$nrem" -gt 0 ]; then
+      emit CFG-04 info "$nrem gone" "stable" \
+        "$alsum — baseline entries that no longer exist; prune with bin/allowlist.sh bless"
+    else
+      emit CFG-04 pass "stable" "stable" "$alsum"
+    fi
+  fi
+fi
+# CFG-04 end
 
 # ---------------------------------------------------------------- assemble
 duration=$(( $(date +%s) - started ))

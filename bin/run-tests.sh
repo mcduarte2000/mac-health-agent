@@ -730,6 +730,55 @@ else
   fi
 fi
 
+# T-38 CFG-04 really diffs the allowlists (it used to print disk free, an
+# `info` row advertising a comparison nobody made). The real block runs against
+# stubbed sets and a throwaway STATE, so the machine and state/ are untouched.
+t="T-38 CFG-04 diffs the allowlists against a blessed baseline"
+cfg4=$(extract_block bin/daily-check.sh '^# CFG-04 start' '^# CFG-04 end')
+if [ -z "$cfg4" ]; then
+  bad "$t" "anchor broke: CFG-04 block not found"
+elif grep -q 'disk headroom' <<EOB
+$cfg4
+EOB
+then
+  bad "$t" "CFG-04 still emits disk headroom (HLT-01 owns that)"
+else
+  d38=$(mktemp -d -t cfg4) || exit 64
+  mkdir -p "$d38/empty" "$d38/withbase"
+  printf '%s\n' '{"listeners":["a:1"],"agents":["x","y"],"doctors":["Warning: one"]}' \
+    >"$d38/withbase/allowlists.json"
+  cp "$d38/withbase/allowlists.json" "$d38/same.json"
+  jq '.agents += ["new.agent"]' "$d38/same.json" >"$d38/add.json"
+  jq '.agents -= ["y"]' "$d38/same.json" >"$d38/rem.json"
+  run_cfg4() (                       # $1 = STATE dir, $2 = current sets file
+    ROOT="$PWD"
+    STATE="$1"
+    DOCTOR_TXT=""
+    export MYMAC_ALLOWLIST_SETS="$2"
+    emit() { printf '%s %s|%s\n' "$1" "$2" "$3"; }
+    unverified() { printf '%s unverified|%s\n' "$1" "$2"; }
+    eval "$cfg4"
+  )
+  got_none=$(run_cfg4 "$d38/empty" "$d38/same.json")
+  got_same=$(run_cfg4 "$d38/withbase" "$d38/same.json")
+  got_add=$(run_cfg4 "$d38/withbase" "$d38/add.json")
+  got_rem=$(run_cfg4 "$d38/withbase" "$d38/rem.json")
+  o=1
+  printf '%s' "$got_none" | grep -q '^CFG-04 unverified|no allowlist baseline' || o=0
+  printf '%s' "$got_same" | grep -q '^CFG-04 pass|stable' || o=0
+  printf '%s' "$got_add" | grep -q '^CFG-04 warn|1 new' || o=0
+  printf '%s' "$got_rem" | grep -q '^CFG-04 info|1 gone' || o=0
+  # the spec must name the tool the recommendation tells the owner to run
+  grep -q 'allowlist\.sh' docs/daily-agent.md || o=0
+  [ -x bin/allowlist.sh ] || o=0
+  rm -rf "$d38"
+  if [ "$o" = 1 ]; then
+    ok "$t"
+  else
+    bad "$t" "none='$got_none' same='$got_same' add='$got_add' rem='$got_rem'"
+  fi
+fi
+
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then
   t="T-11 fresh clone: daily-check + status-report + --accept all work"

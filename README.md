@@ -239,6 +239,33 @@ Tune the three windows in `config.json` (`retention.daily`, `.weekly`,
 tier is deliberately not configurable — the point is that one report per year
 survives forever.
 
+## Allowlist drift (CFG-04)
+
+Three things on a Mac accumulate silently: processes that listen on a port,
+launch agents, and `brew doctor` warnings. CFG-04 diffs all three against a
+baseline you blessed, so a new listener shows up as a warning instead of
+becoming the wallpaper.
+
+```bash
+bin/allowlist.sh show            # the three sets, and what changed since the baseline
+bin/allowlist.sh bless           # accept the current sets as the reference
+bin/daily-check.sh               # CFG-04: pass when stable, warn with new entries named
+```
+
+The baseline is `state/allowlists.json` (gitignored — it is machine data) and
+it moves **only** when you run `bless`. Until you do, CFG-04 reports
+`unverified`, never `pass`: a comparison nobody made must not read as reviewed.
+Removals are reported as `info`, because an app that stopped listening is not a
+risk — it is a stale baseline entry.
+
+Set shapes, so you know what you are blessing:
+
+| Set | Built from | Entry |
+|---|---|---|
+| listeners | `lsof -nP -iTCP -sTCP:LISTEN` | `comm:port`, e.g. `ControlCe:5000` |
+| agents | the three launchd surfaces | plist basename, so a version bump is the same entry |
+| doctors | `brew doctor`, captured once per run | one `Warning:`/`Error:` first line |
+
 ## Two folders: sources and pages
 
 `reports/` holds what is written; `html/` holds what you read. Both are
