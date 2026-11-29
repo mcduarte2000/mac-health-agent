@@ -66,8 +66,8 @@ preflight() {   # $1 = quick|full (test suite mode)
   [ "$rc" = 0 ] && pass "bash -n on all scripts" || fail "bash -n on all scripts" "syntax error"
 
   local n
-  n=$(git check-ignore local reports logs state config.json .DS_Store 2>/dev/null | wc -l | tr -d ' ')
-  [ "$n" = 6 ] && pass "private paths gitignored (6/6)" || fail "private paths gitignored" "only $n/6 listed"
+  n=$(git check-ignore local reports html logs state config.json .DS_Store 2>/dev/null | wc -l | tr -d ' ')
+  [ "$n" = 7 ] && pass "private paths gitignored (7/7)" || fail "private paths gitignored" "only $n/7 listed"
 
   local hits
   hits=$(git grep -lE 'BEGIN [A-Z ]*PRIVATE KEY|op:///[A-Za-z0-9]|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}' -- . 2>/dev/null | wc -l | tr -d ' ')
