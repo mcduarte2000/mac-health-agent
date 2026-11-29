@@ -142,8 +142,27 @@ else
   emit SEC-10 pass "stopped" "stopped" "no VNC server process"
 fi
 
-unverified SEC-11 "needs root" "sudo fdesetup haspersonalrecoverykey"
-unverified SEC-12 "needs root" "sudo sysadminctl -secureTokenStatus \$USER"
+# SEC-11/SEC-12 need root, so the owner confirms out-of-band and the answer is
+# recorded (dated, per check ID) in state/owner-confirmations.txt. bash 3.2: no
+# `case` inside $( ) — use grep -q.
+CONF="$STATE/owner-confirmations.txt"
+confirm_date() { # $1 = check id -> latest confirmation date or empty
+  [ -s "$CONF" ] || return 0
+  grep -vE '^[[:space:]]*#|^[[:space:]]*$' "$CONF" | grep -E "[[:space:]]$1[[:space:]]" \
+    | tail -1 | awk '{print $1}'
+}
+c11=$(confirm_date SEC-11)
+if [ -n "$c11" ]; then
+  emit SEC-11 pass "true" "n/a" "owner-confirmed $c11 in state/owner-confirmations.txt"
+else
+  unverified SEC-11 "needs root" "sudo fdesetup haspersonalrecoverykey"
+fi
+c12=$(confirm_date SEC-12)
+if [ -n "$c12" ]; then
+  emit SEC-12 pass "ENABLED" "n/a" "owner-confirmed $c12 in state/owner-confirmations.txt"
+else
+  unverified SEC-12 "needs root" "sudo sysadminctl -secureTokenStatus \$USER"
+fi
 
 # SEC-13: distrusted roots in the system bundle (macOS-owned; only an OS update fixes it)
 if [ -r /etc/ssl/cert.pem ] && have openssl; then

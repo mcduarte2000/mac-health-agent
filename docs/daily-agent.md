@@ -197,8 +197,8 @@ Rules for the checklist itself:
 | SEC-08 | P1 | No autologin | same domain, key `autoLoginUser` | key absent | yes | sudo defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser | Autologin leaves a fully unlocked session at every boot. | [how-to](https://ss64.com/mac/defaults.html) · [source](https://support.apple.com/en-us/HT204899) | owner |
 | SEC-09 | P1 | No unexpected remote listener | `lsof -nP -iTCP -sTCP:LISTEN` | only allowlist from state | yes | Kill or firewall the unexpected listener; add to the state allowlist if expected. | A listener on 0.0.0.0 is reachable from the whole network. | [how-to](https://www.launchd.info) · [source](https://man.openbsd.org/) | owner |
 | SEC-10 | P1 | RealVNC not running | `pgrep -fl vncserver` | no output, or explicitly accepted in state | yes | Quit vncserver; uninstall RealVNC if unused. | A running VNC server is a remote-control backdoor. | [how-to](https://www.realvnc.com/en/connect/docs/security.html) · [source](https://support.apple.com/en-us/HT201642) | owner |
-| SEC-11 | P1 | FileVault personal recovery key escrowed | `sudo fdesetup haspersonalrecoverykey` | `true` recorded in state by owner | manual | Owner confirms escrow (sudo fdesetup haspersonalrecoverykey) and records it in state. | If the personal recovery key is lost, FileVault data is unrecoverable. | [how-to](https://support.apple.com/en-us/HT204837) · [source](https://developer.apple.com/documentation/security) | owner |
-| SEC-12 | P2 | Secure token enabled for user | `sudo sysadminctl -secureTokenStatus $USER` | `ENABLED` recorded in state | manual | Owner checks sudo sysadminctl -secureTokenStatus and records it in state. | Secure token is required for FileVault and OS updates to apply for this user. | [how-to](https://ss64.com/mac/sysadminctl.html) · [source](https://support.apple.com/en-us/HT204837) | owner |
+| SEC-11 | P1 | FileVault personal recovery key escrowed | `sudo fdesetup haspersonalrecoverykey`, result recorded by the owner in `state/owner-confirmations.txt` | dated `SEC-11` line in state; without it `unverified` | manual | Owner confirms escrow (sudo fdesetup haspersonalrecoverykey) and records it in state. | If the personal recovery key is lost, FileVault data is unrecoverable. | [how-to](https://support.apple.com/en-us/HT204837) · [source](https://developer.apple.com/documentation/security) | owner |
+| SEC-12 | P2 | Secure token enabled for user | `sudo sysadminctl -secureTokenStatus $USER`, result recorded by the owner in `state/owner-confirmations.txt` | dated `SEC-12` line in state; without it `unverified` | manual | Owner checks sudo sysadminctl -secureTokenStatus and records it in state. | Secure token is required for FileVault and OS updates to apply for this user. | [how-to](https://ss64.com/mac/sysadminctl.html) · [source](https://support.apple.com/en-us/HT204837) | owner |
 | SEC-13 | P1 | No distrusted root CA in system bundle | `openssl crl2pkcs7 -nocrl -certfile /etc/ssl/cert.pem \| openssl pkcs7 -print_certs -noout \| grep -Eci 'AAA Certificate Services\|emSign ECC Root CA - G3'` | `0`, or accepted in state with a date | yes | Wait for a macOS update to regenerate /etc/ssl/cert.pem; use the Homebrew bundle meanwhile. | A distrusted root CA lets anyone mint trusted-looking certificates. | [how-to](https://www.ssllabs.com/ssltest/) · [source](https://support.apple.com/en-us/HT204149) | owner |
 | SEC-14 | P1 | DNS filtering active | `scutil --dns \| grep -c 127.0.0.1` | `>0` (NextDNS resolver present) | yes | Point DNS at the filtering resolver in Network settings. | Unfiltered DNS leaks queries and allows no malware/phishing blocking. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://support.apple.com/en-us/HT210060) | owner |
 | SEC-15 | P2 | `~/.ssh` private keys **and** credential files (`~/.netrc`, `~/.git-credentials`, `~/.docker/config.json`, `~/.kube/config`, `~/.config/gh/hosts.yml`, `~/.aws/credentials`) are 0600/0400 — `stat` modes only, contents never read | `stat -f %Lp` on each (key files detected by `head -1` = `*PRIVATE KEY*`) | all 600/400 | yes | chmod 600 the listed keys and credential files. | World/group-readable keys can be stolen by any local process or user. | [how-to](https://man.openbsd.org/sshd_config#StrictModes) · [source](https://www.ssh.com/academy/ssh/public-key-authentication) | agent |
@@ -724,6 +724,15 @@ Still open:
    forever, they are small and they are the audit trail.)
 
 ### 14. Changelog of this checklist
+
+- 2026-11-29 — **SEC-11 and SEC-12 now read the owner's confirmation record.**
+  Both checks need root, so the owner confirms out-of-band
+  (`sudo fdesetup haspersonalrecoverykey` → `true`;
+  `sudo sysadminctl -secureTokenStatus` → `ENABLED`) and the dated answer goes
+  into `state/owner-confirmations.txt` (gitignored). The check emits `pass`
+  when a dated line for its ID exists, `unverified` otherwise — the spec always
+  said "recorded in state by owner"; the script now performs it. First record:
+  both confirmed 2026-11-29. Re-confirm after each OS upgrade.
 
 - 2026-11-29 — **The model default is `deepseek-v4-1-flash-1017`, chosen by
   measurement.** Four full runs of this script: DeepSeek 238,677 tokens /
