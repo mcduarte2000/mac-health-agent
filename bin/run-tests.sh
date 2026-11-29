@@ -1206,6 +1206,36 @@ PYEOF
 if python3 "$parity"; then ok "$t"; else bad "$t" "$(python3 "$parity" 2>&1 | tail -1)"; fi
 rm -f "$parity"
 
+# T-51 bench-models.sh --dry-run is the cheap half of the model table: it must
+# cover every model the catalogue offers, pick a reasoning level that model
+# actually lists (a level it rejects is an HTTP 400 mid-benchmark), and call
+# nothing — a benchmark cannot be the thing that spends the tokens.
+t="T-51 bench-models.sh dry-run covers every catalogue model and spends nothing"
+ids=$(bin/models.sh ids 2>/dev/null | LC_ALL=C sort)
+if [ -z "$ids" ]; then
+  bad "$t" "no model catalogue (bin/models.sh ids is empty)"
+else
+  dry=$(bin/bench-models.sh --dry-run 2>/dev/null)
+  missing=""
+  for m in $ids; do
+    printf '%s\n' "$dry" | grep -q "^$m	" || missing="$missing $m"
+  done
+  # No `case` here: bash 3.2 refuses one inside $( … | while …) with a syntax
+  # error, which is a parser quirk, not a shell feature to work around twice.
+  badlvl=$(printf '%s\n' "$dry" | awk -F'	' 'NR>1 && NF>=2 {print $1"|"$2}' | while IFS='|' read -r m lvl; do
+      # the catalogue prints levels slash-separated ("none/low/high/max")
+      lvls=" $(bin/models.sh list 2>/dev/null | awk -F'	' -v id="$m" '$1 ~ ("\\. " id "$") {print $4}' | tr '/' ' ') "
+      printf '%s\n' "$lvls" | grep -qF " $lvl " || printf '%s(%s not in%s) ' "$m" "$lvl" "$lvls"
+    done)
+  if [ -z "$missing" ] && [ -z "$badlvl" ] && \
+     printf '%s' "$dry" | grep -q -- '--max-tokens' && \
+     printf '%s' "$dry" | grep -q -- '--prompt-file'; then
+    ok "$t"
+  else
+    bad "$t" "missing models:${missing:-none} · level not offered by the model:${badlvl:-none}"
+  fi
+fi
+
 echo
 echo "run-tests: $pass passed, $fail failed$( [ $fail -gt 0 ] && printf ' — %s' "${failed_names[*]}" )"
 [ "$fail" = 0 ]

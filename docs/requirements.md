@@ -407,10 +407,11 @@ severity, researches what the scripts cannot know, and notifies me only when
 something needs doing, so that the analysis is useful and cheap.
 
 **Summary:** `bin/daily-run.sh` runs stage 1, then `vibe --prompt-file
-prompts/daily-agent.md` headless with `--approval-policy auto-approve`, a pinned
-cheap model, `off` thinking, a four-tool allowlist, and hard budgets (15 turns,
-60 000 tokens, 900 s). Writes are confined to `reports/`, `state/`, `logs/` and
-at most one `local/maintenance-log.md` entry. Green days are silent.
+prompts/daily-agent.md` headless with `--approval-policy auto-approve`, a model
+chosen by measurement (`bin/bench-models.sh`, spec §12) at the cheapest
+reasoning level that model accepts, a four-tool allowlist, and hard budgets
+(15 turns, 400,000 tokens, 900 s). Writes are confined to `reports/`, `state/`,
+`logs/` and at most one `local/maintenance-log.md` entry. Green days are silent.
 
 **Requirements (EARS)**
 
@@ -418,7 +419,9 @@ at most one `local/maintenance-log.md` entry. Green days are silent.
 |---|---|---|
 | REQ-AGT-01 | Ubiquitous | The daily runner shall execute stage 1 and then stage 2, logging both exit codes to `logs/daily-run.log`. |
 | REQ-AGT-02 | Ubiquitous | Stage 2 shall run with `--max-turns 15`, `--max-tokens 400000` and `--time-limit 900`, each overridable by an environment variable. |
-| REQ-AGT-03 | Ubiquitous | Stage 2 shall run with `--thinking low`, `--model mistral-medium-3.5`, and `--enabled-tools` limited to `read_file`, `write_file`, `bash`, `web_search`. |
+| REQ-AGT-03 | Ubiquitous | Stage 2 shall run with `--model` from `agent.model` (default `deepseek-v4-1-flash-1017`), `--thinking` at the cheapest level that model's catalogue entry lists, and `--enabled-tools` limited to `read_file`, `write_file`, `bash` and `connector_web_search_web_search`. |
+| REQ-AGT-10 | Unwanted behaviour | IF the chosen model does not answer a one-call probe, THEN the launcher SHALL refuse to save it and name another choice, because the CLI's catalogue can advertise a model the API refuses. |
+| REQ-AGT-11 | Ubiquitous | The default model SHALL be justified by `bin/bench-models.sh` output recorded in the spec's §12 on **uncached** tokens, and a challenger SHALL replace it only when a second run lands at or below the incumbent's uncached spend with an equal or higher report score. |
 | REQ-AGT-04 | Ubiquitous | Stage 2 shall write only to `reports/`, `state/`, `logs/` and at most one entry in `local/maintenance-log.md`. |
 | REQ-AGT-05 | Unwanted behaviour | IF stage 2 attempts `sudo` or changes system state, THEN THE prompt shall forbid it and the run shall treat it as a failure. |
 | REQ-AGT-06 | Unwanted behaviour | IF stage 1 exits 3, or stage 2 exits non-zero, THEN THE runner SHALL send exactly one notification and exit with that code. |
@@ -437,8 +440,15 @@ Feature: Stage 2 bounded analysis
 
   Scenario: Budget in the invocation
     When the runner starts stage 2
-    Then the vibe arguments include --model mistral-medium-3.5, --thinking low,
-      --max-turns 15, --max-tokens 400000, --time-limit 900 and four --enabled-tools flags
+    Then the vibe arguments include --model and --thinking at a level that
+      model lists, --max-turns 15, --max-tokens 400000, --time-limit 900 and
+      four --enabled-tools flags
+
+  Scenario: The chosen model cannot answer
+    Given bin/models.sh check reports "did not answer" for the chosen id
+    When the launcher picks that model
+    Then nothing is written to config.json
+    And the owner is told to pick another model
 
   Scenario: Stage 1 cannot run
     Given bin/daily-check.sh exits 3

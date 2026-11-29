@@ -137,7 +137,7 @@ pick_model() {
   ids=$(bin/models.sh ids 2>/dev/null)
   current=$(bin/models.sh current 2>/dev/null)
   if [ -z "$ids" ]; then
-    echo "  no model catalogue found — keeping ${current:-mistral-medium-3.5}"
+    echo "  no model catalogue found — keeping ${current:-deepseek-v4-1-flash-1017}"
     return 0
   fi
   echo "  Models this build offers (the analysis spends tokens on any of them):"
@@ -157,9 +157,16 @@ pick_model() {
   esac
   n=$(printf '%s\n' $ids | sed -n "${pick}p")
   [ -n "$n" ] || { echo "  no such number — keeping the current model"; return 0; }
-  PICKED_MODEL="$n"
-  echo "  picked $n"
-  bin/models.sh check "$n" || echo "  warning: the probe failed; it may still work"
+  # Probe before accepting: the CLI catalogue can list a model the API refuses.
+  # Verified 2026-11-29 — one catalogue entry answered "Unknown model" while the
+  # catalogue advertised it, and the old code saved it with a warning anyway.
+  if bin/models.sh check "$n"; then
+    PICKED_MODEL="$n"
+    echo "  picked $n (probe ok)"
+  else
+    echo "  $n is advertised by the CLI catalogue but did not answer — not saving it."
+    echo "  Run ./run.command models again and pick another."
+  fi
 }
 
 run_schedule() {          # $1 = optional: status | remove

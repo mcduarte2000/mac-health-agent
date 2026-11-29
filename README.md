@@ -67,6 +67,7 @@ Prefer the shell:
 | `docs/daily-agent.md` | The spec: architecture, the full check table, thresholds, severity, how the checklist evolves |
 | `docs/checks.md` | The plain-language list of all checks — **generated** by `bin/list-checks.sh` from the spec, never edited by hand |
 | `bin/list-checks.sh` | Regenerates `docs/checks.md` from `docs/daily-agent.md` §5 and cross-checks IDs against `bin/daily-check.sh` |
+| `bin/bench-models.sh` | Runs stage 2 once per model on identical input and prints the cost/quality table below — a measurement, not a hand-kept list |
 | `bin/retention.sh` | GFS rotation of `reports/`: daily, weekly and monthly windows plus every year kept forever |
 | `bin/build-html.sh` | Builds the whole site under `html/`: `index.html`, one page per tracked doc, the report pages |
 | `bin/help.sh` | Builds `html/` and opens it (menu option 7); renders a single file on request |
@@ -86,8 +87,9 @@ use the report for humans.
 
 `./run.command` with no argument opens the menu, grouped by who is asking:
 **everyday** (the owner), **admin** (maintenance) and **developer** (the agent
-itself). Option 7 renders this README as `reports/help.html` and opens it, so
-the help and the documentation are the same file.
+itself). Option 8 renders this README as `html/help.html` and opens it, so the
+help and the documentation are the same file; option 7 opens `html/index.html`,
+which links every report and every doc.
 
 | # | Everyday | Cost |
 |---|---|---|
@@ -107,13 +109,14 @@ the help and the documentation are the same file.
 | 11 | Test notification | instant |
 | 12 | Requirements check / first-run setup (`install.sh`) | instant |
 | 13 | Prune old reports now (GFS rotation) | instant |
+| 14 | Automatic run — daily/weekly/monthly (launchd): install, status or remove | instant |
 
 | # | Developer | Cost |
 |---|---|---|
-| 14 | Regression tests (`docs/tests.md`) | ~30 s, read-only |
-| 15 | Regenerate `docs/checks.md` from the spec | instant |
-| 16 | Effective configuration (env > `config.json` > defaults) | instant |
-| 17 | Release preflight (read-only; `--propose`/`--execute` are owner actions) | instant |
+| 15 | Regression tests (`docs/tests.md`) | ~30 s, read-only |
+| 16 | Regenerate `docs/checks.md` from the spec | instant |
+| 17 | Effective configuration (env > `config.json` > defaults) | instant |
+| 18 | Release preflight (read-only; `--propose`/`--execute` are owner actions) | instant |
 
 Option 4 is not a shell script: it opens Vibe in this folder with the newest
 report `@`-mentioned and the project skill `.vibe/skills/improve-mac-health/`
@@ -236,21 +239,28 @@ does not.
 its own; the checks keep their own rate either way.
 
 Which model runs the analysis? `./run.command models` lists what this build
-offers and probes your choice with one tiny call. The default came from four
-full runs of this script, read from the CLI's own usage export:
+offers and **probes your choice with one tiny call** before saving it — the
+CLI's catalogue can advertise a model the API refuses, which happened here. The
+shipped default came from `bin/bench-models.sh`, which runs stage 2 once per
+model on identical input (same checks JSON, prompt, 15 turns, 400,000 tokens)
+and reads the CLI's own usage export:
 
-| Model | Total tokens | % cached | Not cached | Wall | Report score |
-|---|---|---|---|---|---|
-| `deepseek-v4-1-flash-1017` (default) | 238,677 | 88.4% | **27,477** | 42 s | 95/100 |
-| `mistral-large-4-0` | 129,876 | 78.8% | **27,476** | 22 s | 92/100 |
-| `mistral-medium-3.5` | 308,203 | 85.1% | 45,803 | 60 s | 90/100 |
-| `zai-glm-5-3-flash` | 159,430 | 59.9% | 63,814 | 62 s | 95/100 |
+| Model | Thinking | Total tokens | % cached | **Not cached** | Wall | Report score |
+|---|---|---|---|---|---|---|
+| `mistral-large-4-0` | low | 211,936 | 86.0% | **29,664** | 30 s | 79/100 |
+| `zai-glm-5-3` | low | 207,376 | 84.9% | **31,312** | 45 s | 96/100 |
+| `deepseek-v4-1-flash-1017` (default) | off | 310,743 | 89.9% | **31,447** | 88 s | 88/100 |
+| `mistral-medium-latest` | none | 423,068 | 83.7% | 69,020 | 125 s | 91/100 |
+| `zai-glm-5-3-flash` | low | 221,905 | 68.0% | 70,993 | 39 s | 96/100 |
 
-Read the **not cached** column, not the total: cache hits are billed at a
-discount, so a high cache rate can belong to the most expensive run. GLM Flash
-totals less than Mistral Medium but spends more real tokens, because it takes
-more turns. The top two are a dead heat on spend, so quality decides; pick
-Mistral Large instead if wall time matters more than the last three points.
+Read the **not cached** column, not the total. Cache hits are billed at a
+discount, so the cheapest-looking run can be the dearest: GLM Flash totals a
+tie with DeepSeek and then spends twice the real tokens, because it needs more
+turns. The default is a deliberate tie-break, not a winner: GLM 5.3 is 0.4%
+away from DeepSeek's spend — inside the run-to-run spread, which moved DeepSeek
+between 27,477 and 39,755 on this machine — so the default waits for a repeat
+before it changes. `zai-glm-5-3-flash-vibe-free`, also in the catalogue, is
+**not offered by the API** and is measured as a failure, on purpose.
 
 `bin/score-report.sh <report.md>` grades any stage-2 report on structure,
 provenance, coverage, facts, precision, counts and action; `--json` for
@@ -438,10 +448,10 @@ variable, so you can tune it without editing code:
 
 | Variable | Default | Effect |
 |---|---|---|
-| `MYMAC_AGENT_MODEL` | `zai-glm-5-3-flash` | measured: 159,430 tokens for a full run vs 313,967 on `deepseek-v4-1-flash-1017`. `./run.command models` lists what this build offers and probes your pick. Ignored aliases: the analysis does not inherit your interactive model; list them with `/model` inside a session |
-| `MYMAC_AGENT_THINKING` | `low` | reasoning tokens are the biggest lever on a bounded task |
-| `MYMAC_AGENT_TOOLS` | `read_file write_file bash web_search` | tool schemas are sent on every request; a short list is a direct input saving, and it keeps skills, subagents and interactive questions out of an unattended run |
-| `MYMAC_AGENT_MAX_TURNS` | `12` | a first attempt died at the turn limit while still triaging |
+| `MYMAC_AGENT_MODEL` | `deepseek-v4-1-flash-1017` | chosen by measurement — see the model table above; `./run.command models` lists what this build offers and probes a choice with one tiny call |
+| `MYMAC_AGENT_THINKING` | `off` | reasoning tokens are the biggest lever on a bounded task; the level must be one the model accepts, or the API answers HTTP 400 |
+| `MYMAC_AGENT_TOOLS` | `read_file write_file bash connector_web_search_web_search` | tool schemas are sent on every request; a short list is a direct input saving, and it keeps skills, subagents and interactive questions out of an unattended run |
+| `MYMAC_AGENT_MAX_TURNS` | `15` | a first attempt died at the turn limit while still triaging |
 | `MYMAC_AGENT_MAX_TOKENS` | `400000` | cumulative budget for the whole run — ~20k tokens are re-sent per turn, measured |
 | `MYMAC_SKIP_AGENT` | unset | set to `1` for stage 1 only |
 

@@ -50,14 +50,36 @@ cmd_ids() { catalogue_models | jq -r '.[] | select(.id != null) | .id'; }
 
 cmd_current() { cfg '.agent.model' 'deepseek-v4-1-flash-1017'; }
 
+# The reasoning levels this catalogue lists for one model, cheapest first. A model
+# that does not accept the level we send answers HTTP 400 before it answers
+# anything, so the probe below must not invent one.
+levels_of() {  # $1 = model id
+  local lv
+  lv=$(catalogue_models | jq -r --arg id "$1" \
+        '[.[] | select(.id == $id) | .parameters.reasoning // []][0] // [] | join(" ")' 2>/dev/null)
+  [ -n "$lv" ] || lv="off"
+  printf '%s' "$lv"
+}
+
+pick_thinking() {  # $1 = model id — the cheapest level the catalogue lists
+  local have lvl
+  have=" $(levels_of "$1") "
+  for lvl in off none low medium high max; do
+    case "$have" in *" $lvl "*) printf '%s' "$lvl"; return 0 ;; esac
+  done
+  printf 'off'
+}
+
 # One tiny call. Costs a few tokens and answers "does this model work here",
-# which is the only question an installer can honestly ask.
+# which is the only question an installer can honestly ask. It has answered "no"
+# for a catalogue entry the API refuses (2026-11-29), so callers must treat a
+# failure as a real refusal rather than a hiccup.
 cmd_check() {
   local id="${1:-}"
   [ -n "$id" ] || { echo "usage: models.sh check <id>" >&2; return 64; }
   command -v vibe >/dev/null 2>&1 || { echo "models: no vibe on PATH" >&2; return 3; }
   local out
-  out=$(vibe --model "$id" --thinking off --max-turns 1 --max-tokens 4000 \
+  out=$(vibe --model "$id" --thinking "$(pick_thinking "$id")" --max-turns 1 --max-tokens 4000 \
           --enabled-tools read_file -p 'Reply with exactly: ok' --output text \
           --workdir "$ROOT" 2>&1 | tail -1)
   case "$out" in

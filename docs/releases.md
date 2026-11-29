@@ -218,6 +218,82 @@ organised by who is asking, and a theme that follows the hour.
   run (the delta assertion needs two), and the theme switch re-renders the doc
   pages too.
 
+## v1.2.0 — 2026-11-29
+
+The release where the analysis started working, and where its cost became a
+measurement instead of a guess. Stage 2 had never once produced a report
+unattended; it now does, on a model chosen by numbers, inside a budget that
+holds. The security check stopped comparing this Mac against builds Apple ships
+to other Macs.
+
+### Added
+
+- `bin/schedule.sh` + `bin/scheduled-run.sh`: one hourly launchd job
+  (`local.mymac.health`) with **two independent cadences** — `checks` (free,
+  daily by default) and `agent` (tokens, `off` by default). launchd does not
+  fire a missed `StartCalendarInterval` while the Mac is off, so the tick is
+  hourly and dumb and the decision lives in shell where it can be tested.
+- `bin/bench-models.sh`: runs stage 2 once per model on identical input (one
+  checks JSON, same prompt, same 15 turns / 400,000 tokens / 900 s, same tools)
+  and prints the cost/quality table. The default is now argued from numbers in
+  spec §12, on **uncached** tokens — the ones billed at full price.
+- `bin/models.sh`: the models this build offers, from the CLI's own catalogue,
+  plus a one-call probe. The installer probes the choice and **refuses** a model
+  that does not answer; the catalogue has advertised one the API rejects.
+- `bin/score-report.sh`: grades a stage-2 report on structure, provenance,
+  coverage, facts, precision, counts and action — so "this report is better"
+  is a
+  number with a rubric behind it.
+- `bin/allowlist.sh`: the listener / launch-agent / brew-doctor sets and their
+  diff against `state/allowlists.json`. `CFG-04` had advertised exactly this
+  while emitting disk free; it now compares something.
+- `.vibe/skills/improve-mac-health/`: menu option 4 opens Vibe with the newest
+  report and this skill loaded. The skill makes the session answer with an offer
+  — what it can do itself, what needs the owner — detail each action's why and
+  how, and verify with the scripts before and after.
+- Report basis: `machine.board` (the platform code) and `machine.device_url`
+  (the AppleDB page for this model), alongside the model and identifier.
+- Tests T-37…T-51: BKP-02's five cases, CFG-04's real diff, the two cadences and
+  the generated plist, thinking/tool names, budget and artefact contract, the
+  model catalogue, the scorer rubric, VUL-01's device scoping, the parity guard
+  (T-50) and the benchmark's dry run (T-51).
+
+### Changed
+
+- **`VUL-01` compares builds per hardware family.** Apple ships one build per
+  Mac family for one version (27.2.1 is 26B131, 26B7131 and 26B8132 at once), so
+  SOFA's `.Latest.Build` is whichever posted last, not what this Mac receives.
+  The check now scopes the expected build to this Mac's platform code from
+  `SecurityReleases[].Builds[].SupportedDevices`, and `board_code()` in
+  `bin/lib-config.sh` is the single reader of that code.
+- **The stage-2 default is `deepseek-v4-1-flash-1017`** at thinking `off`, with
+  15 turns / 400,000 tokens / 900 s. The previous default could not finish:
+  `low`
+  reasoning is a HTTP 400 on that model, `web_search` is not a tool this build
+  exposes (it is `connector_web_search_web_search`), and 60,000 tokens ran out
+  at
+  the second turn. A run that exits 0 without writing a report is now a failure.
+- Menu: 18 options in three sections — EVERYDAY (1–8), ADMIN (9–14), DEVELOPER
+  (15–18) — with `schedule` added and Vibe moved into the everyday group.
+- `run.command` option 14 answers the question the launcher used to leave open:
+  install, status or remove the automatic run, with a per-cadence choice of
+  daily / weekly / monthly and the model.
+
+### Fixed
+
+- `BKP-02` no longer reports `0.0% of 0 GiB` on the first backup of the day; an
+  in-progress backup is progress, and a blind `latestbackup` is `unverified`.
+- `CFG-04` was a placeholder emitting `df -h` — a duplicate of `HLT-01` that
+read
+  as a monitored allowlist. It diffs the sets now.
+- `socketfilterfw` is called by full path: there is no bare command on this OS.
+- `docs/checks.md` no longer stamps a date into its footer (it made the
+  generated file differ on every run).
+- The README menu table was missing option 14 and shifted by one after it; the
+  stage-2 environment table documented four defaults that had all changed.
+- `docs/requirements.md` no longer specifies the retired model, thinking level
+  and tool name as the contract.
+
 ## Register
 
 | Version | Date | Highlights | Tag |
@@ -225,3 +301,4 @@ organised by who is asking, and a theme that follows the hour.
 | v1.0.0 | 2026-11-28 | first public release: 63 checks, report page, 28 tests | v1.0.0 |
 | v1.0.1 | 2026-11-29 | release.sh Phase-3 false FAIL + checks.md date footer fixed | v1.0.1 |
 | v1.1.0 | 2026-11-29 | html/ site with an index, GFS retention, 17-option menu, hour-based theme | v1.1.0 |
+| v1.2.0 | 2026-11-29 | stage 2 works and its model is measured; two schedule cadences; VUL-01 scoped per hardware family; report names model, board and AppleDB; 51 tests | v1.2.0 |

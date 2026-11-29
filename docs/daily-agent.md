@@ -588,34 +588,70 @@ catalogue for macOS itself.
 
 #### Model choice, measured (2026-11-29)
 
-Four full runs of this script, same prompt and budget, numbers from the CLI's
-own `--output-dir` export (`logs/usage/export.json`), quality from
-`bin/score-report.sh`:
+`bin/bench-models.sh` runs stage 2 once per model on **identical input** — one
+checks JSON, the same prompt, the same 15 turns / 400,000 tokens / 900 s, the
+same
+tool list — and records what the CLI's own `--output-dir` export reports.
+Quality
+is `bin/score-report.sh` on the report each model actually wrote. Seven runs:
 
-| Model | Total | Cached | % cached | Out | **Not cached** | Wall | Score |
-|---|---|---|---|---|---|---|---|
-| `deepseek-v4-1-flash-1017` | 238,677 | 211,200 | 88.4% | 4,902 | **27,477** | 42 s | 95/100 |
-| `mistral-large-4-0` | 129,876 | 102,400 | 78.8% | 2,229 | **27,476** | 22 s | 92/100 |
-| `mistral-medium-3.5` | 308,203 | 262,400 | 85.1% | 9,568 | 45,803 | 60 s | 90/100 |
-| `zai-glm-5-3-flash` | 159,430 | 95,616 | 59.9% | 2,694 | 63,814 | 62 s | 95/100 |
+| Model | Thinking | Wall | Total | Cached | % cached | Out | **Not cached** | Score | Note |
+|---|---|---|---|---|---|---|---|---|---|
+| `mistral-large-4-0` | low | 30 s | 211,936 | 182,272 | 86.0% | 2,382 | **29,664** | 79 | fastest |
+| `zai-glm-5-3` | low | 45 s | 207,376 | 176,064 | 84.9% | 5,735 | **31,312** | 96 | best score |
+| `deepseek-v4-1-flash-1017` | off | 88 s | 310,743 | 279,296 | 89.9% | 5,546 | **31,447** | 88 | shipped default |
+| `deepseek-v4-1-flash-1017` | none | 51 s | 222,923 | 183,168 | 82.2% | 6,376 | **39,755** | 92 | same model, other level |
+| `mistral-medium-latest` | none | 125 s | 423,068 | 354,048 | 83.7% | 19,041 | **69,020** | 91 | **over budget → exit 3** |
+| `zai-glm-5-3-flash` | low | 39 s | 221,905 | 150,912 | 68.0% | 3,094 | **70,993** | 96 | cheap total, dear run |
+| `zai-glm-5-3-flash-vibe-free` | — | 2 s | 0 | 0 | — | 0 | — | — | **not offered by the API** |
 
-**Two metrics disagree, and the disagreement is the point.** By total tokens GLM
-Flash looks cheap; by tokens actually billed at full price — the uncached ones —
-it is the most expensive of the four. A high cache rate is not a virtue: a model
-that reaches the answer in fewer turns caches less *and* spends less.
+**Read the not-cached column, never the total.** Cache hits are billed at a
+discount, so the cheapest-looking run can be the dearest one: GLM Flash totals
+221,905 against DeepSeek's 222,923 (a tie) and then spends **70,993 uncached
+against 39,755** — more than twice the real tokens, because it needs more
+turns and
+re-pays the context each time. A high cache rate is not a virtue; a model that
+reaches the answer in fewer turns caches less *and* spends less.
 
-The default is `deepseek-v4-1-flash-1017`: its uncached spend ties Mistral
-Large to within one token, and with cost level the report score breaks the tie
-(95 against 92). Mistral Large is the one to pick when wall-clock matters — 22 s
-against 42 s. Quality alone does not discriminate: all four land in 90–95,
-because the prompt prescribes the structure.
+**The default stays `deepseek-v4-1-flash-1017` and the tie is the reason.**
+GLM 5.3 lands at 31,312 uncached against DeepSeek's 31,447 — 0.4% apart, far
+inside
+the run-to-run spread measured on this machine (DeepSeek alone produced 27,477,
+31,447 and 39,755 across three runs). Meanwhile the same model's *score* moved
+between 88 and 95, so neither axis separates them reliably. With one run per
+model, flipping the default would repeat the mistake this table has already made
+three times today. The promotion rule, written down so the next session
+applies it
+instead of re-arguing: **promote the challenger when a second run lands at or
+below the incumbent's not-cached spend with a score at least as high** —
+`bin/bench-models.sh --models <challenger> --thinking low`. GLM 5.3 is that
+challenger: cheapest scorer at 96, 45 s, within 0.4% of the default's spend.
 
-Honest limits on this table: one run per model (DeepSeek ran twice: 313,967 then
-238,677, a 24% spread), the hosted models all report `cost_usd: 0.0` so token
-count is the proxy, and cached input is billed at a discount rather than free —
-if a provider charges 10% for cache hits, the same table reads 37.7k billable
-units for `mistral-large-4-0` against 48.6k DeepSeek, 72.0k Medium and 73.4k
-GLM — which would reverse the tie, so the discount assumption matters.
+Mistral Large wins on wall-clock (30 s) and loses on score (79) — take it when a
+report you will read by hand matters more than the last 17 points. Mistral
+Medium
+3.5 is the one model here that **cannot finish inside the shipped budget**: it
+needed 423,068 tokens and 125 s for work DeepSeek did in 222,923 and 51 s, and
+the
+run exited 3. That is the budget doing its job, not a model defect — but it
+means
+Medium is only usable with `MYMAC_AGENT_MAX_TOKENS` raised.
+
+`zai-glm-5-3-flash-vibe-free` is advertised by the CLI's cached catalogue and
+refused by the API ("Unknown model … Available: deepseek-v4-1-flash-1017,
+mistral-large-4-0, mistral-medium-latest, zai-glm-5-3, zai-glm-5-3-flash").
+That is
+why `bin/models.sh check` exists and why the installer now **refuses** a choice
+whose probe fails instead of saving it with a warning.
+
+**Honest limits.** One run per model except DeepSeek (three), so the table shows
+order of magnitude, not precision; the hosted models all report `cost_usd:
+0.0`, so
+token count is the price proxy; cached input is billed at a discount rather than
+free, and at a 10% discount Large and GLM 5.3 both beat DeepSeek's total; and
+every
+number is a full run of *this* prompt on *this* machine's data — a different Mac
+moves them.
 
 `bin/score-report.sh` grades a report on structure (the §10 sections),
 provenance (names its checks file, the health score and the status page),

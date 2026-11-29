@@ -171,6 +171,7 @@ bin/schedule.sh        # the launchd job: hourly tick + due check (daily/weekly/
 bin/scheduled-run.sh   # what the job calls: run only when due
 bin/models.sh          # the models this build offers + a one-call probe
 bin/score-report.sh    # grades a stage-2 report: structure, coverage, facts, precision
+bin/bench-models.sh    # stage 2 once per model on identical input → the §12 cost/quality table
 bin/run-tests.sh       # regression suite — documented in `docs/tests.md` — read-only/temp-clone
 bin/release.sh         # phased release: --preflight/--propose/--execute (owner-gated, docs/releases.md)
 CONTRIBUTING.md        # dev setup, check contract, tests, release, PR rules
