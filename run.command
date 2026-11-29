@@ -113,6 +113,51 @@ run_check() {
   return "$rc"
 }
 
+run_schedule() {          # $1 = optional: daily|weekly|monthly|remove|status
+  require "$BIN/schedule.sh" || return 3
+  case "${1:-}" in
+    daily|weekly|monthly)
+      "$BIN/schedule.sh" install "--$1" ; return $? ;;
+    remove)
+      "$BIN/schedule.sh" remove ; return $? ;;
+    status)
+      "$BIN/schedule.sh" status ; return $? ;;
+  esac
+  hr
+  "$BIN/schedule.sh" status
+  hr
+  printf '  (s)tatus repeat / (d)aily / (w)eekly / (m)onthly / (r)emove / [Enter] done: '
+  local _p
+  read -r _p || return 0
+  case "$_p" in
+    d|D|daily)   "$BIN/schedule.sh" install --daily ;;
+    w|W|weekly)  "$BIN/schedule.sh" install --weekly ;;
+    m|M|monthly) "$BIN/schedule.sh" install --monthly ;;
+    r|R|remove)  "$BIN/schedule.sh" remove ;;
+    *)           echo "  nothing changed." ;;
+  esac
+}
+
+# Offer to keep doing this on its own. The user asked for the choice to sit at
+# the end of a full run: they have just seen what it produces, which is the only
+# moment the question is fair.
+ask_schedule() {
+  local _p
+  [ -t 0 ] || return 0
+  echo
+  printf '  Schedule this automatically? (d)aily / (w)eekly / (m)onthly / [n]o: '
+  read -r _p || return 0
+  case "$_p" in
+    d|D|daily)   "$BIN/schedule.sh" install --daily ;;
+    w|W|weekly)  "$BIN/schedule.sh" install --weekly ;;
+    m|M|monthly) "$BIN/schedule.sh" install --monthly ;;
+    *)
+      echo "  not scheduled. The Mac runs it only when you ask — or run"
+      echo "  ./run.command schedule later."
+      ;;
+  esac
+}
+
 run_full() {
   local rc
   require "$BIN/daily-run.sh" || return 3
@@ -129,6 +174,7 @@ run_full() {
     echo "  last lines of $LOG:"
     tail -n 12 "$LOG" | sed 's/^/    /'
   fi
+  [ "$rc" -eq 0 ] && ask_schedule
   return "$rc"
 }
 
@@ -370,12 +416,13 @@ main_menu() {
     echo "  11) Test notification"
     echo "  12) Requirements check / first-run setup (install.sh)"
     echo "  13) Prune old reports now (GFS: daily/weekly/monthly, yearly kept forever)"
+    echo "  14) Automatic run — daily/weekly/monthly (launchd), status or remove"
     echo
     echo "  DEVELOPER — working on the agent itself"
-    echo "  14) Regression tests (read-only / temp clones, ~30 s)"
-    echo "  15) Regenerate docs/checks.md from the spec"
-    echo "  16) Effective configuration (env > config.json > defaults)"
-    echo "  17) Release preflight (read-only; --propose/--execute are owner actions)"
+    echo "  15) Regression tests (read-only / temp clones, ~30 s)"
+    echo "  16) Regenerate docs/checks.md from the spec"
+    echo "  17) Effective configuration (env > config.json > defaults)"
+    echo "  18) Release preflight (read-only; --propose/--execute are owner actions)"
     echo "   q) Quit"
     hr
     printf '  Choice: '
@@ -394,10 +441,11 @@ main_menu() {
       11) run_notify ;;
       12) run_install ;;
       13) run_prune ;;
-      14) run_tests ;;
-      15) run_checks ;;
-      16) run_config ;;
-      17) run_release ;;
+      14) run_schedule ;;
+      15) run_tests ;;
+      16) run_checks ;;
+      17) run_config ;;
+      18) run_release ;;
       q|Q|"") break ;;
       *) echo "  Invalid option." ;;
     esac
@@ -429,6 +477,7 @@ case "${1:-}" in
                   exit $? ;;
   help)           run_help; exit $? ;;
   prune)          run_prune; exit $? ;;
+  schedule)       shift; run_schedule "${1:-}"; exit $? ;;
   release)        run_release; exit $? ;;
   menu)           main_menu ;;
   "")             if [ -t 0 ]; then main_menu; else usage; exit 64; fi ;;

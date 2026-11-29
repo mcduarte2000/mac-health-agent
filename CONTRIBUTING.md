@@ -40,7 +40,9 @@ bin/
   theme.sh           re-renders latest.html with a forced theme (light|dark|auto)
   list-checks.sh     regenerates docs/checks.md from the spec + cross-checks IDs
   allowlist.sh       the three allowlists (listeners/agents/doctors) + bless/show/diff (CFG-04)
-  run-tests.sh       regression suite T-01…T-38 + T-29b (docs/tests.md)
+  schedule.sh        launchd job: install/remove/status/due (hourly tick)
+  scheduled-run.sh   the job entry point: runs daily-run.sh only when due
+  run-tests.sh       regression suite T-01…T-40 + T-29b (docs/tests.md)
   release.sh         phased release: --preflight / --propose / --execute (owner-gated)
   notify.sh          one macOS notification
   lib-config.sh      config loader: env var > config.json > default

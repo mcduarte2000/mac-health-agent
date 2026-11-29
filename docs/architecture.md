@@ -52,13 +52,14 @@ Four constraints drove every decision:
 | Stage 1 | `bin/daily-check.sh` | 63 read-only checks → JSON + log, exit 0/1/2/3 | bash 3.2, `jq`, `curl`, system tools |
 | Report | `bin/status-report.sh` | JSON → human page: blocks, score, delta, actions → `status-<stamp>.md` + `.html` + `latest.*` | stage 1 output, the spec, `local/` checklist |
 | HTML renderer | `bin/report-html.sh` | status .md → single-file .html, zero JavaScript, full-width tables, dashboard, light/dark/auto theme (REPORT_THEME) | python3 |
+| Scheduling | `bin/schedule.sh`, `bin/scheduled-run.sh` | launchd job `local.mymac.health` ticks hourly; `schedule.sh due` decides from `config.json` + `state/last-run.json` whether the period (daily / weekly / monthly) is covered, so a Mac that was off catches up within the hour | bash 3.2, `jq`, `launchctl` |
 | Allowlists | `bin/allowlist.sh` | Builds the listener / launch-agent / brew-doctor sets, diffs them against the blessed baseline in `state/allowlists.json`, and blesses a new one; CFG-04 is the check, this is the tool | bash 3.2, `jq`, `lsof`, `brew` |
 | Theme switch | `bin/theme.sh` | `l`/`d`/`a` → writes `config.json` → `report.theme` and re-renders every page in `html/`; `--no-save` for a one-off | bash 3.2, `jq` |
 | Retention | `bin/retention.sh` | GFS rotation of `reports/`: daily/weekly/monthly windows, every year kept forever; per family, wall-clock anchored | python3 |
 | Site builder | `bin/build-html.sh` | Builds `html/`: `index.html`, one page per tracked doc, the stage-2 report pages; skips `local/` and `local.example/` | `bin/render-md.sh`, `git ls-files` |
 | Help | `bin/help.sh` | Builds `html/` and opens it (menu option 7); renders a single file on request | `bin/build-html.sh` |
 | Markdown renderer | `bin/render-md.sh` | .md → single-file .html: headings + nav, lists, code, tables, link map to the other pages, back-link to the index, palette (auto = hour of the render) with the top-right CSS-only toggle, no JavaScript | python3 |
-| Tests | `bin/run-tests.sh` | regression suite T-01…T-38 (+ T-29b), read-only or temp-clone only | bash 3.2, `jq`, `git`, python3 |
+| Tests | `bin/run-tests.sh` | regression suite T-01…T-40 (+ T-29b), read-only or temp-clone only | bash 3.2, `jq`, `git`, python3 |
 | Release | `bin/release.sh` | phased, owner-gated release: --preflight / --propose / --execute | bash 3.2, `git`, `gh` |
 | Installer | `install.sh` | requirements check + local setup + quick tests; `--check` read-only | bash 3.2 |
 | Contributing | `CONTRIBUTING.md` | dev setup, the check contract, tests, releases, PR rules | — |
@@ -159,7 +160,7 @@ reserved `"_comment"` keys, which is what keeps the file valid JSON *and*
 self-explaining. Every script sources `bin/lib-config.sh` and resolves each
 value as **environment variable > `config.json` > built-in default**, so
 `MYMAC_AGENT_MODEL=… ./run.command full` overrides a single run without touching
-the file. `bin/effective-config.sh` (menu option 10) prints the resolved values
+the file. `bin/effective-config.sh` (menu option 17) prints the resolved values
 and exits 1 on invalid JSON. Sections: `sofa`, `checks`, `report`, `agent`,
 `notify`, `schedule`.
 

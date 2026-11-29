@@ -58,9 +58,13 @@
     ]
   },
   "schedule": {
-    "_comment": "Time of day for the launchd job (docs/daily-agent.md §12). The job itself is still installed by hand.",
+    "_comment": "How often the launchd job really runs (docs/daily-agent.md §12). The job ticks hourly and bin/schedule.sh due decides whether the period is already covered, so a Mac that was off catches up within the hour it comes back. Set by ./run.command schedule.",
+    "period": "daily",
+    "_comment_period": "daily | weekly | monthly — monthly means once per calendar month, not every 30 days.",
     "hour": 8,
-    "minute": 0
+    "_comment_hour": "Quiet-hour floor: nothing starts before this hour. Not a trigger.",
+    "minute": 0,
+    "_comment_minute": "Kept for the old calendar schedule; the hourly tick does not read it."
   },
   "retention": {
     "_comment": "GFS (grandfather-father-son) rotation of reports/ — bin/retention.sh, run after every status report. Each rate is its own FIFO window; every year keeps one snapshot FOREVER (the yearly representative is never deleted). latest.md / latest.html / latest.json and help.html are never touched.",

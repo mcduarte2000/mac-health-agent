@@ -48,6 +48,18 @@ AGENT_TIME_LIMIT="$(cfg '.agent.timeLimitSec' 900)"
 
 echo "=== run $(stamp) ===" >>"$LOG"
 
+# Record the run for bin/schedule.sh due: a period counts as covered only when
+# the run completed, so a failed stage 2 leaves the machine due and the next
+# hourly tick tries again. A manual run counts exactly like a scheduled one.
+record_run() {                 # $1 = ok | checks-only | failed
+  local f="$ROOT/state/last-run.json"
+  printf '{"at":"%s","date":"%s","week":"%s","month":"%s","status":"%s"}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(date +%Y-%m-%d)" "$(date +%G-W%V)" \
+    "$(date +%Y-%m)" "$1" >"$f.tmp.$$" &&
+    mv "$f.tmp.$$" "$f" ||
+    echo "$(stamp) WARN could not write $f" >>"$LOG"
+}
+
 # ---------------------------------------------------------------- stage 1
 "$ROOT/bin/daily-check.sh" --quiet >>"$LOG" 2>&1
 rc=$?
@@ -70,6 +82,7 @@ echo "$(stamp) status page: $(ls -t "$ROOT"/reports/latest.md 2>/dev/null)" >>"$
 
 if [ "$skip_agent" -eq 1 ]; then
   echo "$(stamp) stage2 skipped (--no-agent)" >>"$LOG"
+  record_run checks-only
   exit "$rc"
 fi
 
@@ -111,6 +124,9 @@ echo "$(stamp) stage2 exit=$rc2" >>"$LOG"
 if [ "$rc2" -ne 0 ]; then
   # Budget exhausted or the run broke. One message, not a stream.
   "$ROOT/bin/notify.sh" "Mac health agent" "P1: today's analysis did not finish (exit $rc2). See logs/daily-run.log." || true
+  record_run failed
+else
+  record_run ok
 fi
 
 exit "$rc2"

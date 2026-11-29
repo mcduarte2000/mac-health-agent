@@ -779,6 +779,64 @@ else
   fi
 fi
 
+# T-39 the scheduling decision: one run per period, and a failed run stays due.
+# Pure logic, driven by temp configs and temp last-run files — state/ untouched.
+t="T-39 schedule.sh due: daily/weekly/monthly windows + quiet hour"
+d39=$(mktemp -d -t sched) || exit 64
+_today=$(date +%Y-%m-%d)
+_week=$(date +%G-W%V)
+_month=$(date +%Y-%m)
+printf '{"at":"x","date":"%s","week":"%s","month":"%s","status":"ok"}\n' \
+  "$_today" "$_week" "$_month" >"$d39/same.json"
+printf '{"at":"x","date":"2000-01-01","week":"2000-W01","month":"2000-01","status":"ok"}\n' \
+  >"$d39/old.json"
+printf '{"at":"x","date":"%s","week":"%s","month":"%s","status":"failed"}\n' \
+  "$_today" "$_week" "$_month" >"$d39/fail.json"
+printf '{"schedule":{"period":"daily","hour":0}}\n'   >"$d39/daily.json"
+printf '{"schedule":{"period":"weekly","hour":0}}\n'  >"$d39/weekly.json"
+printf '{"schedule":{"period":"monthly","hour":0}}\n' >"$d39/monthly.json"
+printf '{"schedule":{"period":"daily","hour":23}}\n'  >"$d39/late.json"
+due39() {             # $1 config, $2 last-run, $3 hour-of-day
+  MYMAC_CONFIG="$1" MYMAC_LAST_RUN="$2" MYMAC_NOW_HOUR="$3" \
+    bin/schedule.sh due >/dev/null 2>&1
+  echo $?
+}
+o=1
+[ "$(due39 "$d39/daily.json"   "$d39/same.json" 12)" = 1 ] || o=0   # already today
+[ "$(due39 "$d39/daily.json"   "$d39/old.json"  12)" = 0 ] || o=0   # stale
+[ "$(due39 "$d39/daily.json"   "$d39/fail.json" 12)" = 0 ] || o=0   # last run broke
+[ "$(due39 "$d39/weekly.json"  "$d39/same.json" 12)" = 1 ] || o=0
+[ "$(due39 "$d39/weekly.json"  "$d39/old.json"  12)" = 0 ] || o=0
+[ "$(due39 "$d39/monthly.json" "$d39/same.json" 12)" = 1 ] || o=0
+[ "$(due39 "$d39/monthly.json" "$d39/old.json"  12)" = 0 ] || o=0
+[ "$(due39 "$d39/late.json"    "$d39/old.json"  12)" = 1 ] || o=0   # quiet hour
+[ "$(due39 "$d39/late.json"    "$d39/old.json"  23)" = 0 ] || o=0   # window opens
+# the record must be written by the run itself, or none of the above is true
+grep -q 'record_run ok' bin/daily-run.sh || o=0
+grep -q 'state/last-run.json' bin/daily-run.sh || o=0
+rm -rf "$d39"
+if [ "$o" = 1 ]; then ok "$t"; else bad "$t" "a due/not-due case is wrong"; fi
+
+# T-40 the launchd job is generated, not typed: valid plist, hourly, and a
+# dry-run writes nothing anywhere.
+t="T-40 the launchd job: valid plist, hourly tick, dry-run writes nothing"
+d40=$(mktemp -d -t schedpl) || exit 64
+out40=$(HOME="$d40" bin/schedule.sh install --weekly --hour 9 --dry-run 2>&1)
+printf '%s\n' "$out40" | sed -n '/<?xml/,$p' >"$d40/t.plist"
+o=1
+plutil -lint "$d40/t.plist" >/dev/null 2>&1 || o=0
+grep -q '<string>local.mymac.health</string>' "$d40/t.plist" || o=0
+grep -q '/bin/scheduled-run.sh</string>' "$d40/t.plist" || o=0   # absolute path
+grep -A1 '<key>StartInterval</key>' "$d40/t.plist" | grep -q '<integer>3600</integer>' || o=0
+grep -A1 '<key>RunAtLoad</key>' "$d40/t.plist" | grep -q '<false/>' || o=0
+printf '%s' "$out40" | grep -q 'period weekly' || o=0
+[ -e "$d40/Library/LaunchAgents/local.mymac.health.plist" ] && o=0   # dry-run wrote one
+[ -x bin/schedule.sh ] || o=0
+[ -x bin/scheduled-run.sh ] || o=0
+grep -q 'schedule.sh' bin/scheduled-run.sh || o=0   # the wrapper asks before running
+rm -rf "$d40"
+if [ "$o" = 1 ]; then ok "$t"; else bad "$t" "plist or dry-run contract broken"; fi
+
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then
   t="T-11 fresh clone: daily-check + status-report + --accept all work"

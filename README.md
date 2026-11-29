@@ -207,11 +207,38 @@ plus that skill file and keep the same rule: nothing changes without asking.
 Accepted risks keep running as checks — they leave the action list and the
 health score, and they are always counted on screen, so nothing gets hidden.
 
+## Scheduling (daily / weekly / monthly)
+
+`run.command` options 9 and 10 are **one-shot runs**, not installers. The
+automatic run is a launchd job, and it is installed deliberately:
+
+```bash
+./run.command schedule                 # status, then (d)aily / (w)eekly / (m)onthly / (r)emove
+./run.command full                     # after a clean run, it asks which period to keep
+bin/schedule.sh status                 # plist, loaded?, period, last run, due or not
+```
+
+**A Mac that is off runs nothing.** launchd drops a missed calendar job instead
+of catching up, so a daily 08:00 job on a laptop shut at 08:00 skips that day.
+The job here therefore ticks **hourly**, and `bin/schedule.sh due` decides
+whether the period is covered — off overnight, back on at 09:10, the run happens
+then. One run per period, never two: a completed run writes
+`state/last-run.json`, a failed one does not (the next tick retries).
+
+| Period | Covered when | Effect |
+|---|---|---|
+| `daily` | a run finished today | one report per day |
+| `weekly` | a run finished this ISO week | one per week, on the first tick of the week |
+| `monthly` | a run finished this month | one per calendar month |
+
+`schedule.hour` is a quiet-hour floor, not a trigger. Stage 2 costs tokens, so
+the period is the main cost lever: `weekly` is roughly a seventh of `daily`.
+
 ## Report retention (GFS)
 
 `reports/` grows by one checks file, one report and one status page per run, so
 `html/` grows the same way. `bin/status-report.sh` prunes both at the end of
-every run (and menu option 12 does it on demand) with the same windows, so a
+every run (and menu option 13 does it on demand) with the same windows, so a
 report and its page always age together. The scheme is GFS — grandfather,
 father, son:
 
@@ -338,7 +365,7 @@ default**, so a one-off run overrides anything without editing the file, e.g.
 | `notify` | `title`, `quietHours` (`start`/`end`), `quietHoursExcept` | notifier — quiet hours suppress delivery except `P0` |
 | `schedule` | `hour`, `minute` | the launchd job you install by hand (§12 of the spec) |
 
-`bin/effective-config.sh` (menu option 10) prints the resolved value of every
+`bin/effective-config.sh` (menu option 17) prints the resolved value of every
 key and exits `1` with the parse error if `config.json` is not valid JSON; with
 no `config.json` the scripts use the built-in defaults unchanged.
 

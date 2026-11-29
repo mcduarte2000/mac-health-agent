@@ -505,41 +505,55 @@ that matters.
 
 ### 12. Scheduling
 
-**launchd, one job, because it runs whether or not a Vibe session is open.** The
-job calls one wrapper (`bin/daily-run.sh`) which sequences the two stages and
-logs everything to `logs/daily-run.log`.
+Two facts decide the shape, and both were measured here:
 
-Verified on 2026-11-28: `vibe` headless accepts `--prompt-file`, `--workdir`,
-`--output json`, `--approval-policy`, `--max-turns`, `--time-limit`,
-`--enabled-tools`, `--disabled-tools`; `/usr/bin/osascript`, `/usr/bin/jq`,
-`/usr/bin/sqlite3` exist; `terminal-notifier` is **not** installed; there is
-**no crontab**.
+- launchd does **not** fire a missed `StartCalendarInterval` job for the time
+  the Mac spent powered off. A daily 08:00 job on a laptop shut at 08:00 does
+  not run that day — and it does not "catch up" on the next boot.
+- a sleeping Mac defers the job to wake, which is acceptable.
 
-```xml
-<!-- ~/Library/LaunchAgents/local.mac-health.daily.plist — NOT installed yet -->
-<key>ProgramArguments</key>
-<array>
-  <string>/Users/you/mac-health/bin/daily-run.sh</string>
-</array>
-<key>StartCalendarInterval</key>
-<dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>0</integer></dict>
-<key>RunAtLoad</key><false/>
-<key>StandardOutPath</key><string>/Users/you/Library/Logs/mac-health-daily.out</string>
-<key>StandardErrorPath</key><string>/Users/you/Library/Logs/mac-health-daily.err</string>
-```
+So the job is **hourly and dumb**, and the decision lives in shell where it can
+be tested: `bin/schedule.sh due` answers "is this period already covered?".
 
-Install (owner action, it creates a persistent background job):
+| Piece | Path | Job |
+|---|---|---|
+| launchd job | `~/Library/LaunchAgents/local.mymac.health.plist` | hourly tick (`StartInterval` 3600), `RunAtLoad` false |
+| wrapper it calls | `bin/scheduled-run.sh` | asks `schedule.sh due`; not due → one log line, exit 0; due → `bin/daily-run.sh` |
+| the decision | `bin/schedule.sh due` | period window + quiet hour, from `config.json` and `state/last-run.json` |
+| the record | `state/last-run.json` | written by `bin/daily-run.sh` after a completed run |
+
+One real run per period, whenever the machine is next awake: off overnight and
+back on at 09:10, the 09:00 tick runs it. Nothing is lost by being off, and
+nothing double-fires, because a completed run rewrites `state/last-run.json`.
+
+| Period | Counts as covered when `state/last-run.json` | Cron equivalent |
+|---|---|---|
+| `daily` | `.date` is today | `0 8 * * *` |
+| `weekly` | `.week` is this ISO week (`2026-W48`) | `0 8 * * 1` |
+| `monthly` | `.month` is this month (`2026-11`) | `0 8 1 * *` |
+
+`schedule.hour` (default 8) is a quiet-hour floor, not a trigger: nothing starts
+before it. `status: failed` never counts as covered, so the next tick retries. A
+manual `./run.command full` records the run exactly like a scheduled one — no
+duplicate pass the same day.
 
 ```bash
-cp ~/Library/LaunchAgents/local.mymac.daily.plist /tmp/ 2>/dev/null
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.mymac.daily.plist
-launchctl kickstart -p gui/$(id -u)/local.mymac.daily   # test immediately
+./run.command schedule                     # menu: status, then d/w/m/r
+bin/schedule.sh install --weekly --hour 9  # what the menu runs
+bin/schedule.sh due                        # exit 0 = run now, 1 = not due
+bin/schedule.sh status                     # plist, loaded, period, last run
+bin/schedule.sh remove                     # bootout + delete the plist
 ```
+
+Installing is an owner action (it creates a persistent background job), and it
+writes `schedule.period` into `config.json` so every reader agrees.
 
 **Stage 2 needs `--approval-policy auto-approve`** because nobody is there to
 answer a prompt. That is a real trade-off, mitigated by: a prompt that forbids
 `sudo` and any change to the machine, a 15-turn / 900-second budget, and writes
 confined to `reports/`, `state/`, `logs/` and one log entry.
+
+<!-- keep the cost-controls subsection that follows -->
 
 #### Cost controls (measured on 2026-11-28, `bin/daily-run.sh`)
 
@@ -569,8 +583,9 @@ Still to verify at install time, not assume:
   sends one P1. Verify on the first unattended run before trusting the schedule.
 - whether a notification fired from launchd is attributed sensibly (if not,
   install `terminal-notifier` and swap the last line of `bin/notify.sh`);
-- what happens when the Mac is asleep at 08:00 — launchd defers to wake; confirm
-  the run is not double-fired on a late wake;
+- that an hourly tick after a long sleep does not double-fire: `due` must be
+  idempotent, which `state/last-run.json` makes it — verify from
+  `logs/scheduled.log` on the first wake;
 - budget exhaustion exits non-zero: the wrapper treats that as "incomplete run"
   and sends one P1, it does **not** mean the machine is unhealthy.
 
@@ -606,6 +621,20 @@ Still open:
    forever, they are small and they are the audit trail.)
 
 ### 14. Changelog of this checklist
+
+- 2026-11-29 — **§12 is implemented, not aspirational.** The section
+  documented a `StartCalendarInterval` job that was never installed, under
+  three different names (`local.mac-health.daily`,
+  `local.mymac.daily`, `local.mymac.daily`), with an install `cp` line that
+  copied a plist that did not exist. `bin/schedule.sh` + `bin/scheduled-run.sh`
+  now build and run a job labelled `local.mymac.health` that ticks **hourly**
+  and only runs when `due` says the period is owed — because launchd drops a
+  missed calendar job for time the Mac spent off, so a fixed 08:00 promise was
+  a promise the machine broke whenever it slept or shut down. Period is
+  `schedule.period` (daily|weekly|monthly); `state/last-run.json`, written by
+  `bin/daily-run.sh`, is the record — a failed run leaves it due, and a manual
+  run counts the same as a scheduled one. Menu option 14 manages it, and a
+  clean `full` run now asks which period to keep.
 
 - 2026-11-29 — **CFG-04 is a real check now.** It advertised "additions to
   the allowlists (listeners, agents, doctors)" with a "diff vs state" command
