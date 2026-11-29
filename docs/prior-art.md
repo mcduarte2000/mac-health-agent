@@ -186,3 +186,23 @@ and §10 of `docs/daily-agent.md`. The one habit worth copying from every projec
 above: a check is a row with an **ID, a command, a pass condition and an
 auto/manual flag** — which is exactly §5's rule, so keep enforcing it instead of
 adding prose checks.
+
+## Markdown rendering — what we use and what we rejected (2026-11-29)
+
+The help option (menu 7) renders `README.md` to `reports/help.html`. Before
+writing `bin/render-md.sh` we looked for a small, permissively licensed renderer
+that already runs on macOS. Licences and versions checked with
+`brew info --json=v2` and the GitHub API on 2026-11-29; none was installed.
+
+| Option | Licence | Size / dep | Verdict |
+|---|---|---|---|
+| `bin/render-md.sh` + `bin/report-html.sh` (ours) | MIT (this repo) | 144 + 262 lines, python3 stdlib | **Taken.** No new dependency, no network, no JavaScript, one file, and the page carries the same CSS tokens as the report — the only option where help and report look like one product |
+| `glow` 3.0.0 | MIT | 20 MB Go binary | Rejected as the menu target: it renders in the TTY, not to a page you can link from a report. Good complement for reading docs in the terminal |
+| `mdless` 2.1.70 | MIT | Ruby gem + `rouge` | Same limit as `glow`, plus a gem install and a Ruby toolchain |
+| `mdcat` 2.20.2 | MPL-2.0 | Rust binary | Same limit, and MPL-2.0 is not the licence we ship under |
+| `grip` 4.6.2 | MIT | Python + local server | Rejected on privacy: it renders through the **GitHub markdown API**, so the file leaves the machine — unacceptable for a tool whose selling point is that nothing leaves it |
+| `lowdown` 3.2.1 (ISC), `cmark` 0.31.2 (BSD-2), `discount` (BSD-3) | permissive | C converters, md → html | Real options, but each still needs a stylesheet and a wrapper to look like the report — more code than rendering it ourselves, plus a `brew install` |
+| `pandoc` 3.14 | **GPL-2.0+** | 200 MB | Rejected: licence mismatch for a permissive repo, and massive for one page |
+| `bat` 0.27.0 | Apache-2.0 OR MIT | Rust | Not a renderer — syntax highlighting of the *source*, no heading/table layout |
+| Quick Look (`qlmanage`, space bar) | built in | — | macOS has no native `.md` generator; `space` shows the raw text |
+| `QLMarkdown` (sbarex) cask | **GPL-3.0** | Quick Look extension | Rejected for the repo (GPL-3.0, and a system-wide extension); a fine *personal* install if you want space-bar previews in Finder |
