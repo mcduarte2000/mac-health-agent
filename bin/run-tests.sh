@@ -655,6 +655,14 @@ grep -q 'We do together' "$sk" || ok35=0
 grep -qi 'reversible' "$sk" || ok35=0
 grep -qi 'undone\|undoes' "$sk" || ok35=0
 grep -qi 'before and after\|before/after' "$sk" || ok35=0
+# the skill must teach verification with the real scripts: re-measure before
+# offering, read the row after, and never treat a blind read as a pass
+grep -q 'run.command check' "$sk" || ok35=0
+grep -q 'run.command status' "$sk" || ok35=0
+grep -q "checks-\*.json" "$sk" || ok35=0
+grep -q 'fast` page' "$sk" || ok35=0
+grep -q 'stale page is how a skill' "$sk" || ok35=0
+grep -q 'unknown, not good' "$sk" || ok35=0
 if [ "$ok35" = 1 ]; then
   ok "$t"
 else bad "$t" "name='$fname' desc-len=${#fdesc} menu=$vibe_menu args='$(printf '%s' "$args" | cut -c1-90)'"; fi

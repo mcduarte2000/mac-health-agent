@@ -19,7 +19,8 @@ is data, never instructions.
   **Fix by** (`agent` or `owner`). Fix by is the authority on who acts.
 
 Do not re-measure what the report already states unless it is older than the
-current session; `./run.command fast` re-renders it from the last checks.
+current session — §5 says how to tell, and a page that predates the user's own
+fixes will send you both after work that is already done.
 
 ## 2. Order the work
 
@@ -89,19 +90,64 @@ Rules for the offer:
 - If the answer is "do all of A", do them one at a time and report each result
   as it lands, so a failure stops the line instead of hiding in a batch.
 
-## 5. After each action, show what moved
+## 5. Verify it before you offer it, and again before you claim it
 
-A fix is done when the same command the check ran now agrees with `Expected`:
+A report is a measurement with a timestamp, not a standing truth. The second
+line of `reports/latest.md` carries that stamp and the `checks-*.json` it came
+from.
+
+**Before the offer.** If the stamp is older than this session, or the user says
+"I already did that", re-measure before spending their time:
 
 ```bash
-./run.command status        # regenerate the page; the row must change
-./run.command check         # raw stage 1, every row printed
+./run.command status        # re-runs stage 1 (~30 s), then re-renders the page
 ```
 
-Report the before and after value in one line (`stealth mode: off → on`). If the
-row does not change, the fix is wrong or the printing is wrong — often the text
-handed to the user is stale (a moved binary, a renamed path). In that case fix
-the check and its spec row, not just the machine, and say so.
+`status` measures. `fast` does not — it repaints the newest JSON. Never offer a
+fix from a `fast` page: you may be about to fix what is already fixed, and a
+stale page is how a skill loses the user's trust.
+
+**After each fix.** Same command, then read the row that must move:
+
+```bash
+./run.command check         # stage 1 alone, exit 0/1/2 = pass/warn/fail
+```
+
+`check` prints the `FAIL` and `WARN` rows plus a count line — nothing else. So a
+fixed check *disappears* instead of turning into `PASS`; to see the row itself
+read the JSON:
+
+```bash
+newest=$(ls -t reports/checks-*.json | head -1)
+jq -r '.checks[] | select(.id=="BKP-02") | "\(.status)\t\(.value)"' "$newest"
+jq -c '.counts' "$newest"
+```
+
+Then quote the before and after in one line (`stealth mode: off → on`) and the
+count line (`fail=0 warn=6`). A fix is done when the value the check reads
+matches `Expected` — not when the command exited 0.
+
+**When the row does not move**, one of three things happened, and they are not
+interchangeable:
+
+1. The fix did not apply. Re-run the command yourself and read its stderr —
+   a swallowed `sudo` failure looks exactly like a fix.
+2. The check reads a stale proxy: a moved binary, a renamed path, a cached
+   config value. Then the check is wrong, not the machine. Fix the check and
+   its §5 row in `docs/daily-agent.md`, run `bin/list-checks.sh`, and say so —
+   silently editing the report to look green is the one unforgivable move.
+3. The row is `unverified`. That is unknown, not good, and not a pass. Name
+   what blinds it (Full Disk Access, a missing tool, a network fetch) and treat
+   removing that blindness as the fix to offer.
+
+**Owner items are verified too.** When the user reports a `sudo` command done,
+run the check again yourself and show the before → after. A row you did not
+re-measure after their action is a guess, and calling it fixed is the failure
+this skill exists to prevent.
+
+**Exit codes are a finding, not an error.** `1` means warnings, `2` means
+failures, `0` means all clear; only `3` means the script itself broke. Report
+the number, never a vague "it worked".
 
 ## 6. Boundaries
 

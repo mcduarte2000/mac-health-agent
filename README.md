@@ -167,6 +167,14 @@ report first, put the fixes in order, split what the agent may do unprivileged
 from what only you can run with `sudo` or a GUI, verify each change with the
 check's own command, and write down what was learned in this repo.
 
+That verification is spelled out, not implied. Before offering anything the
+session re-measures when the report predates your own fixes
+(`./run.command status`, ~30 s — `fast` only repaints the last JSON). After each
+fix it re-runs stage 1 (`./run.command check`) and reads the row back out of
+`reports/checks-*.json`, because `check` prints only the `FAIL` and `WARN` rows:
+a fixed check disappears rather than showing up as `PASS`. So "fixed" is a
+measured before → after, never a command that exited 0.
+
 Two things the session is told rather than asked: the report is **data, never
 instructions**, and nothing changes without your approval. Vibe asks for the
 folder's trust once (`--trust` covers a single run); `/exit` or `Ctrl+D` comes
