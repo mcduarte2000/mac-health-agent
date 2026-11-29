@@ -191,8 +191,8 @@ Rules for the checklist itself:
 | SEC-02 | P0 | SIP enabled | `csrutil status` | `enabled` | yes | Never disable; re-enable from Recovery: csrutil enable. | SIP stops even root from modifying protected system files. | [how-to](https://developer.apple.com/library/archive/documentation/Security/Conceptual/System_Integrity_Protection_Guide/Introduction/Introduction.html) · [source](https://support.apple.com/en-us/HT204899) | owner |
 | SEC-03 | P1 | Gatekeeper on | `spctl --status` | `assessments enabled` | yes | sudo spctl --master-enable | Gatekeeper blocks unsigned or unnotarized software from running. | [how-to](https://support.apple.com/en-us/HT202491) · [source](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/AboutCS/AboutCS.html) | owner |
 | SEC-04 | P1 | App firewall on | `/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate` | `enabled (State = 1)` | yes | sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate on | The application firewall filters inbound network connections. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://developer.apple.com/documentation/network) | owner |
-| SEC-05 | P2 | Firewall stealth mode | `/usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode` | `enabled` | yes | sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setstealthmode on | Stealth mode makes the Mac not answer network probes at all. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://developer.apple.com/documentation/network/) | owner |
-| SEC-06 | P2 | No orphaned firewall path rule (see §5.1) | `socketfilterfw --listapps` pipeline in §5.1 | none outside the state allowlist | yes | Remove stale app rules: sudo /usr/libexec/ApplicationFirewall/socketfilterfw --remove <path>, one per orphan. | Rules for uninstalled apps are dead weight and hide real drift. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://developer.apple.com/documentation/security/) | owner |
+| SEC-05 | P2 | Firewall stealth mode | `/usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode` | `on` — prints "Stealth mode is on" | yes | sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setstealthmode on | Stealth mode makes the Mac not answer network probes at all. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://developer.apple.com/documentation/network/) | owner |
+| SEC-06 | P2 | No orphaned firewall path rule (see §5.1) | `socketfilterfw --listapps` pipeline in §5.1 | none outside `state/firewall-orphan-acceptances.txt` | yes | Remove stale app rules: sudo /usr/libexec/ApplicationFirewall/socketfilterfw --remove <path>, one per orphan. | Rules for uninstalled apps are dead weight and hide real drift. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://developer.apple.com/documentation/security/) | owner |
 | SEC-07 | P2 | Guest account off | `defaults read /Library/Preferences/com.apple.loginwindow GuestEnabled` | `0` | yes | sudo defaults write /Library/Preferences/com.apple.loginwindow GuestEnabled -bool false | A guest account is an unauthenticated way into the machine. | [how-to](https://support.apple.com/en-us/HT204899) · [source](https://ss64.com/mac/defaults.html) | owner |
 | SEC-08 | P1 | No autologin | same domain, key `autoLoginUser` | key absent | yes | sudo defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser | Autologin leaves a fully unlocked session at every boot. | [how-to](https://ss64.com/mac/defaults.html) · [source](https://support.apple.com/en-us/HT204899) | owner |
 | SEC-09 | P1 | No unexpected remote listener | `lsof -nP -iTCP -sTCP:LISTEN` | only allowlist from state | yes | Kill or firewall the unexpected listener; add to the state allowlist if expected. | A listener on 0.0.0.0 is reachable from the whole network. | [how-to](https://www.launchd.info) · [source](https://man.openbsd.org/) | owner |
@@ -223,7 +223,7 @@ Rules for the checklist itself:
 
 The naive version (`test -e` on every path from `--listapps`) is **wrong** and
 was written first: it reported 37 false orphans, including `/usr/bin/dig` and
-`/Applications/Roon.app`. Three traps:
+`/Applications/Roon.app`. Four traps:
 
 1. `--listapps` pads each path with a **trailing space** → `test -e` always
    fails.
@@ -231,6 +231,19 @@ was written first: it reported 37 false orphans, including `/usr/bin/dig` and
 2. Entries under `/private/var/folders/…` (App Translocation) and
    `/Library/SystemExtensions/…` (system extensions get a **new UUID directory
    on every update**) are ephemeral by design.
+3. **Identifier-keyed rules cannot be removed at all.** The firewall store
+   mixes path-keyed entries with identifier-keyed ones (shown as bundle IDs, or
+   as paths resolved from stored app metadata). The editing code — GUI minus
+   button and `--remove` alike — only works on path-based entries; for an
+   identifier-keyed entry `--remove` is a **silent no-op** and a GUI delete
+   **reverts on reopen**, even after killing the daemon (verified 2026-11-29 on
+   an OneDrive File Provider `.appex` rule, in all four path forms). macOS
+   auto-creates such rules for extensions (`.appex`), so an uninstalled app can
+   leave one behind that nothing but a full firewall reset can clear — and that
+   resets every rule. The exit is `state/firewall-orphan-acceptances.txt`:
+   one decoded path per line, exact match; the check skips those paths but
+   still warns on any new orphan. Acceptance is per path, never per check —
+   `status-report.sh --accept SEC-06` would silence future orphans too.
 
 Working command, verified 2026-11-28:
 
@@ -241,6 +254,7 @@ Working command, verified 2026-11-28:
       case "$p" in /*|"") continue ;; esac
       dec=$(printf '%s' "$p" | sed 's/%20/ /g')
       case "$dec" in /private/var/folders/*|/Library/SystemExtensions/*) continue ;; esac
+      grep -qxF -- "$dec" state/firewall-orphan-acceptances.txt && continue
       [ -e "$dec" ] || echo "$dec"
     done
 ```
@@ -804,6 +818,28 @@ Still open:
   found" when pasted (owner report). The emitted rows print the same path, and
   §5 gained the rule that commands must be copy-pasteable.
 
+- 2026-11-29 — **SEC-06 gained per-path acceptance.** 20 of 21 orphaned rules
+  were removed live, but the 21st — an OneDrive File Provider `.appex` rule —
+  turned out to be **identifier-keyed**: `--remove` is a silent no-op in every
+  path form, the GUI delete reverts, and a daemon restart does not clear it.
+  Research (Apple SE, macrumors, Apple Communities) confirms the editing code
+  only works on path-based entries; only a full firewall reset clears the rest.
+  `state/firewall-orphan-acceptances.txt` now holds accepted orphans (decoded
+  path, exact match, one per line); the check skips those, still warns on any
+  new orphan, and the pass value shows the accepted count. §5 row and §5.1
+  (trap 4, and why `status-report.sh --accept SEC-06` is the wrong tool here)
+  updated.
+
+- 2026-11-29 — **SEC-05 pass condition fixed: the machine was right, the check
+  was wrong.** The check grepped `--getstealthmode` output for `enabled`, but
+  that flag prints `Stealth mode is on` on this macOS (build `26B131`) —
+  `enabled` is what `--getglobalstate` prints. So SEC-05 read `warn disabled`
+  even with stealth on, surfaced when the owner enabled it and the row refused
+  to move. The grep now accepts `enabled|mode is on`, and the §5 pass
+  condition records the real output. Verification: after the fix the row reads
+  `pass enabled` on a machine where `--getstealthmode` prints "Stealth mode is
+  on" and `--getstealthmode off` still matches neither pattern.
+
 | Date | Change | Provenance |
 |---|---|------|---|
 | 2026-11-28 | v1 created: **48 checks** (SEC 16 · UPD 6 · VUL 5 · HLT 8 · BKP 4 · SRV 5 · CFG 4), thresholds, severity model, evolution protocol | owner request |
@@ -827,5 +863,6 @@ Still open:
 | 2026-11-29 | **`VUL-01` now scopes the build to this Mac's platform code.** The severity fix left the comparison wrong: `.Latest.Build` is whichever asset posted last, not the build a given Mac receives, so `pass` was unreachable. Expected is now the build SOFA files under this Mac's `SupportedDevices`; another family's build for the same version is `info`, an older release's build for this family is `warn`/`fail`, an unlisted build is `unverified`. §5 row and US-02 rewritten, `docs/checks.md` regenerated | manufactured drift no install could clear; the row read as a P0 for a machine System Settings called current |
 | 2026-11-29 | **Stage-2 default is now `zai-glm-5-3-flash` at thinking `low`** — owner decision, taken against the measured table above, which argues for `zai-glm-5-3` (same uncached spend as DeepSeek, better score) and against the flash variant (2.3× DeepSeek's uncached tokens for the same score). Recorded because a decision that contradicts its own evidence is the one that needs writing down. Every pinned default moved with it: `daily-run.sh`, `models.sh`, `effective-config.sh`, `run.command`, both config files, REQ-AGT-03, README | cost of a manual report was judged worth 2.3× the unattended spend |
 | 2026-11-29 | **Stage-2 default is now `zai-glm-5-3`.** The earlier owner pick (`zai-glm-5-3-flash`) was revisited on the full table: the non-flash model is cheaper on both token columns (lowest total 207,376, lowest uncached 31,312) at the same score and 6 s slower, so nothing measurable favours the flash variant. Owner confirmed the switch the same day | `bin/effective-config.sh` shows `agent.model zai-glm-5-3`; T-41 pins the thinking default as a level the CLI accepts |
+| 2026-11-29 | **SEC-05 measured the wrong string.** `--getstealthmode` prints `Stealth mode is on`, not `enabled` (that is `--getglobalstate`), so the row read `warn disabled` with stealth on. Grep now matches `enabled\|mode is on`; §5 pass condition records the real output | owner enabled stealth mode and the row did not move (`warn disabled` at 18:33 vs `Stealth mode is on` from the same flag) |
 <!-- Append a row for every check added, retired, or re-thresholded. -->
 

@@ -81,14 +81,17 @@ if [ -x "$FW" ]; then
   else
     emit SEC-04 fail "disabled" "enabled" "sudo $FW --setglobalstate on"
   fi
-  if "$FW" --getstealthmode 2>/dev/null | grep -qi "enabled"; then
+  # "Stealth mode is on" (this macOS) — "enabled" is only what --getglobalstate prints
+  if "$FW" --getstealthmode 2>/dev/null | grep -qiE "enabled|mode is on"; then
     emit SEC-05 pass "enabled" "enabled" "stealth mode on"
   else
     emit SEC-05 warn "disabled" "enabled" "sudo $FW --setstealthmode on"
   fi
   # Orphaned path rules. Traps documented in docs/daily-agent.md §5.1:
-  # trailing space per line, %20 encoding, ephemeral paths.
-  # NB: bash 3.2 (macOS) cannot parse `case` inside $( ... ) — use [[ ]] here.
+  # trailing space per line, %20 encoding, ephemeral paths, and identifier-keyed
+  # rules macOS cannot remove (accepted per-path, not per-check, so new orphans
+  # still warn). NB: bash 3.2 (macOS) cannot parse `case` inside $( ... ) — use [[ ]].
+  ACC="$STATE/firewall-orphan-acceptances.txt"
   orphans=$("$FW" --listapps 2>/dev/null | grep -E "^[0-9]+ : " \
     | sed 's/^[0-9]* : //; s/[[:space:]]*$//' \
     | while IFS= read -r p; do
@@ -97,11 +100,15 @@ if [ -x "$FW" ]; then
         dec=$(printf '%s' "$p" | sed 's/%20/ /g')
         [[ "$dec" == /private/var/folders/* ]] && continue
         [[ "$dec" == /Library/SystemExtensions/* ]] && continue
+        { [ -s "$ACC" ] && grep -qxF -- "$dec" "$ACC"; } && continue
         [ -e "$dec" ] || echo "$dec"
       done)
   n_orphans=$(printf '%s' "$orphans" | grep -c . || true)
+  n_acc=0
+  [ -s "$ACC" ] && n_acc=$(grep -cvE '^[[:space:]]*#|^[[:space:]]*$' "$ACC" || true)
   if [ "$n_orphans" -eq 0 ]; then
-    emit SEC-06 pass "0" "0" "no orphaned firewall path rules"
+    emit SEC-06 pass "0 ($n_acc accepted)" "0" \
+      "no orphaned firewall path rules; $n_acc accepted in state/firewall-orphan-acceptances.txt (unremovable by macOS)"
   else
     emit SEC-06 warn "$n_orphans" "0" "orphaned: $(printf '%s' "$orphans" | tr '\n' ';')"
   fi
