@@ -165,6 +165,10 @@ Run in this order, stop early only on a hard failure of the environment itself.
 
 Rules for the checklist itself:
 
+- **Commands must be copy-pasteable.** Many of the tools live outside `PATH`:
+  `socketfilterfw` is `/usr/libexec/ApplicationFirewall/socketfilterfw`, with no
+  bare `socketfilterfw` at all, so the short name gives "command not found".
+  Write the full path in the Command and Recommendation cells.
 - One row per check, stable `ID`, never reused after retirement.
 - Every row also carries **Recommendation** (what to do when it fails), **Why**
   (why it matters), **Links** (`[how-to](url) · [source](url)` — verifiable
@@ -185,9 +189,9 @@ Rules for the checklist itself:
 | SEC-01 | P0 | FileVault on | `fdesetup status` | `FileVault is On.` | yes | Enable FileVault in System Settings → Privacy & Security. | Without FileVault, physical access means full access to the disk. | [how-to](https://support.apple.com/en-us/HT204837) · [source](https://developer.apple.com/documentation/security) | owner |
 | SEC-02 | P0 | SIP enabled | `csrutil status` | `enabled` | yes | Never disable; re-enable from Recovery: csrutil enable. | SIP stops even root from modifying protected system files. | [how-to](https://developer.apple.com/library/archive/documentation/Security/Conceptual/System_Integrity_Protection_Guide/Introduction/Introduction.html) · [source](https://support.apple.com/en-us/HT204899) | owner |
 | SEC-03 | P1 | Gatekeeper on | `spctl --status` | `assessments enabled` | yes | sudo spctl --master-enable | Gatekeeper blocks unsigned or unnotarized software from running. | [how-to](https://support.apple.com/en-us/HT202491) · [source](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/AboutCS/AboutCS.html) | owner |
-| SEC-04 | P1 | App firewall on | `socketfilterfw --getglobalstate` | `enabled (State = 1)` | yes | sudo socketfilterfw --setglobalstate on | The application firewall filters inbound network connections. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://developer.apple.com/documentation/network) | owner |
-| SEC-05 | P2 | Firewall stealth mode | `socketfilterfw --getstealthmode` | `enabled` | yes | sudo socketfilterfw --setstealthmode on | Stealth mode makes the Mac not answer network probes at all. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://developer.apple.com/documentation/network/) | owner |
-| SEC-06 | P2 | No orphaned firewall path rule (see §5.1) | `socketfilterfw --listapps` pipeline in §5.1 | none outside the state allowlist | yes | Remove stale app rules: socketfilterfw --remove <path>, one per orphan. | Rules for uninstalled apps are dead weight and hide real drift. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://developer.apple.com/documentation/security/) | owner |
+| SEC-04 | P1 | App firewall on | `/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate` | `enabled (State = 1)` | yes | sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate on | The application firewall filters inbound network connections. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://developer.apple.com/documentation/network) | owner |
+| SEC-05 | P2 | Firewall stealth mode | `/usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode` | `enabled` | yes | sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setstealthmode on | Stealth mode makes the Mac not answer network probes at all. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://developer.apple.com/documentation/network/) | owner |
+| SEC-06 | P2 | No orphaned firewall path rule (see §5.1) | `socketfilterfw --listapps` pipeline in §5.1 | none outside the state allowlist | yes | Remove stale app rules: sudo /usr/libexec/ApplicationFirewall/socketfilterfw --remove <path>, one per orphan. | Rules for uninstalled apps are dead weight and hide real drift. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://developer.apple.com/documentation/security/) | owner |
 | SEC-07 | P2 | Guest account off | `defaults read /Library/Preferences/com.apple.loginwindow GuestEnabled` | `0` | yes | sudo defaults write /Library/Preferences/com.apple.loginwindow GuestEnabled -bool false | A guest account is an unauthenticated way into the machine. | [how-to](https://support.apple.com/en-us/HT204899) · [source](https://ss64.com/mac/defaults.html) | owner |
 | SEC-08 | P1 | No autologin | same domain, key `autoLoginUser` | key absent | yes | sudo defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser | Autologin leaves a fully unlocked session at every boot. | [how-to](https://ss64.com/mac/defaults.html) · [source](https://support.apple.com/en-us/HT204899) | owner |
 | SEC-09 | P1 | No unexpected remote listener | `lsof -nP -iTCP -sTCP:LISTEN` | only allowlist from state | yes | Kill or firewall the unexpected listener; add to the state allowlist if expected. | A listener on 0.0.0.0 is reachable from the whole network. | [how-to](https://www.launchd.info) · [source](https://man.openbsd.org/) | owner |
@@ -602,6 +606,12 @@ Still open:
    forever, they are small and they are the audit trail.)
 
 ### 14. Changelog of this checklist
+
+- 2026-11-29 — SEC-04/SEC-05/SEC-06: the Command and Recommendation cells now
+  carry the full path `/usr/libexec/ApplicationFirewall/socketfilterfw`. No bare
+  `socketfilterfw` exists on `PATH`, so the old text failed with "command not
+  found" when pasted (owner report). The emitted rows print the same path, and
+  §5 gained the rule that commands must be copy-pasteable.
 
 | Date | Change | Provenance |
 |---|---|------|---|

@@ -76,14 +76,14 @@ fi
 FW=/usr/libexec/ApplicationFirewall/socketfilterfw
 if [ -x "$FW" ]; then
   if "$FW" --getglobalstate 2>/dev/null | grep -qi "enabled"; then
-    emit SEC-04 pass "enabled" "enabled" "socketfilterfw --getglobalstate"
+    emit SEC-04 pass "enabled" "enabled" "$FW --getglobalstate"
   else
-    emit SEC-04 fail "disabled" "enabled" "sudo socketfilterfw --setglobalstate on"
+    emit SEC-04 fail "disabled" "enabled" "sudo $FW --setglobalstate on"
   fi
   if "$FW" --getstealthmode 2>/dev/null | grep -qi "enabled"; then
     emit SEC-05 pass "enabled" "enabled" "stealth mode on"
   else
-    emit SEC-05 warn "disabled" "enabled" "sudo socketfilterfw --setstealthmode on"
+    emit SEC-05 warn "disabled" "enabled" "sudo $FW --setstealthmode on"
   fi
   # Orphaned path rules. Traps documented in docs/daily-agent.md §5.1:
   # trailing space per line, %20 encoding, ephemeral paths.
@@ -105,7 +105,7 @@ if [ -x "$FW" ]; then
     emit SEC-06 warn "$n_orphans" "0" "orphaned: $(printf '%s' "$orphans" | tr '\n' ';')"
   fi
 else
-  unverified SEC-06 "socketfilterfw missing" "ls /usr/libexec/ApplicationFirewall"
+  unverified SEC-06 "$FW missing" "ls /usr/libexec/ApplicationFirewall"
 fi
 
 guest=$(defaults read /Library/Preferences/com.apple.loginwindow GuestEnabled 2>/dev/null || echo "0")
