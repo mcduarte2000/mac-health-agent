@@ -12,9 +12,13 @@
 # Stage 2 is tuned for cost, because it runs unattended:
 #   All stage-2 knobs can also live in config.json (see config.example.json, section
 #   "agent"): env var > config.json > built-in default. MYMAC_AGENT_MODEL etc. still win.
-#   MYMAC_AGENT_THINKING  thinking level, default "low" — reasoning tokens are the
-#                         single biggest lever on a bounded analysis task
-#   MYMAC_AGENT_TOOLS     tools it may use, default "read_file write_file bash web_search".
+#   MYMAC_AGENT_THINKING  thinking level, default "off". Reasoning tokens are the
+#                         biggest lever on a bounded task, and this model accepts
+#                         only off|high — "low" is refused with HTTP 400
+#   MYMAC_AGENT_TOOLS     tools it may use, default "read_file write_file bash
+#                         connector_web_search_web_search". A name the build does not
+#                         expose is dropped with a warning, so the agent believes it
+#                         has a capability it does not have
 #                         Tool schemas are sent on every request, so a short list is a
 #                         direct input-token saving; it also keeps skills, subagents,
 #                         cron and ask-user-question out of an unattended run.
@@ -40,8 +44,8 @@ skip_agent=0
 
 # Precedence for every knob: environment variable > config.json > built-in default.
 AGENT_MODEL="${MYMAC_AGENT_MODEL:-$(cfg '.agent.model' 'mistral-medium-3.5')}"
-AGENT_THINKING="${MYMAC_AGENT_THINKING:-$(cfg '.agent.thinking' 'low')}"
-AGENT_TOOLS_DEFAULT="$(cfg '.agent.tools | join(" ")' 'read_file write_file bash web_search')"
+AGENT_THINKING="${MYMAC_AGENT_THINKING:-$(cfg '.agent.thinking' 'off')}"
+AGENT_TOOLS_DEFAULT="$(cfg '.agent.tools | join(" ")' 'read_file write_file bash connector_web_search_web_search')"
 AGENT_MAX_TURNS="${MYMAC_AGENT_MAX_TURNS:-$(cfg '.agent.maxTurns' 12)}"
 AGENT_MAX_TOKENS="${MYMAC_AGENT_MAX_TOKENS:-$(cfg '.agent.maxTokens' 60000)}"
 AGENT_TIME_LIMIT="$(cfg '.agent.timeLimitSec' 900)"

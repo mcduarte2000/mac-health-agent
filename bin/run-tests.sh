@@ -837,6 +837,31 @@ grep -q 'schedule.sh' bin/scheduled-run.sh || o=0   # the wrapper asks before ru
 rm -rf "$d40"
 if [ "$o" = 1 ]; then ok "$t"; else bad "$t" "plist or dry-run contract broken"; fi
 
+# T-41 stage-2 defaults must be arguments the CLI accepts. `low` thinking is
+# rejected with HTTP 400 by mistral-medium and `web_search` is not a tool name in
+# this build — either one silently kills every unattended run.
+t="T-41 stage-2 defaults are accepted by the CLI (thinking + tool names)"
+o=1
+# the shipped default thinking, as written in the fallback of the cfg call
+dr_th=$(grep -o "'\.agent\.thinking' '[a-z]*'" bin/daily-run.sh |
+        awk '{print $2}' | tr -d "'" | head -1)
+[ -n "$dr_th" ] || o=0
+case "$dr_th" in off|high) : ;; *) o=0 ;; esac
+cfg_th=$(jq -r '.agent.thinking // "missing"' config.example.json 2>/dev/null)
+case "$cfg_th" in off|high) : ;; *) o=0 ;; esac
+[ "$dr_th" = "$cfg_th" ] || o=0
+# a tool allowlist entry must not be a bare legacy name this build drops
+tools=$(jq -r '.agent.tools[]? // empty' config.example.json 2>/dev/null)
+printf '%s\n' "$tools" | grep -qx 'web_search' && o=0
+printf '%s' "$tools" | grep -q 'connector_web_search_web_search' || o=0
+# and the docs must state the constraint, not just carry the value
+grep -q 'only accepts `off` or `high`' docs/daily-agent.md || o=0
+if [ "$o" = 1 ]; then
+  ok "$t"
+else
+  bad "$t" "thinking='$dr_th'/'$cfg_th' tools='$(printf '%s' "$tools" | tr '\n' ' ')'"
+fi
+
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then
   t="T-11 fresh clone: daily-check + status-report + --accept all work"

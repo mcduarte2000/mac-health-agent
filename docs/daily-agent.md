@@ -564,8 +564,8 @@ single run needs no file edit:
 | Variable | Default | Why |
 |---|---|------|---|
 | `MYMAC_AGENT_MODEL` | `mistral-medium-3.5` (verified to resolve here) | the daily analysis must not inherit the interactive default — that is `mistral-large-4-0` since 2026-11-28; list aliases with `/model` inside a session |
-| `MYMAC_AGENT_THINKING` | `low` | reasoning tokens dominate a cheap run; `--thinking` is a supported flag |
-| `MYMAC_AGENT_TOOLS` | `read_file write_file bash web_search` | tool schemas are resent on every request, so the allowlist is a direct input-token saving — and it keeps skills, subagents, cron and `ask_user_question` out of an unattended run |
+| `MYMAC_AGENT_THINKING` | `off` | reasoning tokens dominate a cheap run — and `mistral-medium-3.5` only accepts `off` or `high`: `low` is refused with HTTP 400 before any work starts, which broke every unattended run |
+| `MYMAC_AGENT_TOOLS` | `read_file write_file bash connector_web_search_web_search` | tool schemas are resent on every request, so the allowlist is a direct input-token saving — and it keeps skills, subagents, cron and `ask_user_question` out of an unattended run. A name the build does not expose is dropped with a warning, so the agent believed it had a search tool it did not have |
 | `MYMAC_AGENT_MAX_TURNS` | `12` | the first attempt died at the turn limit while still triaging |
 | `MYMAC_AGENT_MAX_TOKENS` | `60000` | cumulative run budget; exhaustion exits non-zero and the wrapper sends one P1 |
 
@@ -607,7 +607,8 @@ Still open:
 1. **Delivery time** — 08:00 local, or on first wake after 08:00?
 2. ~~Tool restriction~~ **answered 2026-11-28:** the tool names are confirmed
    and the unrestricted default is gone — stage 2 runs with `--enabled-tools
-   read_file write_file bash web_search`. What remains open is only whether
+   read_file write_file bash connector_web_search_web_search`. What
+   remains open is only whether
    `--approval-policy auto-approve` is acceptable for an unattended run, given
    the prompt forbids `sudo` and writes are confined to `reports/`, `state/` and
    `logs/`.
@@ -621,6 +622,18 @@ Still open:
    forever, they are small and they are the audit trail.)
 
 ### 14. Changelog of this checklist
+
+- 2026-11-29 — **Stage 2 could not run at all.** The shipped defaults were
+  `--thinking low` with `mistral-medium-3.5`, which rejects that level with
+  HTTP 400 (`supported values: high, none`), and `--enabled-tools web_search`,
+  a name this Vibe build does not expose — it is
+  `connector_web_search_web_search`, and the bogus one was dropped with a
+  warning, so the analysis believed it could search when it could not. Both
+  defaults are now `off` and the real tool name, verified against the CLI
+  (the model normalises to `mistral-medium-latest`, whose levels are
+  `off|high`; `none` is accepted but warns). Found by the owner running menu
+  10 for the first time; `state/last-run.json` recorded `failed`, which is
+  exactly what the hourly tick needed in order to retry.
 
 - 2026-11-29 — **§12 is implemented, not aspirational.** The section
   documented a `StartCalendarInterval` job that was never installed, under

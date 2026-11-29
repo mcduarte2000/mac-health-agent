@@ -42,7 +42,7 @@ bin/
   allowlist.sh       the three allowlists (listeners/agents/doctors) + bless/show/diff (CFG-04)
   schedule.sh        launchd job: install/remove/status/due (hourly tick)
   scheduled-run.sh   the job entry point: runs daily-run.sh only when due
-  run-tests.sh       regression suite T-01…T-40 + T-29b (docs/tests.md)
+  run-tests.sh       regression suite T-01…T-41 + T-29b (docs/tests.md)
   release.sh         phased release: --preflight / --propose / --execute (owner-gated)
   notify.sh          one macOS notification
   lib-config.sh      config loader: env var > config.json > default

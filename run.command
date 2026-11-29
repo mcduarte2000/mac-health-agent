@@ -126,7 +126,8 @@ run_schedule() {          # $1 = optional: daily|weekly|monthly|remove|status
   hr
   "$BIN/schedule.sh" status
   hr
-  printf '  (s)tatus repeat / (d)aily / (w)eekly / (m)onthly / (r)emove / [Enter] done: '
+  echo "  Install or change the automatic run:"
+  printf '    (d)aily / (w)eekly / (m)onthly — or (r)emove it / [Enter] leave as is: '
   local _p
   read -r _p || return 0
   case "$_p" in
@@ -410,13 +411,22 @@ main_menu() {
     echo "   7) Open the HTML index — one page linking every report and doc"
     echo "   8) Help — read the README: install, menu, configuration, retention"
     echo
+    _sched=$(bash "$BIN/schedule.sh" status 2>/dev/null || true)
+    _speriod=$(printf '%s\n' "$_sched" | awk '/^period +/{print $2}')
+    _sloaded=$(printf '%s\n' "$_sched" | awk '/^loaded +/{print $2}')
+    [ -n "$_speriod" ] || _speriod=daily
+    if [ "$_sloaded" = "yes" ]; then
+      _sstate="$_speriod, installed"
+    else
+      _sstate="NOT installed"
+    fi
     echo "  ADMIN — machine maintenance"
     echo "   9) Raw health checks, every check printed (~20 s)"
     echo "  10) Full daily run — checks + Vibe analysis (~15 min, token-bounded)"
     echo "  11) Test notification"
-    echo "  12) Requirements check / first-run setup (install.sh)"
+    echo "  12) Requirements check — tools and first-run setup (install.sh, not the schedule)"
     echo "  13) Prune old reports now (GFS: daily/weekly/monthly, yearly kept forever)"
-    echo "  14) Automatic run — daily/weekly/monthly (launchd), status or remove"
+    echo "  14) INSTALL the automatic run — now: $_sstate  (daily/weekly/monthly, status, remove)"
     echo
     echo "  DEVELOPER — working on the agent itself"
     echo "  15) Regression tests (read-only / temp clones, ~30 s)"

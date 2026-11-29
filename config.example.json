@@ -31,15 +31,17 @@
   "agent": {
     "_comment": "Stage 2: bin/daily-run.sh, the unattended Vibe analysis. Each key maps to a MYMAC_* environment variable, and the environment variable wins. Do not set model to your interactive model: the daily analysis must stay cheap.",
     "model": "mistral-medium-3.5",
-    "thinking": "low",
+    "thinking": "off",
+    "_comment_thinking": "off or high for mistral-medium-3.5 — anything else (low, medium) is refused with HTTP 400, which silently breaks every unattended run.",
     "tools": [
       "read_file",
       "write_file",
       "bash",
-      "web_search"
+      "connector_web_search_web_search"
     ],
-    "_comment_tools": "Tool allowlist passed as repeated --enabled-tools flags. Fewer tool schemas in the prompt means fewer input tokens on every request.",
+    "_comment_tools": "Tool allowlist passed as repeated --enabled-tools flags. Fewer tool schemas in the prompt means fewer input tokens on every request. Names must be ones this Vibe build exposes: web_search was silently dropped (it is connector_web_search_web_search here), so the agent believed it could search and could not.",
     "maxTurns": 12,
+    "_comment_maxTurns": "Hard stop on agent turns; the first attempt died at the limit while still triaging.",
     "maxTokens": 60000,
     "timeLimitSec": 900,
     "skipAgent": false,

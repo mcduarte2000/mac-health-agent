@@ -59,7 +59,7 @@ Four constraints drove every decision:
 | Site builder | `bin/build-html.sh` | Builds `html/`: `index.html`, one page per tracked doc, the stage-2 report pages; skips `local/` and `local.example/` | `bin/render-md.sh`, `git ls-files` |
 | Help | `bin/help.sh` | Builds `html/` and opens it (menu option 7); renders a single file on request | `bin/build-html.sh` |
 | Markdown renderer | `bin/render-md.sh` | .md → single-file .html: headings + nav, lists, code, tables, link map to the other pages, back-link to the index, palette (auto = hour of the render) with the top-right CSS-only toggle, no JavaScript | python3 |
-| Tests | `bin/run-tests.sh` | regression suite T-01…T-40 (+ T-29b), read-only or temp-clone only | bash 3.2, `jq`, `git`, python3 |
+| Tests | `bin/run-tests.sh` | regression suite T-01…T-41 (+ T-29b), read-only or temp-clone only | bash 3.2, `jq`, `git`, python3 |
 | Release | `bin/release.sh` | phased, owner-gated release: --preflight / --propose / --execute | bash 3.2, `git`, `gh` |
 | Installer | `install.sh` | requirements check + local setup + quick tests; `--check` read-only | bash 3.2 |
 | Contributing | `CONTRIBUTING.md` | dev setup, the check contract, tests, releases, PR rules | — |
@@ -171,7 +171,7 @@ and exits 1 on invalid JSON. Sections: `sofa`, `checks`, `report`, `agent`,
 ```text
 vibe --prompt-file prompts/daily-agent.md --workdir <repo> --trust
      --output text --approval-policy auto-approve
-     --thinking low --model mistral-medium-3.5
+     --thinking off --model mistral-medium-3.5
      --max-turns 12 --max-tokens 60000 --time-limit 900
      --enabled-tools read_file --enabled-tools write_file
      --enabled-tools bash --enabled-tools web_search
@@ -183,7 +183,7 @@ Why each knob exists:
 |---|---|---|
 | `--approval-policy auto-approve` | required | nobody is there to answer a prompt; mitigated by the prompt's no-sudo rule and write confinement |
 | `--model` | `mistral-medium-3.5` | the daily analysis must not inherit the interactive model (`MYMAC_AGENT_MODEL` overrides) |
-| `--thinking` | `low` | reasoning tokens dominate a cheap run |
+| `--thinking` | `off` | reasoning tokens dominate a cheap run, and this model accepts only off or high (`low` → HTTP 400) |
 | `--enabled-tools` | 4 tools | tool schemas are resent per request — a direct input-token saving — and it keeps skills, subagents, cron and `ask_user_question` out of an unattended run |
 | `--max-turns` / `--max-tokens` / `--time-limit` | 12 / 60 000 / 900 s | hard budgets; exhaustion exits non-zero and the runner sends one P1 |
 
