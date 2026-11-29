@@ -6,8 +6,8 @@ throwaway copy of the tree (`mktemp`), so no real `state/`, `reports/` or
 `config.json` is touched by a test.
 
 ```bash
-bin/run-tests.sh           # full suite, ~25 s (includes one real stage-1 run in a temp clone)
-bin/run-tests.sh --quick   # skip the slow fresh-clone test, ~5 s
+bin/run-tests.sh           # full suite, ~30 s (includes one real stage-1 run in a temp clone)
+bin/run-tests.sh --quick   # skip the slow fresh-clone test, ~10 s
 ./run.command tests        # same, from the menu
 ```
 
@@ -47,6 +47,8 @@ to `bin/`, `run.command`, `docs/daily-agent.md` §5 or `config.example.json`.
 | T-26 | `--quiet` prints exactly one line | `bin/status-report.sh --no-refresh --quiet` → one `reports/status-<stamp>.md` line that exists (REQ-RPT-06); `run.command vibe` turns it into an @-mention with `[ -f "$md" ]`, so a second path broke that flow |
 | T-27 | Every tracked .md follows the documentation style (AGENTS.md; Google Markdown guide) | python lint over `git ls-files '*.md'`: exactly one H1, blank line before headings, prose ≤ 80 cols (links/tables/headings/code exempt), fenced code with language, no trailing whitespace, real ordered-list numbering |
 | T-28 | No machine-specific data in tracked files | python lint over `git ls-files`: account home paths (`/Users/<name>` except placeholders), the live hostname and account name, private LAN IPs, private-repo references (literals split so the test never matches itself) |
+| T-29 | GFS retention keeps one snapshot per year forever | 28-file fixture in a temp dir, `bin/retention.sh --now 2026-11-20-1200 --daily 14 --weekly 8 --monthly 12`: 6 files deleted (checks Nov 2–6, `report-2025-03-10`), the weekly/monthly/yearly representatives kept, `latest.*` and `help.html` untouched, `--dry-run` deletes nothing, a second run deletes 0 |
+| T-30 | The help book renders and the report links to it | `bin/help.sh --render-only --print-path` → one H1, ≥ 8 H2 sections, a `<table>`, `id="quick-start"`, no `<script`; a fixture markdown through `bin/report-html.sh` must contain `href="help.html"` (the link that makes the report self-documenting) |
 
 ## Adding a test
 
@@ -58,9 +60,9 @@ to `bin/`, `run.command`, `docs/daily-agent.md` §5 or `config.example.json`.
    `docs/daily-agent.md` instead.
 1. Run the full suite; commit the doc and the script together.
 
-## How the audit locks (T-19…T-22) work
+## How the audit locks (T-19…T-25) work
 
-T-19…T-22 do not re-implement a check's logic — that would drift from the real
+T-19…T-25 do not re-implement a check's logic — that would drift from the real
 code. They extract the **actual block** from `bin/daily-check.sh` (anchored on
 its first and last line) and run it with stubbed commands (`csrutil`,
 `defaults`) or a throwaway `HOME`. Consequences:
@@ -89,3 +91,7 @@ its first and last line) and run it with stubbed commands (`csrutil`,
 - T-22 recounts the real `/Library` surfaces with `find` while the check itself
   uses `ls -1`; the two agree unless a filename contains a newline
   (pathological, ignored).
+- T-09 needs a status page on disk, and its `CHANGED SINCE` assertion needs a
+  second `reports/checks-*.json` to compare against. On a machine with a single
+  stage-1 run that one assertion is skipped, not faked — the rest of T-09 still
+  runs. Run `bin/status-report.sh` twice on a fresh install to exercise it.

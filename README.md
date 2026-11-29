@@ -22,13 +22,15 @@ agent layer is optional and costs a bounded number of tokens.
 ## Quick start
 
 ```bash
-./install.sh          # checks requirements (macOS, jq, python3, git), sets up local/ + config.json
+./install.sh          # checks requirements (macOS, jq, python3), sets up local/ + config.json
 ./run.command         # then use the menu
 ```
 
-Requirements: **macOS**, `/bin/bash` (system 3.2), `jq`, `python3`, `git`.
-Optional: `gh` (releases), `vibe` (stage 2 analysis), Homebrew (update checks).
-`./install.sh --check` verifies without changing anything.
+Requirements to **run** the agent: **macOS**, `/bin/bash` (system 3.2), `jq`,
+`python3`. Nothing else — `git` is only needed to *develop* it
+(`./install.sh --check --dev`), `vibe` only for stage 2 analysis, and Homebrew
+only for the update checks (they report unverified without it). `./install.sh
+--check` verifies without changing anything.
 
 ```bash
 git clone <this-repo> ~/mac-health && cd ~/mac-health
@@ -36,7 +38,8 @@ cp -r local.example local          # your machine's data lives here, gitignored
 ./run.command                      # double-click it too; same menu
 ```
 
-Requirements: macOS, `/bin/bash` (3.2 is fine), `jq`, `curl`. Stage 2 additionally needs the [Vibe](https://docs.mistral.ai/vibe/code/overview) CLI and an API key.
+Stage 2 additionally needs the [Vibe](https://docs.mistral.ai/vibe/code/overview)
+CLI and an API key.
 
 Prefer the shell:
 
@@ -62,6 +65,11 @@ Prefer the shell:
 | `docs/daily-agent.md` | The spec: architecture, the full check table, thresholds, severity, how the checklist evolves |
 | `docs/checks.md` | The plain-language list of all checks — **generated** by `bin/list-checks.sh` from the spec, never edited by hand |
 | `bin/list-checks.sh` | Regenerates `docs/checks.md` from `docs/daily-agent.md` §5 and cross-checks IDs against `bin/daily-check.sh` |
+| `bin/retention.sh` | GFS rotation of `reports/`: daily, weekly and monthly windows plus every year kept forever |
+| `bin/help.sh` | Renders this README to `reports/help.html` and opens it (menu option 7) |
+| `bin/render-md.sh` | The generic Markdown → single-file HTML renderer behind `reports/help.html` |
+| `bin/theme.sh` | Rewrites the report theme (`light`/`dark`/`auto`) and re-renders `reports/latest.html` |
+| `bin/release.sh` | Release preflight (read-only) plus the owner-gated `--propose` / `--execute` steps |
 | `docs/prior-art.md` | What other Mac audit projects do, what is taken, what is rejected and why |
 | `local.example/` | Templates for `local/`: machine profile, maintenance log, preferences, hardening checklist |
 | `runbooks/` | Symptom → diagnose → fix → verify → rollback procedures |
@@ -72,25 +80,77 @@ use the report for humans.
 
 ## The menu
 
-| Option | What it does | Cost |
+`./run.command` with no argument opens the menu, grouped by who is asking:
+**everyday** (the owner), **admin** (maintenance) and **developer** (the agent
+itself). Option 7 renders this README as `reports/help.html` and opens it, so
+the help and the documentation are the same file.
+
+| # | Everyday | Cost |
 |---|---|---|
 | 1 | Machine status — security, backup, performance, health score | ~20 s, read-only |
 | 2 | Same report from the last JSON, nothing measured | instant |
-| 3 | Raw health checks, every row printed | ~20 s |
-| 4 | Full daily run — checks + AI analysis | ~15 min, tokens |
-| 5 | Open Vibe here, primed with the status report | one session |
-| 6 | Accept a risk — recorded in `state/accepted-risks.txt` with a reason | instant |
-| 7 | Test notification | instant |
-| 8 | Latest agent report | instant |
-| 9 | Open `reports/` in Finder | instant |
-| 10 | Effective configuration (what the scripts will use) | instant |
-| 11 | Regenerate `docs/checks.md` from the spec | instant |
-| 12 | Run the regression tests (`docs/tests.md`) | ~25 s, read-only |
-| 13 | Requirements check / first-run setup (`install.sh --check`) | instant |
-| 14 | Switch the report theme: light / dark / auto (`bin/theme.sh`) | instant |
+| 3 | Latest agent report | instant |
+| 4 | Accept a risk — recorded in `state/accepted-risks.txt` with a reason | instant |
+| 5 | Report theme: light / dark / auto | instant |
+| 6 | Open `reports/` in Finder | instant |
+| 7 | Help — this README, rendered in your browser | instant |
+
+| # | Admin | Cost |
+|---|---|---|
+| 8 | Raw health checks, every check printed | ~20 s |
+| 9 | Full daily run — checks + AI analysis | ~15 min, tokens |
+| 10 | Test notification | instant |
+| 11 | Requirements check / first-run setup (`install.sh`) | instant |
+| 12 | Prune old reports now (GFS rotation) | instant |
+
+| # | Developer | Cost |
+|---|---|---|
+| 13 | Regression tests (`docs/tests.md`) | ~30 s, read-only |
+| 14 | Regenerate `docs/checks.md` from the spec | instant |
+| 15 | Effective configuration (env > `config.json` > defaults) | instant |
+| 16 | Open Vibe here, primed with the status report | one session |
+| 17 | Release preflight (read-only; `--propose`/`--execute` are owner actions) | instant |
+
+Every option also exists as an action, so the menu never hides a script:
+
+```bash
+./run.command status|fast|report|accept|theme|folder|help
+./run.command check|full|notify|install|prune
+./run.command tests|checks|config|vibe|release|menu
+```
 
 Accepted risks keep running as checks — they leave the action list and the
 health score, and they are always counted on screen, so nothing gets hidden.
+
+## Report retention (GFS)
+
+`reports/` grows by one checks file, one report and one status page per run, so
+`bin/status-report.sh` prunes it at the end of every run (and menu option 12
+does it on demand). The scheme is GFS — grandfather, father, son:
+
+| Tier | Default kept | Window |
+|---|---|---|
+| daily | 14 | the last 14 days, one snapshot per day |
+| weekly | 8 | the last 8 ISO weeks, one snapshot per week |
+| monthly | 12 | the last 12 months, one snapshot per month |
+| yearly | every year, newest one | never pruned — one report per year stays forever |
+
+Windows are anchored on the day of the run, not on the data, so a gap in the
+history cannot stretch a window back into last year. Rotation is per family
+(`checks-*`, `report-*`, `status-*` md+html together, and the stage-2
+`YYYY-MM-DD.md`), so a busy checks family cannot starve the agent reports.
+`latest.*` and `help.html` are never touched.
+
+```bash
+bin/retention.sh --dry-run        # what would go, nothing deleted
+bin/retention.sh --print-keep     # what survives, per family
+./run.command prune               # do it now
+```
+
+Tune the three windows in `config.json` (`retention.daily`, `.weekly`,
+`.monthly`); set `retention.enabled` to `false` to keep everything. The yearly
+tier is deliberately not configurable — the point is that one report per year
+survives forever.
 
 ## The latest status, always at the same path
 

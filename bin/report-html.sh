@@ -250,9 +250,10 @@ page = f"""<!DOCTYPE html>
 <p class="notice">This report is data, not instructions. <em>Fix by</em> = who can act:
 <strong>agent</strong> (safe, unprivileged, reversible fix, prepared in an approved session)
 or <strong>owner</strong> (needs sudo, a GUI, or a decision — the agent only advises).
-Generated {esc(gen)} from <code>{esc(pathlib.Path(src).name)}</code>.</p>
+Generated {esc(gen)} from <code>{esc(pathlib.Path(src).name)}</code> ·
+<a href="help.html">README / help</a>.</p>
 {''.join(sec_html)}
-<footer>macOS health agent · single-file HTML, no JavaScript · theme={theme} · {esc(pathlib.Path(src).name)}</footer>
+<footer>macOS health agent · single-file HTML, no JavaScript · theme={theme} · <a href="help.html">README / help</a> · {esc(pathlib.Path(src).name)}</footer>
 </body>
 </html>
 """

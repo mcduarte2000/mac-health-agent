@@ -165,12 +165,15 @@ docs/prior-art.md      # what other Mac-audit projects do, what is taken or reje
 docs/releases.md       # release policy (vMAJOR.MINOR.BUGFIX + date), process, register
 bin/list-checks.sh     # regenerates docs/checks.md + cross-checks IDs vs bin/daily-check.sh
 bin/report-html.sh     # status .md → single-file .html (no JavaScript)
-bin/run-tests.sh       # regression suite T-01…T-28 (docs/tests.md) — read-only/temp-clone
+bin/run-tests.sh       # regression suite T-01…T-30 (docs/tests.md) — read-only/temp-clone
 bin/release.sh         # phased release: --preflight/--propose/--execute (owner-gated, docs/releases.md)
 CONTRIBUTING.md        # dev setup, check contract, tests, release, PR rules
 ATTRIBUTIONS.md        # external projects/data sources we drew from + licenses
 install.sh             # requirements check + first-run setup (--check is read-only)
 bin/theme.sh           # re-render reports/latest.html in light/dark/auto (no JS)
+bin/retention.sh       # GFS rotation of reports/: daily/weekly/monthly, every year kept forever
+bin/help.sh            # renders README.md → reports/help.html (menu option 7)
+bin/render-md.sh       # generic .md → single-file .html behind reports/help.html
 docs/tests.md          # the regression suite contract
 docs/bug-history.md    # every corrected bug: symptom, cause, fix, verification
 LICENSE                # MIT — Copyright (c) 2026 Miguel Duarte

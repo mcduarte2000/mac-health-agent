@@ -242,6 +242,9 @@ regenerates them after stage 1, so the latest status always has the same path.
 | REQ-RPT-07 | Ubiquitous | The action list shall carry each finding's severity and the verification command taken from the checklist spec. |
 | REQ-RPT-08 | State-driven | WHILE `local/hardening-and-maintenance.md` exists, THE report SHALL print its checkbox progress per phase; otherwise it SHALL say the checklist is absent. |
 | REQ-RPT-09 | Ubiquitous | The report shall use the stage-1 exit-code contract, counting accepted risks as neither warn nor fail. |
+| REQ-RPT-22 | Ubiquitous | The report SHALL end by applying GFS retention to `reports/`: it SHALL keep the newest snapshot of each of the last 14 days, the last 8 ISO weeks and the last 12 months, and SHALL never delete the newest snapshot of any year present — so one report per year survives forever. Windows SHALL be counted back from the day of the run, not from the data, and selection SHALL be per family (`checks-*`, `report-*`, `status-*` md+html as one unit, `YYYY-MM-DD.md`). `latest.*` and `help.html` SHALL never be deleted. A retention failure SHALL NOT fail the report. |
+| REQ-RPT-23 | Ubiquitous | The agent SHALL render `README.md` to a single-file, JavaScript-free `reports/help.html` before writing the report, and the report SHALL link to it (`href="help.html"`) so the finding and its documentation are one click apart. |
+| REQ-RPT-24 | Optional feature | WHERE `config.json` sets `retention.daily`, `.weekly` or `.monthly`, THE rotation SHALL use those window sizes; WHERE `retention.enabled` is `false`, THE report SHALL delete nothing. The yearly tier SHALL NOT be configurable. |
 
 **Acceptance criteria (Gherkin)**
 
@@ -278,6 +281,23 @@ Feature: Status report
     When bin/daily-run.sh --no-agent runs
     Then reports/latest.md and reports/latest.html are newer than before the run
     And the exit code is still the stage-1 code
+
+  Scenario: Retention keeps a report per year forever
+    Given reports/ holds checks files from 2024, 2025 and every day of November 2026
+    When bin/retention.sh --now 2026-11-20-1200 --daily 14 --weekly 8 runs
+    Then the newest file of 2024, of 2025 and of 2026 still exists
+    And the daily window keeps one snapshot per day for the last 14 days
+    And reports/latest.* and reports/help.html are untouched
+
+  Scenario: A dry run deletes nothing
+    When bin/retention.sh --dry-run runs
+    Then it prints what would be deleted
+    And the number of files in reports/ is unchanged
+
+  Scenario: The report is one click from its documentation
+    When bin/status-report.sh writes reports/latest.html
+    Then reports/help.html exists and contains no "<script"
+    And reports/latest.html contains href="help.html"
 ```
 
 ---
@@ -542,7 +562,7 @@ Feature: Single language
 **User story:** As the owner, I want one command that proves the agent still
 works after any change, so that a fix never silently regresses.
 
-**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-28):
+**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-30):
 syntax of every script, spec↔stage-1 drift, `docs/checks.md` freshness, launcher
 CLI contract, config precedence, gitignore coverage, secret scan, report
 artifacts, stage-1 JSON schema, and a fresh-clone end-to-end run in a temp copy,
@@ -749,18 +769,20 @@ Feature: Release script
 what the agent needs, sets up the local files, and proves everything works, so
 that I am running in minutes without reading the docs.
 
-**Summary:** `install.sh` checks macOS + required tools (`jq`, `python3`, `git`;
-optional `gh`, `vibe`, Homebrew), creates `local/` and `config.json` from the
-examples if absent, `chmod +x` the scripts, and finishes with `bin/run-tests.sh
---quick`. `--check` is read-only; `--install-missing` runs `brew install` for
-missing required tools only because the owner passed the flag — the script
-itself never pipes curl into bash.
+**Summary:** `install.sh` checks what a user needs — macOS, `jq`, `python3`
+(`git` is a *developer* requirement, added by `--dev`; `gh`, `vibe` and Homebrew
+are optional) — creates `local/` and `config.json` from the examples if absent,
+`chmod +x` the scripts, and finishes with `bin/run-tests.sh --quick`. `--check`
+is read-only; `--install-missing` runs `brew install` for the missing *user*
+tools only because the owner passed the flag — the script itself never pipes
+curl into bash.
 
 **Requirements (EARS)**
 
 | ID | Type | Requirement |
 |---|---|---|
-| REQ-INS-01 | Ubiquitous | The installer SHALL verify Darwin, `jq`, `python3`, `git` and SHALL exit 1 listing any still missing. |
+| REQ-INS-01 | Ubiquitous | The installer SHALL verify Darwin, `jq` and `python3` — the tools a *user* needs to run the agent — and SHALL exit 1 listing any still missing. |
+| REQ-INS-06 | Optional feature | WHERE `--dev` is given, THE installer SHALL additionally require `git` (needed only to develop the agent). Without `--dev` the absence of `git` SHALL be reported as information, never as a failure. |
 | REQ-INS-02 | State-driven | WHILE `local/` or `config.json` are absent, THE installer SHALL create them from `local.example/` / `config.example.json` (unless `--check`). |
 | REQ-INS-03 | Optional feature | WHERE `--install-missing` is given AND Homebrew is present, THE installer SHALL `brew install` the missing required tools; otherwise it SHALL print the exact commands for the owner. |
 | REQ-INS-04 | Unwanted behaviour | The installer SHALL NOT execute `curl … | bash`; it SHALL print the Homebrew installer command for the owner to run. |

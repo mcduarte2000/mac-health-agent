@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# install.sh — check (and optionally complete) the minimum requirements to run the
-# macOS health agent, then verify with the regression suite.
+# install.sh — check (and optionally complete) the requirements to run the macOS
+# health agent, then verify it works.
 #
-# Minimum requirements:
-#   required : macOS (Darwin), /bin/bash 3.2 (system), jq, python3, git
-#   optional : gh (releases), vibe (stage 2), Homebrew (to install the missing ones)
+# Requirements, by audience:
+#   the user  : macOS (Darwin), /bin/bash 3.2 (system), jq, python3
+#   developer : + git   (version stamps in the report, the whole regression suite)
+#   optional  : gh (releases), vibe (stage 2 analysis), Homebrew (installs the rest)
 #
 # What it does by default (safe, repo-local only):
 #   - checks the tools above and prints the exact owner command for any missing one
@@ -20,6 +21,7 @@
 # Usage:
 #   ./install.sh                  check + local setup + quick tests
 #   ./install.sh --check          check only, change nothing
+#   ./install.sh --dev            also require the developer tools (git)
 #   ./install.sh --install-missing   also `brew install` the missing required tools
 #                                     (requires Homebrew; you approve by passing the flag)
 # Exit: 0 all requirements met · 1 required tools still missing · 64 usage error
@@ -30,14 +32,20 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT" || exit 64
 
 MODE=setup
+AUDIENCE=user
 for arg in "$@"; do
   case "$arg" in
     --check) MODE=check ;;
     --install-missing) MODE=install ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
-    *) echo "usage: install.sh [--check | --install-missing]" >&2; exit 64 ;;
+    --dev) AUDIENCE=dev ;;
+    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+    *) echo "usage: install.sh [--check | --install-missing] [--dev]" >&2; exit 64 ;;
   esac
 done
+# The user needs jq and python3. git is a developer tool: it stamps the report with a
+# version and the regression suite uses it, but the reports generate fine without it.
+REQUIRED_USER="jq python3"
+REQUIRED_DEV="$REQUIRED_USER git"
 
 pass=0; fail=0
 ok()  { pass=$((pass+1)); printf '  PASS  %s\n' "$1"; }
@@ -49,7 +57,8 @@ if [ "$(uname -s)" = "Darwin" ]; then ok "macOS (Darwin $(uname -r))"; else bad 
 printf '  INFO  arch %s · shell %s\n' "$(uname -m)" "$(/bin/bash --version | head -1 | sed 's/.*version //;s/ .*//')"
 
 missing=""
-for t in jq python3 git; do
+[ "$AUDIENCE" = dev ] && REQUIRED="$REQUIRED_DEV" || REQUIRED="$REQUIRED_USER"
+for t in $REQUIRED; do
   if command -v "$t" >/dev/null 2>&1; then
     ok "required: $t ($(command -v "$t"))"
   else
@@ -57,6 +66,13 @@ for t in jq python3 git; do
     missing="$missing $t"
   fi
 done
+if [ "$AUDIENCE" = user ]; then
+  if command -v git >/dev/null 2>&1; then
+    printf '  INFO  git present — report version stamps and the regression suite work\n'
+  else
+    printf '  INFO  git absent — fine for running the agent; needed to develop it (--dev)\n'
+  fi
+fi
 for t in gh vibe brew; do
   if command -v "$t" >/dev/null 2>&1; then
     printf '  INFO  optional: %s present\n' "$t"
@@ -108,7 +124,7 @@ echo
 echo "install: $pass passed, $fail failed"
 # still-missing required tools decide the exit code
 still=""
-for t in jq python3 git; do command -v "$t" >/dev/null 2>&1 || still="$still $t"; done
+for t in $REQUIRED; do command -v "$t" >/dev/null 2>&1 || still="$still $t"; done
 if [ -n "$still" ]; then
   echo "required tools still missing:$still — see above" >&2
   exit 1

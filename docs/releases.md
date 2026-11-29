@@ -143,12 +143,12 @@ Bugfix only: the release tooling. No check, CLI, schema or config change.
 ### Fixed
 
 - `bin/release.sh` Phase 3 printed a false `FAIL commit — nothing to commit?`
-- `bin/list-checks.sh`: the generated `docs/checks.md` footer no longer
-  carries a date, so T-03 (generated file in sync with the spec) stops
-  failing every new day.
   when the owner had already committed the release entry in `docs/releases.md`;
   it now only commits when the file actually changed and reports PASS
   "already committed" otherwise (seen live while cutting v1.0.0).
+- `bin/list-checks.sh`: the generated `docs/checks.md` footer no longer
+  carries a date, so T-03 (generated file in sync with the spec) stops
+  failing every new day.
 
 ## Register
 

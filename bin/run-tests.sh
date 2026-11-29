@@ -77,7 +77,11 @@ hits=$(git grep -lE 'BEGIN [A-Z ]*PRIVATE KEY|op:///[A-Za-z0-9]|[0-9A-Fa-f]{8}-[
 [ "$hits" = 0 ] && ok "$t" || bad "$t" "$hits tracked files matched secret patterns"
 
 # T-09 status page: latest.md + latest.html exist, html has no <script>, exit contract
+# The CHANGED SINCE block only exists once a previous stage-1 run is on disk, so that one
+# assertion is skipped (not faked) on a machine with a single reports/checks-*.json.
 t="T-09 latest.md/latest.html are tables with headers + Fix by; HTML has zero <script>"
+havepair=0
+[ "$(ls reports/checks-*.json 2>/dev/null | wc -l | tr -d ' ')" -ge 2 ] && havepair=1
 if [ -f reports/latest.md ] && [ -f reports/latest.html ] && \
    ! grep -q '<script' reports/latest.html && \
    grep -q 'data, not instructions' reports/latest.html && \
@@ -87,7 +91,7 @@ if [ -f reports/latest.md ] && [ -f reports/latest.html ] && \
    awk -F'|' '{line=$0; gsub(/\\\|/,"@P@",line); n=split(line,a,"|"); if (line ~ /^\|/) { if (a[2] ~ / Status| Sev| ID| Phase| Group /) {hdr=n; next} if (hdr && n != hdr) bad=1 } } END {exit bad?1:0}' reports/latest.md && \
    [ "$(grep -n '^ACTIONS' reports/latest.md | cut -d: -f1)" -lt "$(grep -n '^SECURITY' reports/latest.md | cut -d: -f1)" ] 2>/dev/null && \
    awk '/^ACTIONS/{f=1; next} /^SECURITY/{f=0} f && /^\| ⚠/ {seen_warn=1} f && /^\| ✖/ && seen_warn {bad=1} END{exit (bad?1:0)}' reports/latest.md && \
-   grep -qE 'CHANGED SINCE [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}' reports/latest.md && \
+   { [ "$havepair" = 0 ] || grep -qE 'CHANGED SINCE [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}' reports/latest.md; } && \
    grep -q 'class="dash"' reports/latest.html; then   # no fixer on OK rows; uniform columns; ACTIONS first; readable date; dashboard
   ok "$t"
 else bad "$t" "run bin/status-report.sh first"; fi
@@ -442,6 +446,61 @@ out=$(git ls-files | python3 "$lintprog2")
 rc=$?
 rm -f "$lintprog2"
 [ "$rc" = 0 ] && ok "$t" || bad "$t" "$(printf '%s' "$out" | head -3)"
+
+# T-29 retention: GFS windows (daily/weekly/monthly) plus every year kept forever
+t="T-29 GFS retention keeps yearly snapshots forever"
+fx=$(mktemp -d -t ret) || exit 64
+makefx=$(mktemp -t retfx) || exit 64
+cat >"$makefx" <<'PYEOF'
+import datetime, os, sys
+d = sys.argv[1]
+day = datetime.date.fromisoformat('2026-11-01')
+for _ in range(20):
+    open(os.path.join(d, 'checks-%s-0800.json' % day), 'w').write('{}')
+    day += datetime.timedelta(days=1)
+for s in ('report-2025-03-10-0800.json', 'report-2025-11-02-0800.json',
+          'checks-2024-06-01-0800.json', '2026-11-19.md'):
+    open(os.path.join(d, s), 'w').write('x')
+for s in ('latest.md', 'latest.html', 'latest.json', 'help.html'):
+    open(os.path.join(d, s), 'w').write('x')
+PYEOF
+python3 "$makefx" "$fx" && rm -f "$makefx"
+before=$(ls "$fx" | wc -l | tr -d ' ')
+bin/retention.sh --dir "$fx" --now 2026-11-20-1200 --daily 14 --weekly 8 --monthly 12 --dry-run >/dev/null 2>&1
+dry=$(ls "$fx" | wc -l | tr -d ' ')
+out=$(bin/retention.sh --dir "$fx" --now 2026-11-20-1200 --daily 14 --weekly 8 --monthly 12 2>&1)
+after=$(ls "$fx" | wc -l | tr -d ' ')
+again=$(bin/retention.sh --dir "$fx" --now 2026-11-20-1200 --daily 14 --weekly 8 --monthly 12 2>&1)
+kept=0
+[ -f "$fx/checks-2026-11-01-0800.json" ] && [ -f "$fx/checks-2024-06-01-0800.json" ] && \
+  [ -f "$fx/report-2025-11-02-0800.json" ] && [ -f "$fx/2026-11-19.md" ] && kept=1
+pruned=0
+[ ! -f "$fx/checks-2026-11-02-0800.json" ] && [ ! -f "$fx/checks-2026-11-06-0800.json" ] && \
+  [ ! -f "$fx/report-2025-03-10-0800.json" ] && pruned=1
+sent=0
+[ -f "$fx/latest.md" ] && [ -f "$fx/latest.json" ] && [ -f "$fx/help.html" ] && sent=1
+if [ "$before" = 28 ] && [ "$dry" = 28 ] && [ "$after" = 22 ] && [ "$kept" = 1 ] && \
+   [ "$pruned" = 1 ] && [ "$sent" = 1 ] && \
+   printf '%s' "$out" | grep -q 'deleted 6 files' && \
+   printf '%s' "$again" | grep -q 'deleted 0 files'; then
+  ok "$t"
+else bad "$t" "before=$before dry=$dry after=$after kept=$kept pruned=$pruned sentinels=$sent"; fi
+rm -rf "$fx"
+
+# T-30 help book: README renders to a JS-free page, the report links back to it
+t="T-30 help book rendered and linked from the report"
+book=$(bin/help.sh --render-only --print-path 2>/dev/null)
+fmd=$(mktemp -t rep) || exit 64
+printf '# Fixture report\n\nBody text.\n' >"$fmd"
+bin/report-html.sh "$fmd" "${fmd%.md}.html" >/dev/null 2>&1
+h1=$(grep -c '<h1' "$book" 2>/dev/null)
+sect=$(grep -c '<h2' "$book" 2>/dev/null)
+if [ -f "$book" ] && ! grep -q '<script' "$book" && [ "$h1" = 1 ] && [ "$sect" -ge 8 ] && \
+   grep -q '<table>' "$book" && grep -q 'id="quick-start"' "$book" && \
+   grep -q 'href="help.html"' "${fmd%.md}.html"; then
+  ok "$t"
+else bad "$t" "book='$book' h1=$h1 h2=$sect"; fi
+rm -f "$fmd" "${fmd%.md}.html"
 
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then

@@ -416,6 +416,15 @@ esac
 cp "$mdfile" reports/latest.md || exit 3
 [ -n "$htmlfile" ] && cp "$htmlfile" reports/latest.html
 
+# the report links to the README: keep the rendered help page next to it (cheap)
+[ -x bin/help.sh ] && bin/help.sh --render-only --quiet >/dev/null 2>&1 || true
+
+# GFS rotation of the generated reports (docs: bin/retention.sh). Failure here must
+# never fail the report: it is housekeeping, not a check.
+if [ "$(cfg_bool '.retention.enabled' true)" = true ] && [ -x bin/retention.sh ]; then
+  bin/retention.sh --quiet >/dev/null 2>&1 || true
+fi
+
 if [ "$quiet" -eq 1 ]; then
   # REQ-RPT-06: exactly one line — the .md path. run.command feeds this to Vibe as an
   # @-mention; printing the .html too made that consumer's [ -f "$md" ] fail.
@@ -426,8 +435,12 @@ else
   echo "  saved to: $mdfile${htmlfile:+ and $htmlfile} (also reports/latest.md${htmlfile:+, reports/latest.html})"
 fi
 
-fails=$(jq -r --argjson acc "$acc_json" '[.checks[] | select(.status=="fail") | select((.id as $i | $acc | index($i)) == null)] | length' "$json")
-warns=$(jq -r --argjson acc "$acc_json" '[.checks[] | select(.status=="warn") | select((.id as $i | $acc | index($i)) == null)] | length' "$json")
+fails=$(jq -r --argjson acc "$acc_json" '[.checks[] | select(.status=="fail") | select((.id as $i | $acc | index($i)) == null)] | length' "$json" 2>/dev/null)
+warns=$(jq -r --argjson acc "$acc_json" '[.checks[] | select(.status=="warn") | select((.id as $i | $acc | index($i)) == null)] | length' "$json" 2>/dev/null)
+# Guard the exit contract: a jq failure here would compare an empty string and, worse,
+# report green. Refuse to guess.
+case "${fails:-}" in ''|*[!0-9]*) echo "status-report: could not count failures in $json" >&2; exit 3 ;; esac
+case "${warns:-}" in ''|*[!0-9]*) echo "status-report: could not count warnings in $json" >&2; exit 3 ;; esac
 [ "$fails" -gt 0 ] && exit 2
 [ "$warns" -gt 0 ] && exit 1
 exit 0

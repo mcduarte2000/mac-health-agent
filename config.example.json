@@ -61,5 +61,16 @@
     "_comment": "Time of day for the launchd job (docs/daily-agent.md §12). The job itself is still installed by hand.",
     "hour": 8,
     "minute": 0
+  },
+  "retention": {
+    "_comment": "GFS (grandfather-father-son) rotation of reports/ — bin/retention.sh, run after every status report. Each rate is its own FIFO window; every year keeps one snapshot FOREVER (the yearly representative is never deleted). latest.md / latest.html / latest.json and help.html are never touched.",
+    "enabled": true,
+    "daily": 14,
+    "_comment_daily": "Newest snapshot per day, for the last N days (14 ≈ two weeks of raw checks).",
+    "weekly": 8,
+    "_comment_weekly": "Newest snapshot per ISO week, for the last N weeks.",
+    "monthly": 12,
+    "_comment_monthly": "Newest snapshot per month, for the last N months.",
+    "_comment_yearly": "Yearly is not configurable on purpose: every year present keeps at least one snapshot, forever."
   }
 }

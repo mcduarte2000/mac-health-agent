@@ -4,14 +4,21 @@
 # Finder: double-click it. Shell: pass an action instead of using the menu.
 #   ./run.command status    # security, backup, performance + health score (~20 s)
 #   ./run.command fast      # same report from the last JSON, nothing is measured
+#   ./run.command report    # newest agent report, runs nothing
+#   ./run.command accept    # record a risk as accepted (state/accepted-risks.txt)
+#   ./run.command theme     # report theme: light / dark / auto
+#   ./run.command folder    # open reports/ in Finder
+#   ./run.command help      # this README, rendered to HTML and opened
 #   ./run.command check     # raw stage 1, every check printed
 #   ./run.command full      # stage 1 + stage 2 (Vibe agent), unattended, token-bounded
-#   ./run.command vibe      # fresh report, then an interactive Vibe session primed with it
-#   ./run.command accept    # record a risk as accepted (state/accepted-risks.txt)
 #   ./run.command notify    # one test notification
-#   ./run.command report    # newest agent report, runs nothing
-#   ./run.command folder    # open reports/ in Finder
+#   ./run.command install   # requirements check / first-run setup
+#   ./run.command prune     # GFS rotation of reports/ now (daily, weekly, monthly; yearly kept forever)
+#   ./run.command tests     # regression suite (bin/run-tests.sh)
+#   ./run.command checks    # regenerate docs/checks.md from the spec
 #   ./run.command config    # print the effective configuration (env > config.json > defaults)
+#   ./run.command vibe      # fresh report, then an interactive Vibe session primed with it
+#   ./run.command release   # release preflight (owner-gated; --propose / --execute are yours)
 #   ./run.command menu      # force the menu even without a TTY
 #
 # Nothing here needs sudo. `status`, `fast`, `check`, `report` and `folder` only read the
@@ -32,7 +39,7 @@ LOG="logs/daily-run.log"
 hr() { printf '%s\n' "────────────────────────────────────────────────────────────"; }
 
 usage() {
-  echo "usage: $(basename "$0") [status|fast|check|full|vibe|accept|notify|report|folder|config|checks|tests|install|theme|menu]" >&2
+  echo "usage: $(basename "$0") [status|fast|report|accept|theme|folder|help|check|full|notify|install|prune|tests|checks|config|vibe|release|menu]" >&2
   echo "  with no argument, and a TTY, it opens the menu" >&2
 }
 
@@ -205,6 +212,35 @@ run_tests() {
   return "$rc"
 }
 
+run_help() {
+  local rc
+  require "$BIN/help.sh" || return 3
+  "$BIN/help.sh"
+  rc=$?
+  return "$rc"
+}
+
+run_prune() {
+  local rc
+  require "$BIN/retention.sh" || return 3
+  echo "▶ GFS rotation of reports/ — daily 14 · weekly 8 · monthly 12 · every year kept forever"
+  echo "  latest.* and help.html are never touched."
+  "$BIN/retention.sh"
+  rc=$?
+  return "$rc"
+}
+
+run_release() {
+  local rc
+  require "$BIN/release.sh" || return 3
+  echo "▶ Release preflight (read-only). The owner runs the release itself:"
+  echo "  bin/release.sh --propose vX.Y.Z   then   bin/release.sh --execute vX.Y.Z"
+  hr
+  "$BIN/release.sh" --preflight
+  rc=$?
+  return "$rc"
+}
+
 run_notify() {
   local rc
   require "$BIN/notify.sh" || return 3
@@ -254,39 +290,50 @@ main_menu() {
     hr
     echo "  macOS health agent — launcher    $(date '+%Y-%m-%d %H:%M')"
     hr
-    echo "  1) Machine status — security, backup, performance, health score (~20 s)"
-    echo "  2) Same report, nothing measured (instant)"
-    echo "  3) Raw health checks — every check printed (~20 s)"
-    echo "  4) Full daily run — checks + Vibe analysis (~15 min, tokens)"
-    echo "  5) Open Vibe here, primed with the status report"
-    echo "  6) Accept a risk (recorded, stops the nagging)"
-    echo "  7) Test notification"
-    echo "  8) Latest agent report"
-    echo "  9) Open reports folder"
-    echo " 10) Effective configuration (what the scripts will use)"
-    echo " 11) Regenerate docs/checks.md from the spec (bin/list-checks.sh)"
-    echo " 12) Run the regression tests (bin/run-tests.sh, safe, ~25 s)"
-    echo " 13) Requirements check / first-run setup (install.sh --check)"
-    echo " 14) Report theme: light / dark / auto (bin/theme.sh)"
-    echo "  q) Quit"
+    echo "  EVERYDAY — what you need on a normal day"
+    echo "   1) Machine status — security, backup, performance, health score (~20 s)"
+    echo "   2) Same report, nothing measured (instant)"
+    echo "   3) Latest agent report"
+    echo "   4) Accept a risk (recorded, leaves the action list)"
+    echo "   5) Report theme: light / dark / auto"
+    echo "   6) Open reports folder"
+    echo "   7) Help — this README, rendered in your browser"
+    echo
+    echo "  ADMIN — machine maintenance"
+    echo "   8) Raw health checks, every check printed (~20 s)"
+    echo "   9) Full daily run — checks + Vibe analysis (~15 min, token-bounded)"
+    echo "  10) Test notification"
+    echo "  11) Requirements check / first-run setup (install.sh)"
+    echo "  12) Prune old reports now (GFS: daily/weekly/monthly, yearly kept forever)"
+    echo
+    echo "  DEVELOPER — working on the agent itself"
+    echo "  13) Regression tests (read-only / temp clones, ~30 s)"
+    echo "  14) Regenerate docs/checks.md from the spec"
+    echo "  15) Effective configuration (env > config.json > defaults)"
+    echo "  16) Open Vibe here, primed with the status report"
+    echo "  17) Release preflight (read-only; --propose/--execute are owner actions)"
+    echo "   q) Quit"
     hr
     printf '  Choice: '
     read -r choice || break
     case "$choice" in
       1) run_status ;;
       2) run_fast ;;
-      3) run_check ;;
-      4) run_full ;;
-      5) run_vibe ;;
-      6) run_accept ;;
-      7) run_notify ;;
-      8) run_report ;;
-      9) open reports 2>/dev/null || echo "  no reports/ yet" ;;
-      10) run_config ;;
-      11) run_checks ;;
-      12) run_tests ;;
-      13) run_install ;;
-      14) printf '  theme (light|dark|auto): '; read -r _t; run_theme "$_t" ;;
+      3) run_report ;;
+      4) run_accept ;;
+      5) printf '  theme (light|dark|auto): '; read -r _t; run_theme "$_t" ;;
+      6) open reports 2>/dev/null || echo "  no reports/ yet" ;;
+      7) run_help ;;
+      8) run_check ;;
+      9) run_full ;;
+      10) run_notify ;;
+      11) run_install ;;
+      12) run_prune ;;
+      13) run_tests ;;
+      14) run_checks ;;
+      15) run_config ;;
+      16) run_vibe ;;
+      17) run_release ;;
       q|Q|"") break ;;
       *) echo "  Invalid option." ;;
     esac
@@ -314,6 +361,9 @@ case "${1:-}" in
   tests)          run_tests; exit $? ;;
   install)        run_install; exit $? ;;
   theme)          shift; run_theme "${1:-auto}"; exit $? ;;
+  help)           run_help; exit $? ;;
+  prune)          run_prune; exit $? ;;
+  release)        run_release; exit $? ;;
   menu)           main_menu ;;
   "")             if [ -t 0 ]; then main_menu; else usage; exit 64; fi ;;
   -h|--help|help) usage; exit 0 ;;
