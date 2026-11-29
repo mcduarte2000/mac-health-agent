@@ -207,32 +207,33 @@ plus that skill file and keep the same rule: nothing changes without asking.
 Accepted risks keep running as checks — they leave the action list and the
 health score, and they are always counted on screen, so nothing gets hidden.
 
-## Scheduling (daily / weekly / monthly)
+## Scheduling (free checks, paid analysis)
 
-`run.command` options 9 and 10 are **one-shot runs**, not installers. The
-automatic run is a launchd job, and it is installed deliberately:
+Options 9 and 10 are **one-shot runs**, not installers. The automatic run is a
+launchd job, installed deliberately, and it has **two independent cadences**
+because the two halves cost different things:
+
+| Cadence | What runs | Cost | Sensible default |
+|---|---|---|---|
+| checks | stage 1 only | free, ~30 s | `daily` |
+| analysis | stage 1 + the Vibe analysis | tokens (measured: 213k/run) | `weekly` |
 
 ```bash
-./run.command schedule                 # status, then (d)aily / (w)eekly / (m)onthly / (r)emove
-./run.command full                     # after a clean run, it asks which period to keep
-bin/schedule.sh status                 # plist, loaded?, period, last run, due or not
+./run.command schedule            # status, then both cadences
+bin/schedule.sh status            # plist, loaded, both cadences, what is due
+bin/schedule.sh install --checks daily --agent weekly
 ```
 
 **A Mac that is off runs nothing.** launchd drops a missed calendar job instead
 of catching up, so a daily 08:00 job on a laptop shut at 08:00 skips that day.
-The job here therefore ticks **hourly**, and `bin/schedule.sh due` decides
-whether the period is covered — off overnight, back on at 09:10, the run happens
-then. One run per period, never two: a completed run writes
-`state/last-run.json`, a failed one does not (the next tick retries).
+The job here therefore ticks **hourly**, and `bin/schedule.sh due` decides what
+is owed — off overnight, back on at 09:10, the run happens then. One run per
+window, never two: a completed run writes `state/last-run.json`, a failed one
+does not.
 
-| Period | Covered when | Effect |
-|---|---|---|
-| `daily` | a run finished today | one report per day |
-| `weekly` | a run finished this ISO week | one per week, on the first tick of the week |
-| `monthly` | a run finished this month | one per calendar month |
-
-`schedule.hour` is a quiet-hour floor, not a trigger. Stage 2 costs tokens, so
-the period is the main cost lever: `weekly` is roughly a seventh of `daily`.
+`schedule.hour` is a quiet-hour floor, not a trigger. Set `agent` to `off`
+(default) to keep the analysis manual, or to `weekly`/`monthly` to let it run on
+its own; the checks keep their own rate either way.
 
 ## Report retention (GFS)
 

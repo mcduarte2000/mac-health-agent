@@ -61,11 +61,12 @@
     ]
   },
   "schedule": {
-    "_comment": "How often the launchd job really runs (docs/daily-agent.md §12). The job ticks hourly and bin/schedule.sh due decides whether the period is already covered, so a Mac that was off catches up within the hour it comes back. Set by ./run.command schedule.",
-    "period": "daily",
-    "_comment_period": "daily | weekly | monthly — monthly means once per calendar month, not every 30 days.",
+    "_comment": "Two independent cadences (docs/daily-agent.md §12). launchd ticks hourly and bin/schedule.sh decides what is owed. checks = stage 1 only: free, ~30 s of shell. agent = stage 1 + the Vibe analysis: tokens, and a real run measured 213k. Set both with ./run.command schedule.",
+    "checks": "daily",
+    "agent": "off",
+    "_comment_periods": "each is off | daily | weekly | monthly. 'off' means never — the cheap half can run daily while the analysis runs weekly.",
     "hour": 8,
-    "_comment_hour": "Quiet-hour floor: nothing starts before this hour. Not a trigger.",
+    "_comment_hour": "Quiet-hour floor for both cadences: nothing starts before this hour.",
     "minute": 0,
     "_comment_minute": "Kept for the old calendar schedule; the hourly tick does not read it."
   },

@@ -54,16 +54,26 @@ AGENT_TIME_LIMIT="$(cfg '.agent.timeLimitSec' 900)"
 
 echo "=== run $(stamp) ===" >>"$LOG"
 
-# Record the run for bin/schedule.sh due: a period counts as covered only when
-# the run completed, so a failed stage 2 leaves the machine due and the next
-# hourly tick tries again. A manual run counts exactly like a scheduled one.
+# Record the run for bin/schedule.sh due. The two cadences are tracked
+# separately: a checks-only run satisfies the checks window and leaves the agent
+# window owed, and a failed stage 2 keeps the agent owing a retry while the
+# checks it did complete still count. A manual run counts exactly like a
+# scheduled one.
 record_run() {                 # $1 = ok | checks-only | failed
-  local f="$ROOT/state/last-run.json"
-  printf '{"at":"%s","date":"%s","week":"%s","month":"%s","status":"%s"}\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(date +%Y-%m-%d)" "$(date +%G-W%V)" \
-    "$(date +%Y-%m)" "$1" >"$f.tmp.$$" &&
-    mv "$f.tmp.$$" "$f" ||
-    echo "$(stamp) WARN could not write $f" >>"$LOG"
+  local f="$ROOT/state/last-run.json" d w m tmp base
+  d=$(date +%Y-%m-%d)
+  w=$(date +%G-W%V)
+  m=$(date +%Y-%m)
+  tmp="$f.tmp.$$"
+  base='{}'
+  [ -f "$f" ] && base=$(cat "$f" 2>/dev/null || echo '{}')
+  printf '%s' "$base" | jq --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+      --arg d "$d" --arg w "$w" --arg m "$m" --arg st "$1" '
+      .at = $at | .status = $st
+      | .checks = {date: $d, week: $w, month: $m}
+      | (if $st == "ok" then .agent = {date: $d, week: $w, month: $m} else . end)
+    ' >"$tmp" 2>/dev/null && mv "$tmp" "$f" ||
+    { rm -f "$tmp"; echo "$(stamp) WARN could not write $f" >>"$LOG"; }
 }
 
 # ---------------------------------------------------------------- stage 1

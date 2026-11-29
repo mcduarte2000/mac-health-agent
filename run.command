@@ -437,21 +437,21 @@ main_menu() {
     echo "   8) Help — read the README: install, menu, configuration, retention"
     echo
     _sched=$(bash "$BIN/schedule.sh" status 2>/dev/null || true)
-    _speriod=$(printf '%s\n' "$_sched" | awk '/^period +/{print $2}')
+    _schecks=$(printf '%s\n' "$_sched" | awk '/^checks +/{print $2}')
+    _sagent=$(printf '%s\n' "$_sched" | awk '/^agent +/{print $2}')
     _sloaded=$(printf '%s\n' "$_sched" | awk '/^loaded +/{print $2}')
-    [ -n "$_speriod" ] || _speriod=daily
-    if [ "$_sloaded" = "yes" ]; then
-      _sstate="$_speriod, installed"
-    else
-      _sstate="NOT installed"
-    fi
+    [ -n "$_schecks" ] || _schecks=daily
+    [ -n "$_sagent" ] || _sagent=off
+    if [ "$_sloaded" = "yes" ]; then _sstate="installed"; else _sstate="NOT installed"; fi
+    if [ "$_sagent" = "off" ]; then _sagent_lbl="off (free)"
+    else _sagent_lbl="$_sagent (tokens)"; fi
     echo "  ADMIN — machine maintenance"
-    echo "   9) Raw health checks, every check printed (~20 s)"
-    echo "  10) Full daily run — checks + Vibe analysis (~15 min, token-bounded)"
+    echo "   9) Raw health checks, every check printed (~30 s, free)"
+    echo "  10) Checks + Vibe analysis now (~5 min, costs tokens)"
     echo "  11) Test notification"
     echo "  12) Requirements check — tools and first-run setup (install.sh, not the schedule)"
     echo "  13) Prune old reports now (GFS: daily/weekly/monthly, yearly kept forever)"
-    echo "  14) INSTALL the automatic run — now: $_sstate  (daily/weekly/monthly, status, remove)"
+    echo "  14) Schedule it — checks $_schecks (free) · analysis $_sagent_lbl · $_sstate"
     echo
     echo "  DEVELOPER — working on the agent itself"
     echo "  15) Regression tests (read-only / temp clones, ~30 s)"

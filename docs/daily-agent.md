@@ -513,40 +513,51 @@ Two facts decide the shape, and both were measured here:
 - a sleeping Mac defers the job to wake, which is acceptable.
 
 So the job is **hourly and dumb**, and the decision lives in shell where it can
-be tested: `bin/schedule.sh due` answers "is this period already covered?".
+be tested: `bin/schedule.sh due` answers *what* is owed.
+
+**Two independent cadences**, because the two halves cost different things: the
+checks are free, the analysis is not.
+
+| Cadence | Runs | Cost | Config key |
+|---|---|---|---|
+| `checks` | stage 1 only — `bin/daily-check.sh` | free, ~30 s of shell | `schedule.checks` |
+| `agent` | stage 1 + stage 2 — the Vibe analysis | tokens (a real run: 213k) | `schedule.agent` |
+
+Each is `off`, `daily`, `weekly` or `monthly`, so the useful shape pairs a
+frequent cheap half with a rare expensive one: **checks daily, analysis
+weekly**. An `agent` run covers its `checks` window too, so the cheap cadence
+never double-runs after an expensive one.
 
 | Piece | Path | Job |
 |---|---|---|
 | launchd job | `~/Library/LaunchAgents/local.mymac.health.plist` | hourly tick (`StartInterval` 3600), `RunAtLoad` false |
-| wrapper it calls | `bin/scheduled-run.sh` | asks `schedule.sh due`; not due → one log line, exit 0; due → `bin/daily-run.sh` |
-| the decision | `bin/schedule.sh due` | period window + quiet hour, from `config.json` and `state/last-run.json` |
-| the record | `state/last-run.json` | written by `bin/daily-run.sh` after a completed run |
+| wrapper it calls | `bin/scheduled-run.sh` | `due` → `full` (stage 1+2) or `checks` (stage 1, `--no-agent`) |
+| the decision | `bin/schedule.sh due` | both windows + quiet hour, from `config.json` and `state/last-run.json` |
+| the record | `state/last-run.json` | `checks` and `agent` blocks with their own date/week/month |
 
-One real run per period, whenever the machine is next awake: off overnight and
+One real run per window, whenever the machine is next awake: off overnight and
 back on at 09:10, the 09:00 tick runs it. Nothing is lost by being off, and
 nothing double-fires, because a completed run rewrites `state/last-run.json`.
 
-| Period | Counts as covered when `state/last-run.json` | Cron equivalent |
-|---|---|---|
-| `daily` | `.date` is today | `0 8 * * *` |
-| `weekly` | `.week` is this ISO week (`2026-W48`) | `0 8 * * 1` |
-| `monthly` | `.month` is this month (`2026-11`) | `0 8 1 * *` |
+`status: failed` (stage 2 broke) still counts the checks it completed and leaves
+the agent owing a retry, so the next tick tries again instead of skipping the
+window. A manual `./run.command full` or `check` records the same way — a manual
+run and a scheduled run are indistinguishable afterwards.
 
-`schedule.hour` (default 8) is a quiet-hour floor, not a trigger: nothing starts
-before it. `status: failed` never counts as covered, so the next tick retries. A
-manual `./run.command full` records the run exactly like a scheduled one — no
-duplicate pass the same day.
+`schedule.hour` (default 8) is a quiet-hour floor for both, not a trigger:
+nothing starts before it.
 
 ```bash
-./run.command schedule                     # menu: status, then d/w/m/r
-bin/schedule.sh install --weekly --hour 9  # what the menu runs
-bin/schedule.sh due                        # exit 0 = run now, 1 = not due
-bin/schedule.sh status                     # plist, loaded, period, last run
-bin/schedule.sh remove                     # bootout + delete the plist
+./run.command schedule                       # status, then both cadences
+bin/schedule.sh install --checks daily --agent weekly --hour 9
+bin/schedule.sh due                          # exit 0 = run now; prints the mode
+bin/schedule.sh status                       # plist, loaded, both cadences, due
+bin/schedule.sh remove                       # bootout + delete the plist
 ```
 
 Installing is an owner action (it creates a persistent background job), and it
-writes `schedule.period` into `config.json` so every reader agrees.
+writes both cadences into `config.json` so every reader agrees. Both `off` is
+refused: it would install a job that can never do anything.
 
 **Stage 2 needs `--approval-policy auto-approve`** because nobody is there to
 answer a prompt. That is a real trade-off, mitigated by: a prompt that forbids
@@ -622,6 +633,18 @@ Still open:
    forever, they are small and they are the audit trail.)
 
 ### 14. Changelog of this checklist
+
+- 2026-11-29 — **Two cadences, because the halves cost different things.**
+  `schedule.period` forced the free checks and the token-burning analysis
+  onto the same rate, so the only choice was "daily with tokens" or nothing.
+  Now `schedule.checks` (off/daily/weekly/monthly, stage 1, free) and
+  `schedule.agent` (off/daily/weekly/monthly, stage 1+2, tokens) run
+  independently, and `due` answers `full` or `checks` so the wrapper knows
+  which one to start. `state/last-run.json` records the two windows
+  separately: an agent run covers its checks window, a failed stage 2 keeps
+  the agent owing while the checks it completed still count. Defaults are
+  checks daily, agent off — no tokens without an explicit choice — and both
+  off is refused at install.
 
 - 2026-11-29 — **Stage 2 could not run at all.** The shipped defaults were
   `--thinking low` with `mistral-medium-3.5`, which rejects that level with

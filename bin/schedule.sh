@@ -1,21 +1,25 @@
 #!/bin/bash
-# schedule.sh — the launchd job that makes the daily/weekly/monthly promise real.
+# schedule.sh — the launchd job, with two independent cadences.
 #
-# Design (docs/daily-agent.md §12): launchd fires this wrapper **every hour**, and
-# the wrapper asks `bin/schedule.sh due` whether the chosen period is already
-# covered. One job, hourly, is the only shape that survives a machine that is off
-# or asleep at the "right" time: a calendar job at 08:00 simply never runs on a
-# day you are powered down at 08:00, while an hourly tick catches up within the
-# hour the moment you are back on.
+# Stage 1 (bin/daily-check.sh) is free: ~30 s of shell, no network, no tokens.
+# Stage 2 (the Vibe analysis) costs tokens: a real run measured 213k tokens. They
+# are therefore scheduled separately — checks can be daily while the analysis is
+# weekly, which is the whole point of splitting them.
 #
-# The period lives in config.json (`schedule.period`: daily|weekly|monthly) and
-# `schedule.hour` is the earliest hour it may start. `state/last-run.json` is
-# written by bin/daily-run.sh, so a manual run also satisfies the day.
+# Design (docs/daily-agent.md §12): launchd fires the wrapper **every hour**, and
+# the wrapper asks `due` whether anything is owed. An hourly tick is the only
+# shape that survives a machine that is off or asleep at the "right" time: a
+# calendar job at 08:00 never runs on a day you are powered down at 08:00.
+#
+#   schedule.checks   off|daily|weekly|monthly   stage 1 only  (free)
+#   schedule.agent    off|daily|weekly|monthly   stage 1 + 2   (tokens)
+#   schedule.hour     earliest hour either may start (quiet-hour floor)
 #
 # Usage:
 #   bin/schedule.sh status
-#   bin/schedule.sh due                      # exit 0 = run now, 1 = not due
-#   bin/schedule.sh install --daily|--weekly|--monthly [--hour N] [--dry-run]
+#   bin/schedule.sh due          # exit 0 = run now (prints which mode), 1 = not due
+#   bin/schedule.sh install [--checks daily|weekly|monthly|off]
+#                           [--agent off|daily|weekly|monthly] [--hour N] [--dry-run]
 #   bin/schedule.sh remove
 #
 # Exit: 0 ok / due, 1 not due, 3 could not read or write.
@@ -28,25 +32,40 @@ LABEL="local.mymac.health"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 LAST="${MYMAC_LAST_RUN:-$ROOT/state/last-run.json}"
 
-period() { cfg '.schedule.period' daily; }
+checks_period() { cfg '.schedule.checks' daily; }
+agent_period()  { cfg '.schedule.agent' off; }
 
 field() {                     # field <jq path> — one value from the last run
   [ -f "$LAST" ] || { printf ''; return 0; }
   jq -r "${1} // \"\"" "$LAST" 2>/dev/null || printf ''
 }
 
-# ------------------------------------------------------------------ due
-# Prints the reason and exits 0 when a run is owed, 1 when it is not. Both the
-# period and the quiet-hour gate are read from config so there is one truth.
-cmd_due() {
-  local p hour now_hour today week month key status
-  p=$(period)
-  case "$p" in
+# covered <kind> <period> — "0" when this period is already satisfied.
+covered() {
+  local kind="$1" period="$2" key now
+  case "$period" in
+    off) echo 1; return 0 ;;                        # never due
     daily|weekly|monthly) : ;;
-    *) echo "schedule: unknown period '$p' (want daily|weekly|monthly)" >&2
-       return 3 ;;
+    *) echo 1; return 0 ;;                          # unknown = never due, loudly
   esac
+  case "$period" in
+    daily)   key=$(field ".$kind.date");  now=$(date +%Y-%m-%d) ;;
+    weekly)  key=$(field ".$kind.week");  now=$(date +%G-W%V) ;;
+    monthly) key=$(field ".$kind.month"); now=$(date +%Y-%m) ;;
+  esac
+  if [ -n "$key" ] && [ "$key" = "$now" ]; then echo 0; else echo 1; fi
+}
+
+# ------------------------------------------------------------------ due
+# Prints one line and exits 0 when a run is owed: "due: full" (stage 1 + 2) or
+# "due: checks" (stage 1 only). The wrapper dispatches on that word.
+cmd_due() {
+  local cp ap hour now_hour status
+  cp=$(checks_period)
+  ap=$(agent_period)
   hour=$(cfg '.schedule.hour' 8)
+  # MYMAC_NOW_HOUR is the test seam for the quiet-hour gate (T-39): without it the
+  # test could only assert "not due" at night and "due" by day.
   now_hour=${MYMAC_NOW_HOUR:-$(date +%H)}
   now_hour=$((10#${now_hour}))
   if [ "${MYMAC_SCHEDULE_FORCE:-0}" != "1" ] &&
@@ -54,40 +73,28 @@ cmd_due() {
     echo "not due: quiet until $(printf '%02d' "$((10#${hour}))"):00"
     return 1
   fi
-  if [ ! -f "$LAST" ]; then
-    echo "due: nothing recorded in state/last-run.json (first run)"
+  status=$(field '.status')
+  # A full run that broke still covered the checks, so only the agent is retried;
+  # but if stage 1 itself failed there is nothing covered at all.
+  if [ "$(covered agent "$ap")" = 1 ] && [ "$ap" != "off" ]; then
+    if [ "$status" = "failed" ]; then
+      echo "due: full (agent $ap, last run did not complete)"
+    else
+      echo "due: full (agent $ap)"
+    fi
     return 0
   fi
-  status=$(field '.status')
-  case "$status" in
-    failed|unknown|"")
-      echo "due: the last run did not complete (status '${status:-none}')"
-      return 0 ;;
-  esac
-  today=$(date +%Y-%m-%d)
-  week=$(date +%G-W%V)
-  month=$(date +%Y-%m)
-  case "$p" in
-    daily)
-      key=$(field '.date')
-      [ "$key" = "$today" ] &&
-        { echo "not due: already ran today ($key)"; return 1; } ;;
-    weekly)
-      key=$(field '.week')
-      [ "$key" = "$week" ] &&
-        { echo "not due: already ran this week ($key)"; return 1; } ;;
-    monthly)
-      key=$(field '.month')
-      [ "$key" = "$month" ] &&
-        { echo "not due: already ran this month ($key)"; return 1; } ;;
-  esac
-  echo "due: $p run pending (last ${key:-never})"
-  return 0
+  if [ "$(covered checks "$cp")" = 1 ] && [ "$cp" != "off" ]; then
+    echo "due: checks (checks $cp)"
+    return 0
+  fi
+  echo "not due: checks $cp, agent $ap — both covered"
+  return 1
 }
 
 # ------------------------------------------------------------------ plist
 # StartInterval 3600 = hourly tick; RunAtLoad false so a login does not spend
-# stage-2 tokens; the due check inside the wrapper is what limits real runs.
+# stage-2 tokens; the due check inside the wrapper limits real runs.
 write_plist() {               # write_plist <dest>
   cat >"$1" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -116,27 +123,34 @@ PLIST
 }
 
 cmd_install() {
-  local p="" hour="" dry=0
+  local cp="" ap="" hour="" dry=0
   while [ $# -gt 0 ]; do
     case "$1" in
-      --daily)   p=daily; shift ;;
-      --weekly)  p=weekly; shift ;;
-      --monthly) p=monthly; shift ;;
-      --hour)    hour="${2:-}"; shift 2 ;;
+      --checks) cp="${2:-}"; shift 2 ;;
+      --agent)  ap="${2:-}"; shift 2 ;;
+      --hour)   hour="${2:-}"; shift 2 ;;
       --dry-run) dry=1; shift ;;
       *) echo "schedule: unknown option $1" >&2; return 64 ;;
     esac
   done
-  [ -n "$p" ] || { echo "schedule: pick one of --daily --weekly --monthly" >&2
-                   return 64; }
+  [ -n "$cp" ] || cp=$(checks_period)
+  [ -n "$ap" ] || ap=$(agent_period)
   [ -n "$hour" ] || hour=$(cfg '.schedule.hour' 8)
+  for v in "$cp" "$ap"; do
+    case "$v" in daily|weekly|monthly|off) : ;;
+      *) echo "schedule: '$v' is not one of daily|weekly|monthly|off" >&2
+         return 64 ;;
+    esac
+  done
+  [ "$cp" = "off" ] && [ "$ap" = "off" ] &&
+    { echo "schedule: both cadences off — nothing would ever run" >&2
+      return 64; }
 
   if [ "$dry" = 1 ]; then
-    # Nothing outside a temp file: a dry run must not create ~/Library/LaunchAgents.
     local tmppl
     tmppl=$(mktemp -t plist) || return 3
     write_plist "$tmppl" || { rm -f "$tmppl"; return 3; }
-    echo "# would install $PLIST (period $p, earliest hour $hour)"
+    echo "# would install $PLIST (checks $cp, agent $ap, earliest hour $hour)"
     cat "$tmppl"
     rm -f "$tmppl"
     return 0
@@ -144,17 +158,20 @@ cmd_install() {
   mkdir -p "$HOME/Library/LaunchAgents" || return 3
   write_plist "$PLIST" || return 3
 
-  # Record the choice where every other reader looks for it.
   if [ -f "$CFG_FILE" ]; then
-    jq --arg p "$p" --argjson h "$((10#${hour}))" \
-      '.schedule = ((.schedule // {}) + {period: $p, hour: $h})' \
+    jq --arg cp "$cp" --arg ap "$ap" --argjson h "$((10#${hour}))" \
+      '.schedule = ((.schedule // {}) + {checks: $cp, agent: $ap, hour: $h})' \
       "$CFG_FILE" >"$CFG_FILE.tmp" && mv "$CFG_FILE.tmp" "$CFG_FILE" ||
       { echo "schedule: could not update $CFG_FILE" >&2; return 3; }
+  else
+    echo "schedule: no $CFG_FILE — copy config.example.json first" >&2
+    return 3
   fi
 
   launchctl bootout "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || true
   if launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null; then
-    echo "installed: $LABEL (period $p, hourly tick from ${hour}:00)"
+    echo "installed: $LABEL"
+    echo "  checks: $cp (free, ~30 s) · agent: $ap (tokens) · from ${hour}:00"
     echo "  the first run happens within the hour; test now with:"
     echo "  launchctl kickstart -p gui/$(id -u)/$LABEL"
   else
@@ -174,15 +191,18 @@ cmd_remove() {
 }
 
 cmd_status() {
-  local loaded="no" last="never"
+  local loaded="no" at="never" cost
   launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 && loaded="yes"
-  [ -f "$LAST" ] && last=$(jq -r '.at // "unknown"' "$LAST" 2>/dev/null || echo unknown)
+  [ -f "$LAST" ] && at=$(jq -r '.at // "unknown"' "$LAST" 2>/dev/null || echo unknown)
+  cost="free"
+  [ "$(agent_period)" != "off" ] && cost="tokens"
   printf '%-16s %s\n' "label" "$LABEL"
   printf '%-16s %s\n' "plist" "$([ -f "$PLIST" ] && echo "$PLIST" || echo "(not installed)")"
   printf '%-16s %s\n' "loaded" "$loaded"
-  printf '%-16s %s\n' "period" "$(period)"
+  printf '%-16s %s\n' "checks" "$(checks_period) (free, ~30 s)"
+  printf '%-16s %s\n' "agent" "$(agent_period) ($cost)"
   printf '%-16s %s\n' "earliest hour" "$(cfg '.schedule.hour' 8)"
-  printf '%-16s %s\n' "last run" "$last"
+  printf '%-16s %s\n' "last run" "$at"
   printf '%-16s %s\n' "now" "$(cmd_due 2>&1)"
   printf '%-16s %s\n' "log" "$ROOT/logs/scheduled.log"
 }

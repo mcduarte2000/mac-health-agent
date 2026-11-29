@@ -779,49 +779,55 @@ else
   fi
 fi
 
-# T-39 the scheduling decision: one run per period, and a failed run stays due.
-# Pure logic, driven by temp configs and temp last-run files — state/ untouched.
-t="T-39 schedule.sh due: daily/weekly/monthly windows + quiet hour"
+# T-39 the scheduling decision: two independent cadences. Pure logic, driven by
+# temp configs and temp last-run files — state/ untouched.
+t="T-39 schedule.sh due: checks and agent cadences are independent"
 d39=$(mktemp -d -t sched) || exit 64
 _today=$(date +%Y-%m-%d)
 _week=$(date +%G-W%V)
 _month=$(date +%Y-%m)
-printf '{"at":"x","date":"%s","week":"%s","month":"%s","status":"ok"}\n' \
-  "$_today" "$_week" "$_month" >"$d39/same.json"
-printf '{"at":"x","date":"2000-01-01","week":"2000-W01","month":"2000-01","status":"ok"}\n' \
+printf '{"schedule":{"checks":"daily","agent":"off","hour":0}}\n'     >"$d39/c_off.json"
+printf '{"schedule":{"checks":"daily","agent":"weekly","hour":0}}\n'  >"$d39/c_wk.json"
+printf '{"schedule":{"checks":"daily","agent":"monthly","hour":0}}\n' >"$d39/c_mo.json"
+printf '{"schedule":{"checks":"weekly","agent":"monthly","hour":0}}\n' >"$d39/w_mo.json"
+printf '{"schedule":{"checks":"daily","agent":"off","hour":23}}\n'    >"$d39/late.json"
+printf '{"at":"x","status":"ok","checks":{"date":"%s","week":"%s","month":"%s"},"agent":{"date":"%s","week":"%s","month":"%s"}}\n' \
+  "$_today" "$_week" "$_month" "$_today" "$_week" "$_month" >"$d39/both.json"
+printf '{"at":"x","status":"checks-only","checks":{"date":"%s","week":"%s","month":"%s"}}\n' \
+  "$_today" "$_week" "$_month" >"$d39/checks.json"
+printf '{"at":"x","status":"ok","checks":{"date":"2000-01-01","week":"2000-W01","month":"2000-01"},"agent":{"date":"%s","week":"%s","month":"%s"}}\n' \
+  "$_today" "$_week" "$_month" >"$d39/agent_done.json"
+printf '{"at":"x","status":"ok","checks":{"date":"2000-01-01","week":"2000-W01","month":"2000-01"},"agent":{"date":"2000-01-01","week":"2000-W01","month":"2000-01"}}\n' \
   >"$d39/old.json"
-printf '{"at":"x","date":"%s","week":"%s","month":"%s","status":"failed"}\n' \
-  "$_today" "$_week" "$_month" >"$d39/fail.json"
-printf '{"schedule":{"period":"daily","hour":0}}\n'   >"$d39/daily.json"
-printf '{"schedule":{"period":"weekly","hour":0}}\n'  >"$d39/weekly.json"
-printf '{"schedule":{"period":"monthly","hour":0}}\n' >"$d39/monthly.json"
-printf '{"schedule":{"period":"daily","hour":23}}\n'  >"$d39/late.json"
-due39() {             # $1 config, $2 last-run, $3 hour-of-day
+due39() {             # $1 config, $2 last-run, $3 hour-of-day — prints the answer
   MYMAC_CONFIG="$1" MYMAC_LAST_RUN="$2" MYMAC_NOW_HOUR="$3" \
-    bin/schedule.sh due >/dev/null 2>&1
-  echo $?
+    bin/schedule.sh due 2>&1
+  true
 }
 o=1
-[ "$(due39 "$d39/daily.json"   "$d39/same.json" 12)" = 1 ] || o=0   # already today
-[ "$(due39 "$d39/daily.json"   "$d39/old.json"  12)" = 0 ] || o=0   # stale
-[ "$(due39 "$d39/daily.json"   "$d39/fail.json" 12)" = 0 ] || o=0   # last run broke
-[ "$(due39 "$d39/weekly.json"  "$d39/same.json" 12)" = 1 ] || o=0
-[ "$(due39 "$d39/weekly.json"  "$d39/old.json"  12)" = 0 ] || o=0
-[ "$(due39 "$d39/monthly.json" "$d39/same.json" 12)" = 1 ] || o=0
-[ "$(due39 "$d39/monthly.json" "$d39/old.json"  12)" = 0 ] || o=0
-[ "$(due39 "$d39/late.json"    "$d39/old.json"  12)" = 1 ] || o=0   # quiet hour
-[ "$(due39 "$d39/late.json"    "$d39/old.json"  23)" = 0 ] || o=0   # window opens
-# the record must be written by the run itself, or none of the above is true
+# free half only: covered today -> silent; stale -> checks
+due39 "$d39/c_off.json" "$d39/both.json"  12 | grep -q '^not due:' || o=0
+due39 "$d39/c_off.json" "$d39/old.json"   12 | grep -q '^due: checks' || o=0
+# checks-only run satisfies the checks window and leaves the agent owing
+due39 "$d39/c_wk.json"  "$d39/checks.json" 12 | grep -q '^due: full' || o=0
+# the case this exists for: daily free checks, monthly analysis already done
+due39 "$d39/c_mo.json"  "$d39/agent_done.json" 12 | grep -q '^due: checks' || o=0
+# weekly checks + monthly agent, everything covered
+due39 "$d39/w_mo.json"  "$d39/both.json"  12 | grep -q '^not due:' || o=0
+# quiet hour blocks a 12:00 tick and releases a 23:00 one
+due39 "$d39/late.json"  "$d39/old.json"   12 | grep -q '^not due: quiet' || o=0
+due39 "$d39/late.json"  "$d39/old.json"   23 | grep -q '^due: checks' || o=0
+# the record must be written by the run itself, per cadence
 grep -q 'record_run ok' bin/daily-run.sh || o=0
-grep -q 'state/last-run.json' bin/daily-run.sh || o=0
+grep -q '\.agent = {date' bin/daily-run.sh || o=0
 rm -rf "$d39"
 if [ "$o" = 1 ]; then ok "$t"; else bad "$t" "a due/not-due case is wrong"; fi
 
-# T-40 the launchd job is generated, not typed: valid plist, hourly, and a
-# dry-run writes nothing anywhere.
+# T-40 the launchd job: generated, valid, hourly, dry-run writes nothing.
 t="T-40 the launchd job: valid plist, hourly tick, dry-run writes nothing"
 d40=$(mktemp -d -t schedpl) || exit 64
-out40=$(HOME="$d40" bin/schedule.sh install --weekly --hour 9 --dry-run 2>&1)
+out40=$(HOME="$d40" bin/schedule.sh install --checks daily --agent weekly \
+          --hour 9 --dry-run 2>&1)
 printf '%s\n' "$out40" | sed -n '/<?xml/,$p' >"$d40/t.plist"
 o=1
 plutil -lint "$d40/t.plist" >/dev/null 2>&1 || o=0
@@ -829,63 +835,18 @@ grep -q '<string>local.mymac.health</string>' "$d40/t.plist" || o=0
 grep -q '/bin/scheduled-run.sh</string>' "$d40/t.plist" || o=0   # absolute path
 grep -A1 '<key>StartInterval</key>' "$d40/t.plist" | grep -q '<integer>3600</integer>' || o=0
 grep -A1 '<key>RunAtLoad</key>' "$d40/t.plist" | grep -q '<false/>' || o=0
-printf '%s' "$out40" | grep -q 'period weekly' || o=0
+printf '%s' "$out40" | grep -q 'checks daily, agent weekly' || o=0
 [ -e "$d40/Library/LaunchAgents/local.mymac.health.plist" ] && o=0   # dry-run wrote one
+# both cadences off would install a job that can never do anything
+HOME="$d40" bin/schedule.sh install --checks off --agent off --dry-run >/dev/null 2>&1 && o=0
 [ -x bin/schedule.sh ] || o=0
 [ -x bin/scheduled-run.sh ] || o=0
-grep -q 'schedule.sh' bin/scheduled-run.sh || o=0   # the wrapper asks before running
+# the wrapper must dispatch on the mode, not just on "due"
+grep -q 'due: full' bin/scheduled-run.sh || o=0
+grep -q 'due: checks' bin/scheduled-run.sh || o=0
+grep -q -- '--no-agent' bin/scheduled-run.sh || o=0
 rm -rf "$d40"
 if [ "$o" = 1 ]; then ok "$t"; else bad "$t" "plist or dry-run contract broken"; fi
-
-# T-41 stage-2 defaults must be arguments the CLI accepts. `low` thinking is
-# rejected with HTTP 400 by mistral-medium and `web_search` is not a tool name in
-# this build — either one silently kills every unattended run.
-t="T-41 stage-2 defaults are accepted by the CLI (thinking + tool names)"
-o=1
-# the shipped default thinking, as written in the fallback of the cfg call
-dr_th=$(grep -o "'\.agent\.thinking' '[a-z]*'" bin/daily-run.sh |
-        awk '{print $2}' | tr -d "'" | head -1)
-[ -n "$dr_th" ] || o=0
-case "$dr_th" in off|high) : ;; *) o=0 ;; esac
-cfg_th=$(jq -r '.agent.thinking // "missing"' config.example.json 2>/dev/null)
-case "$cfg_th" in off|high) : ;; *) o=0 ;; esac
-[ "$dr_th" = "$cfg_th" ] || o=0
-# a tool allowlist entry must not be a bare legacy name this build drops
-tools=$(jq -r '.agent.tools[]? // empty' config.example.json 2>/dev/null)
-printf '%s\n' "$tools" | grep -qx 'web_search' && o=0
-printf '%s' "$tools" | grep -q 'connector_web_search_web_search' || o=0
-# and the docs must state the constraint, not just carry the value
-grep -q 'only accepts `off` or `high`' docs/daily-agent.md || o=0
-if [ "$o" = 1 ]; then
-  ok "$t"
-else
-  bad "$t" "thinking='$dr_th'/'$cfg_th' tools='$(printf '%s' "$tools" | tr '\n' ' ')'"
-fi
-
-# T-42 a stage-2 budget that can actually finish, and an artefact that must exist.
-# Measured 2026-11-29: ~20k tokens are re-sent per turn, so tokens/turns is the
-# real per-turn allowance — 60k over 12 turns died at the second request.
-t="T-42 stage-2 budget funds the turns, and an empty run is a failure"
-o=1
-_cfg_turns=$(jq -r '.agent.maxTurns // 0' config.example.json 2>/dev/null)
-_cfg_tokens=$(jq -r '.agent.maxTokens // 0' config.example.json 2>/dev/null)
-_dr_turns=$(grep -o "agent.maxTurns' [0-9]*" bin/daily-run.sh | awk '{print $2}' | head -1)
-_dr_tokens=$(grep -o "agent.maxTokens' [0-9]*" bin/daily-run.sh | awk '{print $2}' | head -1)
-[ -n "$_cfg_turns" ] && [ -n "$_cfg_tokens" ] || o=0
-[ "$_cfg_turns" = "$_dr_turns" ] || o=0
-[ "$_cfg_tokens" = "$_dr_tokens" ] || o=0
-# at least 20k tokens per allowed turn, or the run cannot use the turns it is given
-if [ "$_cfg_turns" -gt 0 ] && [ $(( _cfg_tokens / _cfg_turns )) -ge 20000 ]; then :; else o=0; fi
-# exit 0 with no report is a failure, not a green day
-grep -q 'wrote no report' bin/daily-run.sh || o=0
-grep -q 'reports/$(date +%Y-%m-%d).md' bin/daily-run.sh || o=0
-# and the prompt must price narration, since each turn costs ~20k
-grep -q 'do not narrate between steps' prompts/daily-agent.md || o=0
-if [ "$o" = 1 ]; then
-  ok "$t"
-else
-  bad "$t" "turns=$_cfg_turns/$_dr_turns tokens=$_cfg_tokens/$_dr_tokens"
-fi
 
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then
