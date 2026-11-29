@@ -648,6 +648,12 @@ printf '%s' "$args" | grep -q '@reports/.*\.md' || ok35=0
 printf '%s' "$args" | grep -q 'improve-mac-health' || ok35=0
 printf '%s' "$args" | grep -q -- '--trust' || ok35=0
 [ "$vibe_menu" -ge 1 ] || ok35=0
+# the skill must offer work in two groups and explain each item
+grep -q 'I can do now' "$sk" || ok35=0
+grep -q 'We do together' "$sk" || ok35=0
+grep -qi 'reversible' "$sk" || ok35=0
+grep -qi 'undone\|undoes' "$sk" || ok35=0
+grep -qi 'before and after\|before/after' "$sk" || ok35=0
 if [ "$ok35" = 1 ]; then
   ok "$t"
 else bad "$t" "name='$fname' desc-len=${#fdesc} menu=$vibe_menu args='$(printf '%s' "$args" | cut -c1-90)'"; fi

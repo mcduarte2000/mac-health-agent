@@ -117,9 +117,15 @@ the help and the documentation are the same file.
 
 Option 4 is not a shell script: it opens Vibe in this folder with the newest
 report `@`-mentioned and the project skill `.vibe/skills/improve-mac-health/`
-loaded, so the session starts from the measured state instead of guessing. The
-skill is the runbook (what to fix first, what only you can run, how to verify,
-which repo files to update); `./run.command vibe` does the same from the shell.
+loaded, so the session starts from the measured state instead of guessing.
+
+The skill makes the session answer with an offer, not a lecture: a short menu in
+two groups — **"I can do now"** (unprivileged, reversible, inside your home) and
+**"We do together"** (anything needing your password, a GUI, a reboot or a
+decision) — with each item saying what changes, what happens if it is left
+alone, how it is done and how it is undone. You pick numbers; it does the safe
+part one item at a time and reports the before/after value of the check.
+`./run.command vibe` does the same from the shell.
 
 Every option also exists as an action, so the menu never hides a script:
 
