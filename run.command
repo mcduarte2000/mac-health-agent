@@ -208,7 +208,7 @@ run_schedule() {          # $1 = optional: status | remove
 # `./run.command models` — see the catalogue, change the stage-2 model.
 run_models() {
   require "$BIN/models.sh" || return 3
-  echo "  stage-2 model now: $(cfg '.agent.model' 'zai-glm-5-3-flash')"
+  echo "  stage-2 model now: $(cfg '.agent.model' 'deepseek-v4-1-flash-1017')"
   echo "  this build offers:"
   "$BIN/models.sh" list | sed 's/^/  /'
   [ -t 0 ] || return 0
@@ -252,7 +252,7 @@ run_full() {
   echo "▶ Stage 1 + stage 2 — bin/daily-run.sh"
   echo "  Stage 2 is the Vibe agent: network, API credits, up to ~15 min, no output on"
   echo "  screen — everything goes to $LOG and is shown at the end."
-  echo "  Budget: $(cfg '.agent.maxTurns' 15) turns · $(cfg '.agent.maxTokens' 400000) tokens · model $(cfg '.agent.model' 'zai-glm-5-3-flash') · thinking $(cfg '.agent.thinking' 'off')"
+  echo "  Budget: $(cfg '.agent.maxTurns' 15) turns · $(cfg '.agent.maxTokens' 400000) tokens · model $(cfg '.agent.model' 'deepseek-v4-1-flash-1017') · thinking $(cfg '.agent.thinking' 'off')"
   hr
   "$BIN/daily-run.sh"
   rc=$?
@@ -506,8 +506,26 @@ main_menu() {
   local choice
   while true; do
     clear 2>/dev/null || true
+    # What is installed, at a glance: the launchd job, both cadences, the model
+    # that spends the tokens, and when the machine was last looked at. Read from
+    # schedule.sh + state/last-run.json so the menu cannot drift from them.
+    local _sched _schecks _sagent _sloaded _sstate _sagent_lbl _slast _sstamp _smodel
+    _sched=$(bash "$BIN/schedule.sh" status 2>/dev/null || true)
+    _schecks=$(printf '%s\n' "$_sched" | awk '/^checks +/{print $2}')
+    _sagent=$(printf '%s\n' "$_sched" | awk '/^agent +/{print $2}')
+    _sloaded=$(printf '%s\n' "$_sched" | awk '/^loaded +/{print $2}')
+    [ -n "$_schecks" ] || _schecks=daily
+    [ -n "$_sagent" ] || _sagent=off
+    if [ "$_sagent" = "off" ]; then _sagent_lbl="off (free)"
+    else _sagent_lbl="$_sagent (tokens)"; fi
+    if [ "$_sloaded" = "yes" ]; then _sstate="installed"; else _sstate="NOT installed"; fi
+    _smodel=$(cfg '.agent.model' 'deepseek-v4-1-flash-1017')
+    _sstamp=$(jq -r '.at // "never"' state/last-run.json 2>/dev/null || echo never)
+    _slast=$(jq -r '.status // ""' state/last-run.json 2>/dev/null || true)
     hr
     echo "  macOS health agent — launcher    $(date '+%Y-%m-%d %H:%M')"
+    echo "  launchd job: $_sstate · checks $_schecks (free) · analysis $_sagent_lbl"
+    echo "  model: $_smodel · last run: $_sstamp${_slast:+ ($_slast)}"
     hr
     echo "  EVERYDAY — what you need on a normal day"
     echo "   1) Machine status — checks, then the report opens in your browser (~20 s)"
@@ -519,15 +537,6 @@ main_menu() {
     echo "   7) Open the HTML index — one page linking every report and doc"
     echo "   8) Help — read the README: install, menu, configuration, retention"
     echo
-    _sched=$(bash "$BIN/schedule.sh" status 2>/dev/null || true)
-    _schecks=$(printf '%s\n' "$_sched" | awk '/^checks +/{print $2}')
-    _sagent=$(printf '%s\n' "$_sched" | awk '/^agent +/{print $2}')
-    _sloaded=$(printf '%s\n' "$_sched" | awk '/^loaded +/{print $2}')
-    [ -n "$_schecks" ] || _schecks=daily
-    [ -n "$_sagent" ] || _sagent=off
-    if [ "$_sloaded" = "yes" ]; then _sstate="installed"; else _sstate="NOT installed"; fi
-    if [ "$_sagent" = "off" ]; then _sagent_lbl="off (free)"
-    else _sagent_lbl="$_sagent (tokens)"; fi
     echo "  ADMIN — machine maintenance"
     echo "   9) Raw health checks, every check printed (~30 s, free)"
     echo "  10) Checks + Vibe analysis now (~5 min, costs tokens)"

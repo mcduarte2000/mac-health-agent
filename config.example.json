@@ -30,10 +30,10 @@
   },
   "agent": {
     "_comment": "Stage 2: bin/daily-run.sh, the unattended Vibe analysis. Each key maps to a MYMAC_* environment variable, and the environment variable wins. Do not set model to your interactive model: the daily analysis must stay cheap.",
-    "model": "zai-glm-5-3-flash",
+    "model": "deepseek-v4-1-flash-1017",
     "thinking": "off",
-    "_comment_model": "Stage-2 model, chosen by measuring two runs of this script: zai-glm-5-3-flash used 159,430 tokens in 62 s; deepseek-v4-1-flash-1017 used 313,967 in 42 s. Both finished. Change it with ./run.command models, which lists what this build actually offers.",
-    "_comment_thinking": "off or high for mistral-medium-3.5 — anything else (low, medium) is refused with HTTP 400, which silently breaks every unattended run.",
+    "_comment_model": "Chosen by measuring four full runs (docs/daily-agent.md §12). Uncached tokens, the ones billed at full price: deepseek-v4-1-flash-1017 27,477 (238,677 total, 42 s, 95/100 report); mistral-large-4-0 27,476 (129,876, 22 s, 92/100); zai-glm-5-3-flash 63,814; mistral-medium-3.5 45,803. Cost ties the first two, so quality decides. Change it with ./run.command models.",
+    "_comment_thinking": "Must be a level the chosen model accepts, or the API refuses the run with HTTP 400: deepseek-v4-1-flash takes off/low/high/max; mistral-large-4-0 takes low/medium/high; mistral-medium-3.5 takes off/high; GLM 5.3 Flash takes low/high/max. ./run.command models probes the pair.",
     "tools": [
       "read_file",
       "write_file",

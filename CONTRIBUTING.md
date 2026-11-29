@@ -43,7 +43,8 @@ bin/
   schedule.sh        launchd job: install/remove/status/due (hourly tick)
   scheduled-run.sh   the job entry point: runs daily-run.sh only when due
   models.sh          the build's model catalogue + a probe (stage-2 model choice)
-  run-tests.sh       regression suite T-01…T-43 + T-29b (docs/tests.md)
+  score-report.sh    grades a stage-2 report against its checks JSON
+  run-tests.sh       regression suite T-01…T-44 + T-29b (docs/tests.md)
   release.sh         phased release: --preflight / --propose / --execute (owner-gated)
   notify.sh          one macOS notification
   lib-config.sh      config loader: env var > config.json > default

@@ -235,12 +235,26 @@ does not.
 (default) to keep the analysis manual, or to `weekly`/`monthly` to let it run on
 its own; the checks keep their own rate either way.
 
-Which model runs the analysis? `./run.command models` shows what this build
-offers and probes your choice with one tiny call. The default,
-`zai-glm-5-3-flash`, came from running this script three times and reading the
-CLI's own usage export: 159k tokens for a complete run, against 314k for
-`deepseek-v4-1-flash-1017` and 217k for `mistral-medium-3.5`, which stopped at
-the turn limit.
+Which model runs the analysis? `./run.command models` lists what this build
+offers and probes your choice with one tiny call. The default came from four
+full runs of this script, read from the CLI's own usage export:
+
+| Model | Total tokens | % cached | Not cached | Wall | Report score |
+|---|---|---|---|---|---|
+| `deepseek-v4-1-flash-1017` (default) | 238,677 | 88.4% | **27,477** | 42 s | 95/100 |
+| `mistral-large-4-0` | 129,876 | 78.8% | **27,476** | 22 s | 92/100 |
+| `mistral-medium-3.5` | 308,203 | 85.1% | 45,803 | 60 s | 90/100 |
+| `zai-glm-5-3-flash` | 159,430 | 59.9% | 63,814 | 62 s | 95/100 |
+
+Read the **not cached** column, not the total: cache hits are billed at a
+discount, so a high cache rate can belong to the most expensive run. GLM Flash
+totals less than Mistral Medium but spends more real tokens, because it takes
+more turns. The top two are a dead heat on spend, so quality decides; pick
+Mistral Large instead if wall time matters more than the last three points.
+
+`bin/score-report.sh <report.md>` grades any stage-2 report on structure,
+provenance, coverage, facts, precision, counts and action; `--json` for
+machines.
 
 ## Report retention (GFS)
 

@@ -278,7 +278,7 @@ owner stops reading.
 
 | ID | Sev if failing | Check | Method | Pass condition | Auto | Recommendation | Why | Links | Fix by |
 |---|---|---|---|---|---|---|---|---|---|
-| VUL-01 | P0/P1 | New macOS security release affecting the installed major | `curl -s https://sofafeed.macadmins.io/v2/macos_data_feed.json` (SOFA) | installed version **and build** are the newest release | yes | Install the newest macOS release (owner: softwareupdate — agent never installs). | An older build leaves known CVEs — including exploited ones — open. | [how-to](https://sofafeed.macadmins.io) · [source](https://support.apple.com/en-us/HT201222) | owner |
+| VUL-01 | P0/P1 | New macOS security release affecting the installed major | `curl -s https://sofafeed.macadmins.io/v2/macos_data_feed.json` (SOFA) | installed version is the newest release; a differing **build** for the same version is `info`, never a warn — Apple ships one build per Mac family | yes | Install the newest macOS release (owner: softwareupdate — agent never installs). | An older build leaves known CVEs — including exploited ones — open. | [how-to](https://sofafeed.macadmins.io) · [source](https://support.apple.com/en-us/HT201222) | owner |
 | VUL-02 | P0/P1 | CISA KEV addition for software installed here | KEV catalogue + local inventory | no match | yes | Update the matched software from the KEV entry (stage 2 researches, owner applies). | KEV-listed vulnerabilities are being exploited in the wild right now. | [how-to](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) · [source](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | owner |
 | VUL-03 | P1 | Known-exploited advisory for an installed Homebrew formula | Homebrew/GitHub advisories | none | yes | Upgrade the matched Homebrew formula. | A known-exploited advisory in an installed formula is an open door. | [how-to](https://docs.brew.sh/FAQ) · [source](https://github.com/Homebrew/brew/security/advisories) | owner |
 | VUL-04 | P1 | Browser or VPN client below a security-release version | vendor release notes | current | yes | Update the browser/VPN client to the security release. | An outdated browser/VPN client exposes all its traffic. | [how-to](https://nvd.nist.gov) · [source](https://nvd.nist.gov/vuln/search) | owner |
@@ -574,8 +574,8 @@ single run needs no file edit:
 
 | Variable | Default | Why |
 |---|---|------|---|
-| `MYMAC_AGENT_MODEL` | `zai-glm-5-3-flash` | measured, not guessed — see the comparison below. The analysis must not inherit your interactive model; change it with `./run.command models`, which lists what this build offers |
-| `MYMAC_AGENT_THINKING` | `off` | reasoning tokens dominate a cheap run — and `mistral-medium-3.5` only accepts `off` or `high`: `low` is refused with HTTP 400 before any work starts, which broke every unattended run |
+| `MYMAC_AGENT_MODEL` | `mistral-large-4-0` | measured, not guessed — see the comparison below. The analysis must not inherit your interactive model; change it with `./run.command models`, which lists what this build offers |
+| `MYMAC_AGENT_THINKING` | `low` | must be a level the model accepts, or the API refuses the run with HTTP 400: `mistral-large-4-0` takes low/medium/high, `mistral-medium-3.5` takes off/high, GLM Flash takes low/high/max |
 | `MYMAC_AGENT_TOOLS` | `read_file write_file bash connector_web_search_web_search` | tool schemas are resent on every request, so the allowlist is a direct input-token saving — and it keeps skills, subagents, cron and `ask_user_question` out of an unattended run. A name the build does not expose is dropped with a warning, so the agent believed it had a search tool it did not have |
 | `MYMAC_AGENT_MAX_TURNS` | `15` | a real run reached step 6 of 6 at turn 10 and was cut off; narration costs a turn each time |
 | `MYMAC_AGENT_MAX_TOKENS` | `400000` | cumulative run budget; exhaustion exits non-zero and the wrapper sends one P1. Measured 2026-11-29 on a real run: 213,737 input tokens over 10 turns — every request re-sends the project context and the tool schemas, so ~20k per turn is the floor and a 60,000 budget stopped every run at the second request |
@@ -588,24 +588,45 @@ catalogue for macOS itself.
 
 #### Model choice, measured (2026-11-29)
 
-Same prompt, same 15-turn / 400k budget, three models, read from the CLI's own
-`--output-dir` export (`logs/usage/export.json`) — not from a price table:
+Four full runs of this script, same prompt and budget, numbers from the CLI's
+own `--output-dir` export (`logs/usage/export.json`), quality from
+`bin/score-report.sh`:
 
-| Model | Total tokens | In / Out | Cached | Wall | Stop |
-|---|---|---|---|---|---|
-| `zai-glm-5-3-flash` | **159,430** | 156,736 / 2,694 | 95,616 | 62 s | finished |
-| `deepseek-v4-1-flash-1017` | 313,967 | 304,492 / 9,475 | 276,992 | 42 s | finished |
-| `mistral-medium-3.5` | 217,343 | 213,737 / 3,606 | 195,200 | — | turn_limit |
+| Model | Total | Cached | % cached | Out | **Not cached** | Wall | Score |
+|---|---|---|---|---|---|---|---|
+| `deepseek-v4-1-flash-1017` | 238,677 | 211,200 | 88.4% | 4,902 | **27,477** | 42 s | 95/100 |
+| `mistral-large-4-0` | 129,876 | 102,400 | 78.8% | 2,229 | **27,476** | 22 s | 92/100 |
+| `mistral-medium-3.5` | 308,203 | 262,400 | 85.1% | 9,568 | 45,803 | 60 s | 90/100 |
+| `zai-glm-5-3-flash` | 159,430 | 95,616 | 59.9% | 2,694 | 63,814 | 62 s | 95/100 |
 
-GLM 5.3 Flash is the default: half the tokens of DeepSeek for a complete run,
-and the shorter report was the more accurate one — it caught `BKP-02` printing
-"0.0% of 0 GiB". Token count is the cost proxy here because every hosted model
-reported `cost_usd: 0.0`.
+**Two metrics disagree, and the disagreement is the point.** By total tokens GLM
+Flash looks cheap; by tokens actually billed at full price — the uncached ones —
+it is the most expensive of the four. A high cache rate is not a virtue: a model
+that reaches the answer in fewer turns caches less *and* spends less.
 
-The lesson that matters more than the winner: a model conversation about cost is
-worthless without `--output-dir`. Every run now writes
-`logs/usage/export.json` and one `usage model=… tokens in=… out=… cached=…` line
-in `logs/daily-run.log`, so the next comparison is a grep, not a benchmark.
+The default is `deepseek-v4-1-flash-1017`: its uncached spend ties Mistral
+Large to within one token, and with cost level the report score breaks the tie
+(95 against 92). Mistral Large is the one to pick when wall-clock matters — 22 s
+against 42 s. Quality alone does not discriminate: all four land in 90–95,
+because the prompt prescribes the structure.
+
+Honest limits on this table: one run per model (DeepSeek ran twice: 313,967 then
+238,677, a 24% spread), the hosted models all report `cost_usd: 0.0` so token
+count is the proxy, and cached input is billed at a discount rather than free —
+if a provider charges 10% for cache hits, the same table reads 37.7k billable
+units for `mistral-large-4-0` against 48.6k DeepSeek, 72.0k Medium and 73.4k
+GLM — which would reverse the tie, so the discount assumption matters.
+
+`bin/score-report.sh` grades a report on structure (the §10 sections),
+provenance (names its checks file, the health score and the status page),
+coverage (names the `warn`/`fail` IDs the JSON holds), facts (carries their
+values), precision (cites no undefined ID), counts (repeats the JSON's totals)
+and action (a P0/P1 row carries a command). A rubric, not a judge of prose.
+
+The lesson outlives the winner: a conversation about model cost is worthless
+without `--output-dir`. Every run writes `logs/usage/export.json` and one
+`usage model=… tokens in=… out=… cached=…` line, so the next comparison is a
+grep.
 
 Still to verify at install time, not assume:
 
@@ -654,6 +675,17 @@ Still open:
    forever, they are small and they are the audit trail.)
 
 ### 14. Changelog of this checklist
+
+- 2026-11-29 — **The model default is `deepseek-v4-1-flash-1017`, chosen by
+  measurement.** Four full runs of this script: DeepSeek 238,677 tokens /
+  27,477 uncached / 42 s / 95 points; Mistral Large 129,876 / 27,476 / 22 s /
+  92; Mistral Medium 308,203 / 45,803 / 60 s / 90; GLM Flash 159,430 / 63,814 /
+  62 s / 95. Cost ties the first two to within one token, so the report score
+  decides, and Large is the pick when wall time matters. The earlier GLM was
+  overturned by the uncached column: a high cache rate flatters a model that
+  needs more turns. `bin/score-report.sh` makes "better report" a number —
+  structure, provenance, coverage, facts, precision, counts, action — and it
+  showed quality does **not** discriminate: all four land in 90–95.
 
 - 2026-11-29 — **The stage-2 model is now a measurement, with a picker.**
   Three real runs of this script with the same budget: `zai-glm-5-3-flash`
@@ -756,4 +788,6 @@ Still open:
 
 | 2026-11-28 | **Measurement corrections found by the final audit:** BKP-06 counts `com.apple.TimeMachine` lines instead of `wc -l` (tmutil's "Snapshots for disk /:" header made one phantom snapshot); SEC-24 reads `/Library/Preferences/com.apple.loginwindow` (the bare domain read the *user* domain, blind to a real system hook) and its remediation command now carries the same path; SEC-27 treats a comments-only crontab as a pass instead of warning with `0` entries; BKP-02 emits `unverified` when `tmutil latestbackup` returns a path with no timestamp instead of going silent; SEC-09's listener regex drops the dead `0.0.0.0:[` alternative (lsof prints `*:` for both wildcards; both patterns counted 6 here, so no behaviour change) | final code audit |
 
+| 2026-11-29 | **VUL-01 no longer compares builds across Mac families.** A same-version/different-build result is `info` instead of `warn`. Apple ships one build per hardware family for the same version — `gdmf.apple.com/v2/pmv` lists three 27.2.1 assets at once, each scoped by `SupportedDevices` — so SOFA's `Latest.Build` is whichever posted last, not the build a given Mac receives. The row was telling a machine that System Settings correctly called up to date to install a full OS reinstall. Version-level drift, and a newer version carrying exploited CVEs, still `fail` | owner asked why the report demanded an update the OS said was already installed; verified against Apple's asset catalog |
 <!-- Append a row for every check added, retired, or re-thresholded. -->
+

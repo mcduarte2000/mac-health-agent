@@ -896,9 +896,12 @@ if [ -f "$HOME/.vibe/model_catalog_cache.json" ]; then
   _def=$(jq -r '.agent.model // ""' config.example.json)
   bin/models.sh ids 2>/dev/null | grep -qx "$_def" || o=0
 fi
-# every entry point must use the same fallback, or the docs and the menu disagree
-[ "$(grep -c "zai-glm-5-3-flash" bin/daily-run.sh)" -ge 1 ] || o=0
-grep -q "agent.model" run.command || o=0
+# every entry point must use the *same* fallback, or the docs and the menu
+# disagree — whatever the default is this week
+_cfg_model=$(jq -r '.agent.model // ""' config.example.json)
+[ -n "$_cfg_model" ] || o=0
+grep -q "agent.model' '$_cfg_model'" bin/daily-run.sh || o=0
+grep -q "'$_cfg_model'" run.command || o=0
 rm -rf "$d43"
 if [ "$o" = 1 ]; then ok "$t"; else bad "$t" "ids='$(printf '%s' "$_ids" | tr '\n' ' ')'"; fi
 
@@ -910,14 +913,14 @@ o=1
 dr_th=$(grep -o "'\.agent\.thinking' '[a-z]*'" bin/daily-run.sh |
         awk '{print $2}' | tr -d "'" | head -1)
 [ -n "$dr_th" ] || o=0
-case "$dr_th" in off|high|none) : ;; *) o=0 ;; esac
+case "$dr_th" in off|low|high|none) : ;; *) o=0 ;; esac
 cfg_th=$(jq -r '.agent.thinking // "missing"' config.example.json 2>/dev/null)
-case "$cfg_th" in off|high|none) : ;; *) o=0 ;; esac
+case "$cfg_th" in off|low|high|none) : ;; *) o=0 ;; esac
 [ "$dr_th" = "$cfg_th" ] || o=0
 tools=$(jq -r '.agent.tools[]? // empty' config.example.json 2>/dev/null)
 printf '%s\n' "$tools" | grep -qx 'web_search' && o=0
 printf '%s' "$tools" | grep -q 'connector_web_search_web_search' || o=0
-grep -q 'only accepts `off` or `high`' docs/daily-agent.md || o=0
+grep -q 'must be a level the model accepts' docs/daily-agent.md || o=0
 if [ "$o" = 1 ]; then
   ok "$t"
 else
@@ -945,6 +948,70 @@ if [ "$o" = 1 ]; then
 else
   bad "$t" "turns=$_cfg_turns/$_dr_turns tokens=$_cfg_tokens/$_dr_tokens"
 fi
+
+# T-45 the report scorer: a rubric, so "better report" is a number. Fixtures, so
+# it tests the scorer and not whichever model ran last.
+t="T-45 score-report.sh grades structure, coverage, facts, precision, counts"
+d45=$(mktemp -d -t score45) || exit 64
+cat >"$d45/checks-2026-11-29-1200.json" <<'EOJ'
+{"counts": {"pass": 1, "warn": 1},
+ "checks": [
+   {"id": "SEC-06", "status": "warn", "value": "21", "expected": "0"},
+   {"id": "HLT-01", "status": "pass", "value": "40", "expected": ">=15"}
+ ]}
+EOJ
+cat >"$d45/good.md" <<'EOM'
+# Daily check
+
+**Verdict:** ACTION REQUIRED
+
+Source: `reports/checks-2026-11-29-1200.json` · health score 94/100 ·
+`reports/status-2026-11-29-1200.md`. Totals: 1 pass · 1 warn.
+
+## Needs action (P0/P1)
+
+| ID | Finding | Command |
+|---|---|---|
+| SEC-06 | 21 orphaned firewall rules | `sudo socketfilterfw --remove` |
+
+## Watch (P2)
+
+Nothing.
+
+## Changed since the last report
+
+Nothing.
+
+## Unverified
+
+None.
+
+## Environment
+
+Quiet.
+EOM
+good=$(bin/score-report.sh "$d45/good.md" "$d45/checks-2026-11-29-1200.json" --json)
+o=1
+[ "$(printf '%s' "$good" | jq -r '.score')" = 100 ] || o=0
+# a missing section costs structure, and only structure
+grep -v '^## Watch' "$d45/good.md" >"$d45/nowatch.md"
+nw=$(bin/score-report.sh "$d45/nowatch.md" "$d45/checks-2026-11-29-1200.json" --json)
+[ "$(printf '%s' "$nw" | jq -r '.structure')" -lt 20 ] || o=0
+[ "$(printf '%s' "$nw" | jq -r '.score')" -lt 100 ] || o=0
+# dropping the warn row's ID costs coverage, dropping its value costs facts
+grep -v 'SEC-06' "$d45/good.md" | grep -v '^| ID ' | grep -v '^|---' >"$d45/noid.md"
+echo '| SEC-06 | orphaned rules | `sudo x` |' >>"$d45/noid.md"
+nc=$(bin/score-report.sh "$d45/noid.md" "$d45/checks-2026-11-29-1200.json" --json)
+[ "$(printf '%s' "$nc" | jq -r '.facts')" -lt 10 ] || o=0
+# an ID neither the JSON nor the spec defines is invention
+printf '%s\n' 'SEC-99 is broken too.' >>"$d45/good.md"
+inv=$(bin/score-report.sh "$d45/good.md" "$d45/checks-2026-11-29-1200.json" --json)
+[ "$(printf '%s' "$inv" | jq -r '.invented_ids')" -ge 1 ] || o=0
+[ "$(printf '%s' "$inv" | jq -r '.precision')" -lt 15 ] || o=0
+# missing inputs are errors, not zero scores
+bin/score-report.sh "$d45/nope.md" >/dev/null 2>&1 && o=0
+rm -rf "$d45"
+if [ "$o" = 1 ]; then ok "$t"; else bad "$t" "good='$(printf '%s' "$good" | jq -c '.')'"; fi
 
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then
@@ -974,6 +1041,60 @@ if [ "$QUICK" = 0 ]; then
   else bad "$t" "exit codes: $rcs (want <=3 <=3 0 0 0 64 1)"; fi
 else
   printf '  SKIP  T-11 fresh clone (--quick)\n'
+fi
+
+
+# T-46 VUL-01 judges versions, not builds across Mac families. A same-version
+# /different-build result was a `warn` and read as a P0 pointing at a full OS
+# reinstall, because Apple ships one build per hardware family and SOFA's
+# Latest.Build is whichever posted last. The real block runs with stubbed
+# sw_vers/curl/cfg, so it is offline, deterministic and machine-agnostic.
+t="T-46 VUL-01 same version + other build is info, a newer version still fails"
+vul=$(extract_block bin/daily-check.sh '^# VUL-01 start' '^# VUL-01 end')
+if [ -z "$vul" ]; then
+  bad "$t" "anchor broke: VUL-01 block not found in bin/daily-check.sh"
+else
+  dv46=$(mktemp -d -t vul01) || exit 64
+  mkfeed46() {  # $1 version, $2 build, $3 = 1 when a CVE is exploited
+    jq -n --arg v "$1" --arg b "$2" --argjson x "$3" '
+      {OSVersions:[{OSVersion:"Golden Gate 99",
+        Latest:{ProductVersion:$v,Build:$b,ReleaseDate:"2026-11-09T00:00:00Z"},
+        SecurityReleases:[{ProductVersion:$v,Build:$b,CVEs:
+          ((if $x == 1 then [{ActivelyExploited:true}] else [] end)
+           + [{ActivelyExploited:false},{ActivelyExploited:false}])}]}]}' >"$dv46/$2.$3.json"
+  }
+  mkfeed46 9.9.9 99Z9999 1
+  mkfeed46 9.9.9 99Z9999 0
+  run_vul46() (   # $1 installed version, $2 installed build, $3 feed file
+    IV="$1"; IB="$2"; FEED="$3"
+    have() { return 0; }
+    cfg() { printf '%s\n' "$2"; }
+    sw_vers() {
+      case "${1:-}" in
+        -productVersion) printf '%s\n' "$IV" ;;
+        -buildVersion)   printf '%s\n' "$IB" ;;
+      esac
+    }
+    curl() { cat "$FEED"; }
+    emit() { printf '%s %s|%s|%s|%s\n' "$1" "$2" "$3" "$4" "$5"; }
+    unverified() { printf '%s unverified|%s|%s\n' "$1" "$2" "$3"; }
+    eval "$vul"
+  )
+  r_same=$(run_vul46 9.9.9 99Z9999 "$dv46/99Z9999.1.json")
+  r_bldr=$(run_vul46 9.9.9 88A0001 "$dv46/99Z9999.1.json")
+  r_old=$(run_vul46 9.8.0 98A1000 "$dv46/99Z9999.1.json")
+  r_calm=$(run_vul46 9.8.0 98A1000 "$dv46/99Z9999.0.json")
+  s_same=${r_same%%|*}; s_bldr=${r_bldr%%|*}
+  s_old=${r_old%%|*}; s_calm=${r_calm%%|*}
+  case "$s_old" in *" fail") o=1 ;; *) o=0 ;; esac     # exploited CVE -> fail
+  case "$s_calm" in *" warn") c=1 ;; *) c=0 ;; esac    # plain drift -> warn
+  rm -rf "$dv46"
+  if [ "$s_same" = "VUL-01 pass" ] && [ "$s_bldr" = "VUL-01 info" ] && \
+     [ "$o" = 1 ] && [ "$c" = 1 ]; then
+    ok "$t"
+  else
+    bad "$t" "match='$s_same' build-drift='$s_bldr' (want pass/info); newer-version: exploited=$o calm=$c (want 1/1); raw='$r_bldr'"
+  fi
 fi
 
 echo

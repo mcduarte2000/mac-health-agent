@@ -48,7 +48,7 @@ cmd_list() {
 
 cmd_ids() { catalogue_models | jq -r '.[] | select(.id != null) | .id'; }
 
-cmd_current() { cfg '.agent.model' 'zai-glm-5-3-flash'; }
+cmd_current() { cfg '.agent.model' 'deepseek-v4-1-flash-1017'; }
 
 # One tiny call. Costs a few tokens and answers "does this model work here",
 # which is the only question an installer can honestly ask.

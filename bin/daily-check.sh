@@ -416,6 +416,7 @@ fi
 # newest release for our macOS major, its build, and the CVE list with the
 # actively-exploited flag. That makes VUL-01 a fact instead of a web search. Being
 # offline is a valid outcome — it degrades to `unverified`, never to a guess.
+# VUL-01 start
 SOFA_URL="${MYMAC_SOFA_URL:-$(cfg '.sofa.url' 'https://sofafeed.macadmins.io/v2/macos_data_feed.json')}"
 SOFA_TIMEOUT="$(cfg '.sofa.timeoutSec' 12)"
 if have curl && have jq; then
@@ -452,7 +453,14 @@ if have curl && have jq; then
     if [ "$inst_v" = "$latest_v" ] && [ "$inst_b" = "$latest_b" ]; then
       emit VUL-01 pass "$inst_v/$inst_b" "newest" "$summary"
     elif [ "$inst_v" = "$latest_v" ]; then
-      emit VUL-01 warn "$inst_v/$inst_b" "$latest_v/$latest_b" "same version, different build — verify: $summary"
+      # Apple ships a *separate build per Mac family* for the same version:
+      # 27.2.1 exists as 26B131, 26B7131 and 26B8132 at once, each scoped to
+      # its own SupportedDevices in gdmf.apple.com/v2/pmv. SOFA's
+      # Latest.Build is whichever posted last, not this Mac's build, so a
+      # differing build here says nothing about this machine. It used to be
+      # a `warn` and read as a P0 pointing at a full OS reinstall; it is
+      # `info` now. Version-level drift below still fails.
+      emit VUL-01 info "$inst_v/$inst_b" "$latest_v/$latest_b" "same version, different build — Apple ships one build per Mac family, so this is not necessarily yours; confirm in System Settings first: $summary"
     elif [ "$expl" -gt 0 ]; then
       emit VUL-01 fail "$inst_v/$inst_b" "$latest_v/$latest_b" "behind a release with exploited CVEs — $summary"
     else
@@ -462,6 +470,7 @@ if have curl && have jq; then
 else
   unverified VUL-01 "curl or jq missing" "curl -s $SOFA_URL | jq '.OSVersions[0].Latest'"
 fi
+# VUL-01 end
 
 # ---------------------------------------------------------------- HLT
 # Precise, not df -h's rounded integer: 13.0% free must not round up to "15 / pass".

@@ -12,9 +12,10 @@
 # Stage 2 is tuned for cost, because it runs unattended:
 #   All stage-2 knobs can also live in config.json (see config.example.json, section
 #   "agent"): env var > config.json > built-in default. MYMAC_AGENT_MODEL etc. still win.
-#   MYMAC_AGENT_THINKING  thinking level, default "off". Reasoning tokens are the
-#                         biggest lever on a bounded task, and this model accepts
-#                         only off|high — "low" is refused with HTTP 400
+#   MYMAC_AGENT_THINKING  thinking level, default "off" for the default model.
+#                         It must be a level the chosen model accepts: deepseek takes
+#                         off/low/high/max, mistral-large low/medium/high,
+#                         mistral-medium off/high — "low" there is a HTTP 400
 #   MYMAC_AGENT_TOOLS     tools it may use, default "read_file write_file bash
 #                         connector_web_search_web_search". A name the build does not
 #                         expose is dropped with a warning, so the agent believes it
@@ -45,7 +46,7 @@ skip_agent=0
 [ "$(cfg_bool '.agent.skipAgent' false)" = true ] && skip_agent=1
 
 # Precedence for every knob: environment variable > config.json > built-in default.
-AGENT_MODEL="${MYMAC_AGENT_MODEL:-$(cfg '.agent.model' 'zai-glm-5-3-flash')}"
+AGENT_MODEL="${MYMAC_AGENT_MODEL:-$(cfg '.agent.model' 'deepseek-v4-1-flash-1017')}"
 AGENT_THINKING="${MYMAC_AGENT_THINKING:-$(cfg '.agent.thinking' 'off')}"
 AGENT_TOOLS_DEFAULT="$(cfg '.agent.tools | join(" ")' 'read_file write_file bash connector_web_search_web_search')"
 AGENT_MAX_TURNS="${MYMAC_AGENT_MAX_TURNS:-$(cfg '.agent.maxTurns' 15)}"
@@ -134,10 +135,24 @@ done
 args=(${MYMAC_VIBE_ARGS:-"${default_args[@]}"})
 echo "$(stamp) stage2 start model=$AGENT_MODEL thinking=$AGENT_THINKING config=$CFG_FILE" >>"$LOG"
 
+# Snapshot the tree before the agent speaks: everything it may write is ignored
+# by git (reports/, state/, logs/, local/), so any change here means it edited a
+# tracked file — which the prompt forbids and which has already happened once.
+tree_before=$(git -C "$ROOT" status --porcelain 2>/dev/null | LC_ALL=C sort | md5 2>/dev/null || echo none)
+
 stage2_start=$(date +%s)
 vibe "${args[@]}" >>"$LOG" 2>&1
 rc2=$?
 echo "$(stamp) stage2 exit=$rc2" >>"$LOG"
+
+tree_after=$(git -C "$ROOT" status --porcelain 2>/dev/null | LC_ALL=C sort | md5 2>/dev/null || echo none)
+if [ "$tree_before" != "$tree_after" ]; then
+  echo "$(stamp) stage2 EDITED TRACKED FILES — see git status; that is outside its brief" >>"$LOG"
+  git -C "$ROOT" status --porcelain 2>/dev/null | head -20 >>"$LOG"
+  "$ROOT/bin/notify.sh" "Mac health agent" \
+    "P1: the analysis changed tracked files. Review git status before the next run." || true
+  rc2=2
+fi
 
 # The CLI writes logs/usage/export.json on every exit: version, token usage,
 # cost, stop reason. Recorded here because "which model is cheaper" is a
