@@ -31,7 +31,7 @@ printf '%-28s %s\n' "report.scoreWeights" "pass=$(cfg '.report.scoreWeights.pass
 printf '%-28s %s\n' "report.maxActionRows" "$(cfg '.report.maxActionRows' 20)"
 printf '%-28s %s\n' "report.formats"       "$(cfg '.report.formats | join(", ")' 'md, html')"
 printf '%-28s %s\n' "report.theme"         "$(cfg '.report.theme' 'auto (OS)')"
-printf '%-28s %s\n' "agent.model"          "${MYMAC_AGENT_MODEL:-$(cfg '.agent.model' 'mistral-medium-3.5')}"
+printf '%-28s %s\n' "agent.model"          "${MYMAC_AGENT_MODEL:-$(cfg '.agent.model' 'zai-glm-5-3-flash')}"
 printf '%-28s %s\n' "agent.thinking"       "${MYMAC_AGENT_THINKING:-$(cfg '.agent.thinking' 'low')}"
 printf '%-28s %s\n' "agent.tools"          "${MYMAC_AGENT_TOOLS:-$(cfg '.agent.tools | join(" ")' 'read_file write_file bash web_search')}"
 printf '%-28s %s\n' "agent.maxTurns"       "${MYMAC_AGENT_MAX_TURNS:-$(cfg '.agent.maxTurns' 15)}"

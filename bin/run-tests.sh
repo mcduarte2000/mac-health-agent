@@ -718,10 +718,24 @@ else
   got_blind=$(run_case_env "$st_idle" "$fda" 80)
   got_ok=$(run_case_env "$st_idle" "/Volumes/Backups/2026-11-29-100000/Mac.sparsebundle" 0)
   got_none=$(run_case_env "$st_idle" "" 0)
+  # tmutil reports no totalBytes until it knows the size: say so, instead of the
+  # "0.0% of 0 GiB" the 12:53 analysis reported
+  st_nosize='Backup session status:
+{
+    BackupPhase = Copying;
+    FirstBackup = 1;
+    Running = 1;
+    Progress =     {
+        Percent = "0";
+    };
+}'
+  got_nosize=$(run_case_env "$st_nosize" "$fda" 80)
   o=1
   printf '%s' "$got_run" | grep -q '^BKP-02 warn|first backup in progress, 4.7% of 334 GiB' || o=0
   printf '%s' "$got_blind" | grep -q '^BKP-02 unverified|tmutil latestbackup needs Full Disk Access' || o=0
   printf '%s' "$got_none" | grep -q '^BKP-02 fail|none' || o=0
+  printf '%s' "$got_nosize" | grep -q 'size not yet reported' || o=0
+  printf '%s' "$got_nosize" | grep -q 'of 0 GiB' && o=0
   [ -n "$got_ok" ] || o=0
   if [ "$o" = 1 ]; then
     ok "$t"
@@ -847,6 +861,90 @@ grep -q 'due: checks' bin/scheduled-run.sh || o=0
 grep -q -- '--no-agent' bin/scheduled-run.sh || o=0
 rm -rf "$d40"
 if [ "$o" = 1 ]; then ok "$t"; else bad "$t" "plist or dry-run contract broken"; fi
+
+# T-43 the model picker reads the build's catalogue, not a hardcoded list.
+# A fixture catalogue drives it, so the test is the same on any machine.
+t="T-43 models.sh lists the catalogue (deduped) and refuses to guess"
+d43=$(mktemp -d -t models) || exit 64
+cat >"$d43/cat.json" <<'EOJ'
+{
+  "aaa": {"payload": {"models": [
+    {"id": "model-b", "label": "B", "max_context_length": 1000,
+     "parameters": {"reasoning": ["low", "high"]}},
+    {"id": "model-a", "label": "A", "max_context_length": 2000,
+     "parameters": {"reasoning": ["none"]}, "recommended": true}
+  ]}},
+  "bbb": {"payload": {"models": [
+    {"id": "model-b", "label": "B", "max_context_length": 1000,
+     "parameters": {"reasoning": ["low", "high"]}}
+  ]}}
+}
+EOJ
+o=1
+_list=$(MYMAC_MODEL_CATALOGUE="$d43/cat.json" bin/models.sh list 2>&1)
+_ids=$(MYMAC_MODEL_CATALOGUE="$d43/cat.json" bin/models.sh ids 2>&1)
+printf '%s\n' "$_ids" | grep -qx 'model-a' || o=0
+[ "$(printf '%s\n' "$_ids" | grep -c .)" = 2 ] || o=0        # deduped, not 3
+printf '%s' "$_list" | grep -q 'recommended' || o=0
+printf '%s' "$_list" | grep -q 'low/high' || o=0             # reasoning levels shown
+# a missing catalogue must say so and fail, never invent names
+MYMAC_MODEL_CATALOGUE="$d43/none.json" bin/models.sh list >/dev/null 2>&1 && o=0
+# and check without a model is a usage error, not a silent success
+bin/models.sh check >/dev/null 2>&1 && o=0
+# the shipped default must be a model the picker can see (when a catalogue exists)
+if [ -f "$HOME/.vibe/model_catalog_cache.json" ]; then
+  _def=$(jq -r '.agent.model // ""' config.example.json)
+  bin/models.sh ids 2>/dev/null | grep -qx "$_def" || o=0
+fi
+# every entry point must use the same fallback, or the docs and the menu disagree
+[ "$(grep -c "zai-glm-5-3-flash" bin/daily-run.sh)" -ge 1 ] || o=0
+grep -q "agent.model" run.command || o=0
+rm -rf "$d43"
+if [ "$o" = 1 ]; then ok "$t"; else bad "$t" "ids='$(printf '%s' "$_ids" | tr '\n' ' ')'"; fi
+
+# T-41 stage-2 defaults must be arguments the CLI accepts. `low` thinking is
+# rejected with HTTP 400 by mistral-medium and `web_search` is not a tool name in
+# this build — either one silently kills every unattended run.
+t="T-41 stage-2 defaults are accepted by the CLI (thinking + tool names)"
+o=1
+dr_th=$(grep -o "'\.agent\.thinking' '[a-z]*'" bin/daily-run.sh |
+        awk '{print $2}' | tr -d "'" | head -1)
+[ -n "$dr_th" ] || o=0
+case "$dr_th" in off|high|none) : ;; *) o=0 ;; esac
+cfg_th=$(jq -r '.agent.thinking // "missing"' config.example.json 2>/dev/null)
+case "$cfg_th" in off|high|none) : ;; *) o=0 ;; esac
+[ "$dr_th" = "$cfg_th" ] || o=0
+tools=$(jq -r '.agent.tools[]? // empty' config.example.json 2>/dev/null)
+printf '%s\n' "$tools" | grep -qx 'web_search' && o=0
+printf '%s' "$tools" | grep -q 'connector_web_search_web_search' || o=0
+grep -q 'only accepts `off` or `high`' docs/daily-agent.md || o=0
+if [ "$o" = 1 ]; then
+  ok "$t"
+else
+  bad "$t" "thinking='$dr_th'/'$cfg_th' tools='$(printf '%s' "$tools" | tr '\n' ' ')'"
+fi
+
+# T-42 a stage-2 budget that can finish, and an artefact that must exist.
+# Measured 2026-11-29: ~20k tokens are re-sent per turn, so tokens/turns is the
+# real per-turn allowance — 60k over 12 turns died at the second request.
+t="T-42 stage-2 budget funds the turns, and an empty run is a failure"
+o=1
+_cfg_turns=$(jq -r '.agent.maxTurns // 0' config.example.json 2>/dev/null)
+_cfg_tokens=$(jq -r '.agent.maxTokens // 0' config.example.json 2>/dev/null)
+_dr_turns=$(grep -o "agent.maxTurns' [0-9]*" bin/daily-run.sh | awk '{print $2}' | head -1)
+_dr_tokens=$(grep -o "agent.maxTokens' [0-9]*" bin/daily-run.sh | awk '{print $2}' | head -1)
+[ -n "$_cfg_turns" ] && [ -n "$_cfg_tokens" ] || o=0
+[ "$_cfg_turns" = "$_dr_turns" ] || o=0
+[ "$_cfg_tokens" = "$_dr_tokens" ] || o=0
+if [ "$_cfg_turns" -gt 0 ] && [ $(( _cfg_tokens / _cfg_turns )) -ge 20000 ]; then :; else o=0; fi
+grep -q 'wrote no report' bin/daily-run.sh || o=0
+grep -q 'reports/$(date +%Y-%m-%d).md' bin/daily-run.sh || o=0
+grep -q 'do not narrate between steps' prompts/daily-agent.md || o=0
+if [ "$o" = 1 ]; then
+  ok "$t"
+else
+  bad "$t" "turns=$_cfg_turns/$_dr_turns tokens=$_cfg_tokens/$_dr_tokens"
+fi
 
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then

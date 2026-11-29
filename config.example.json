@@ -30,8 +30,9 @@
   },
   "agent": {
     "_comment": "Stage 2: bin/daily-run.sh, the unattended Vibe analysis. Each key maps to a MYMAC_* environment variable, and the environment variable wins. Do not set model to your interactive model: the daily analysis must stay cheap.",
-    "model": "mistral-medium-3.5",
+    "model": "zai-glm-5-3-flash",
     "thinking": "off",
+    "_comment_model": "Stage-2 model, chosen by measuring two runs of this script: zai-glm-5-3-flash used 159,430 tokens in 62 s; deepseek-v4-1-flash-1017 used 313,967 in 42 s. Both finished. Change it with ./run.command models, which lists what this build actually offers.",
     "_comment_thinking": "off or high for mistral-medium-3.5 — anything else (low, medium) is refused with HTTP 400, which silently breaks every unattended run.",
     "tools": [
       "read_file",

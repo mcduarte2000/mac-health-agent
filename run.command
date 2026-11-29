@@ -117,50 +117,133 @@ run_check() {
   return "$rc"
 }
 
-run_schedule() {          # $1 = optional: daily|weekly|monthly|remove|status
+# Ask which model the unattended analysis should use, from the build's own
+# catalogue (bin/models.sh list). Enter keeps the current one; a blank catalogue
+# says so instead of inventing a name. Sets PICKED_MODEL (empty = keep current).
+# (d)aily / (w)eekly / (m)onthly / (o)ff -> the word, or the fallback on Enter
+period_choice() {
+  case "${1:-}" in
+    d|D|daily)   echo daily ;;
+    w|W|weekly)  echo weekly ;;
+    m|M|monthly) echo monthly ;;
+    o|O|off|n|N) echo off ;;
+    *)           echo "$2" ;;
+  esac
+}
+
+pick_model() {
+  local ids current n pick i
+  PICKED_MODEL=""
+  ids=$(bin/models.sh ids 2>/dev/null)
+  current=$(bin/models.sh current 2>/dev/null)
+  if [ -z "$ids" ]; then
+    echo "  no model catalogue found — keeping ${current:-mistral-medium-3.5}"
+    return 0
+  fi
+  echo "  Models this build offers (the analysis spends tokens on any of them):"
+  i=1
+  for n in $ids; do
+    if [ "$n" = "$current" ]; then
+      printf '   %2d) %s   <- current\n' "$i" "$n"
+    else
+      printf '   %2d) %s\n' "$i" "$n"
+    fi
+    i=$((i + 1))
+  done
+  printf '  Model [Enter keeps %s]: ' "${current:-the current one}"
+  read -r pick || return 0
+  case "$pick" in
+    ""|*[!0-9]*) return 0 ;;
+  esac
+  n=$(printf '%s\n' $ids | sed -n "${pick}p")
+  [ -n "$n" ] || { echo "  no such number — keeping the current model"; return 0; }
+  PICKED_MODEL="$n"
+  echo "  picked $n"
+  bin/models.sh check "$n" || echo "  warning: the probe failed; it may still work"
+}
+
+run_schedule() {          # $1 = optional: status | remove
   require "$BIN/schedule.sh" || return 3
   case "${1:-}" in
-    daily|weekly|monthly)
-      "$BIN/schedule.sh" install "--$1" ; return $? ;;
-    remove)
-      "$BIN/schedule.sh" remove ; return $? ;;
-    status)
-      "$BIN/schedule.sh" status ; return $? ;;
+    status) "$BIN/schedule.sh" status ; return $? ;;
+    remove) "$BIN/schedule.sh" remove ; return $? ;;
   esac
   hr
   "$BIN/schedule.sh" status
   hr
-  echo "  Install or change the automatic run:"
-  printf '    (d)aily / (w)eekly / (m)onthly — or (r)emove it / [Enter] leave as is: '
-  local _p
-  read -r _p || return 0
-  case "$_p" in
-    d|D|daily)   "$BIN/schedule.sh" install --daily ;;
-    w|W|weekly)  "$BIN/schedule.sh" install --weekly ;;
-    m|M|monthly) "$BIN/schedule.sh" install --monthly ;;
-    r|R|remove)  "$BIN/schedule.sh" remove ;;
-    *)           echo "  nothing changed." ;;
-  esac
+  echo "  Change it — Enter keeps the current value."
+  local _c _a ap args=""
+  printf '  Checks — (d)aily / (w)eekly / (m)onthly / (o)ff [keep]: '
+  read -r _c || return 0
+  printf '  Vibe analysis — (o)ff / (w)eekly / (m)onthly / (d)aily [keep]: '
+  read -r _a || return 0
+  if [ -z "$_c" ] && [ -z "$_a" ]; then
+    # nothing changed: still let the owner change the model, which is the one
+    # knob that decides the cost of every future run
+    if [ "$(cfg '.schedule.agent' off)" != "off" ]; then
+      pick_model
+      if [ -n "${PICKED_MODEL:-}" ]; then
+        jq --arg m "$PICKED_MODEL" '.agent = ((.agent // {}) + {model: $m})' \
+          config.json >config.json.tmp && mv config.json.tmp config.json &&
+          echo "  config.json: agent.model = $PICKED_MODEL"
+      else
+        echo "  nothing changed."
+      fi
+    else
+      echo "  nothing changed."
+    fi
+    return 0
+  fi
+  ap=$(period_choice "${_a:-off}" "")
+  if [ -n "$_a" ] && [ "$ap" != "off" ]; then
+    pick_model
+    [ -n "${PICKED_MODEL:-}" ] && args="$args --model $PICKED_MODEL"
+  fi
+  [ -n "$_c" ] && args="$args --checks $(period_choice "$_c" daily)"
+  [ -n "$_a" ] && args="$args --agent $ap"
+  # shellcheck disable=SC2086
+  "$BIN/schedule.sh" install $args
+}
+
+# `./run.command models` — see the catalogue, change the stage-2 model.
+run_models() {
+  require "$BIN/models.sh" || return 3
+  echo "  stage-2 model now: $(cfg '.agent.model' 'zai-glm-5-3-flash')"
+  echo "  this build offers:"
+  "$BIN/models.sh" list | sed 's/^/  /'
+  [ -t 0 ] || return 0
+  pick_model
+  if [ -n "${PICKED_MODEL:-}" ]; then
+    jq --arg m "$PICKED_MODEL" '.agent = ((.agent // {}) + {model: $m})' \
+      config.json >config.json.tmp && mv config.json.tmp config.json &&
+      echo "  config.json: agent.model = $PICKED_MODEL"
+  else
+    echo "  unchanged."
+  fi
 }
 
 # Offer to keep doing this on its own. The user asked for the choice to sit at
 # the end of a full run: they have just seen what it produces, which is the only
 # moment the question is fair.
 ask_schedule() {
-  local _p
+  local _c _a ap
   [ -t 0 ] || return 0
   echo
-  printf '  Schedule this automatically? (d)aily / (w)eekly / (m)onthly / [n]o: '
-  read -r _p || return 0
-  case "$_p" in
-    d|D|daily)   "$BIN/schedule.sh" install --daily ;;
-    w|W|weekly)  "$BIN/schedule.sh" install --weekly ;;
-    m|M|monthly) "$BIN/schedule.sh" install --monthly ;;
-    *)
-      echo "  not scheduled. The Mac runs it only when you ask — or run"
-      echo "  ./run.command schedule later."
-      ;;
-  esac
+  echo "  Two cadences: the checks are free, the Vibe analysis costs tokens."
+  printf '  Checks — (d)aily / (w)eekly / (m)onthly / (o)ff [daily]: '
+  read -r _c || return 0
+  printf '  Vibe analysis — (o)ff / (w)eekly / (m)onthly / (d)aily [off]: '
+  read -r _a || return 0
+  _c=$(period_choice "$_c" daily)
+  ap=$(period_choice "$_a" off)
+  if [ "$ap" != "off" ]; then
+    pick_model
+    if [ -n "${PICKED_MODEL:-}" ]; then
+      "$BIN/schedule.sh" install --checks "$_c" --agent "$ap" --model "$PICKED_MODEL"
+      return $?
+    fi
+  fi
+  "$BIN/schedule.sh" install --checks "$_c" --agent "$ap"
 }
 
 run_full() {
@@ -169,7 +252,7 @@ run_full() {
   echo "▶ Stage 1 + stage 2 — bin/daily-run.sh"
   echo "  Stage 2 is the Vibe agent: network, API credits, up to ~15 min, no output on"
   echo "  screen — everything goes to $LOG and is shown at the end."
-  echo "  Budget: $(cfg '.agent.maxTurns' 15) turns · $(cfg '.agent.maxTokens' 400000) tokens · model $(cfg '.agent.model' 'mistral-medium-3.5') · thinking $(cfg '.agent.thinking' 'off')"
+  echo "  Budget: $(cfg '.agent.maxTurns' 15) turns · $(cfg '.agent.maxTokens' 400000) tokens · model $(cfg '.agent.model' 'zai-glm-5-3-flash') · thinking $(cfg '.agent.thinking' 'off')"
   hr
   "$BIN/daily-run.sh"
   rc=$?
@@ -513,6 +596,7 @@ case "${1:-}" in
   help)           run_help; exit $? ;;
   prune)          run_prune; exit $? ;;
   schedule)       shift; run_schedule "${1:-}"; exit $? ;;
+  models)         run_models; exit $? ;;
   release)        run_release; exit $? ;;
   menu)           main_menu ;;
   "")             if [ -t 0 ]; then main_menu; else usage; exit 64; fi ;;

@@ -586,11 +586,18 @@ if [ "$running" = 1 ]; then
   total_b=$(printf '%s' "$st" | sed -n 's/^[[:space:]]*totalBytes = \([0-9][0-9]*\).*/\1/p' | head -1)
   pct=$(printf '%s' "${pct_raw:-0}" | awk '{printf "%.1f", $1 * 100}')
   gib=$(printf '%s' "${total_b:-0}" | awk '{printf "%d", $1 / 1073741824}')
+  # tmutil does not populate totalBytes until it knows the size; printing
+  # "0.0% of 0 GiB" (reported by the 12:53 analysis) says nothing useful.
+  if [ -z "$total_b" ] || [ "$total_b" = 0 ]; then
+    prog="${pct}% done, size not yet reported"
+  else
+    prog="${pct}% of ${gib} GiB"
+  fi
   if [ "$first" = 1 ]; then
-    emit BKP-02 warn "first backup in progress, ${pct}% of ${gib} GiB" "complete" \
+    emit BKP-02 warn "first backup in progress, $prog" "complete" \
       "let it finish; a first backup of this size takes hours, and starting another would not help"
   else
-    emit BKP-02 warn "backup in progress, ${pct}% of ${gib} GiB" "complete" \
+    emit BKP-02 warn "backup in progress, $prog" "complete" \
       "a backup is running now"
   fi
 elif [ "$latest_rc" -ne 0 ]; then

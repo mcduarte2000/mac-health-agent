@@ -45,7 +45,7 @@ skip_agent=0
 [ "$(cfg_bool '.agent.skipAgent' false)" = true ] && skip_agent=1
 
 # Precedence for every knob: environment variable > config.json > built-in default.
-AGENT_MODEL="${MYMAC_AGENT_MODEL:-$(cfg '.agent.model' 'mistral-medium-3.5')}"
+AGENT_MODEL="${MYMAC_AGENT_MODEL:-$(cfg '.agent.model' 'zai-glm-5-3-flash')}"
 AGENT_THINKING="${MYMAC_AGENT_THINKING:-$(cfg '.agent.thinking' 'off')}"
 AGENT_TOOLS_DEFAULT="$(cfg '.agent.tools | join(" ")' 'read_file write_file bash connector_web_search_web_search')"
 AGENT_MAX_TURNS="${MYMAC_AGENT_MAX_TURNS:-$(cfg '.agent.maxTurns' 15)}"
@@ -119,7 +119,8 @@ default_args=(--prompt-file "$ROOT/prompts/daily-agent.md"
               --thinking "$AGENT_THINKING"
               --max-turns "$AGENT_MAX_TURNS"
               --max-tokens "$AGENT_MAX_TOKENS"
-              --time-limit "$AGENT_TIME_LIMIT")
+              --time-limit "$AGENT_TIME_LIMIT"
+              --output-dir "$ROOT/logs/usage")
 
 # A cheap alias for a bounded analysis task instead of the interactive default
 # (config.json agent.model, env MYMAC_AGENT_MODEL wins).
@@ -137,6 +138,18 @@ stage2_start=$(date +%s)
 vibe "${args[@]}" >>"$LOG" 2>&1
 rc2=$?
 echo "$(stamp) stage2 exit=$rc2" >>"$LOG"
+
+# The CLI writes logs/usage/export.json on every exit: version, token usage,
+# cost, stop reason. Recorded here because "which model is cheaper" is a
+# measurement, and a model comparison without numbers is an opinion.
+USAGE="$ROOT/logs/usage/export.json"
+if [ -f "$USAGE" ]; then
+  usage=$(jq -r '"tokens in=\(.usage.input_tokens // "?") out=\(.usage.output_tokens // "?") cached=\(.usage.cached_input_tokens // 0) total=\(.usage.total_tokens // "?") cost_usd=\(.cost_usd // "?") stop=\(.stop_reason // .outcome // "?")"' \
+            "$USAGE" 2>/dev/null)
+  [ -z "$usage" ] && usage=$(jq -c '.' "$USAGE" 2>/dev/null | cut -c1-300)
+  echo "$(stamp) usage model=$AGENT_MODEL $usage" >>"$LOG"
+  cp "$USAGE" "$ROOT/logs/usage/last-run.json" 2>/dev/null || true
+fi
 
 # Exit 0 is not proof of work. An agent that answers with a plan, or that calls a
 # tool this build does not have, exits 0 having written nothing — and a run that

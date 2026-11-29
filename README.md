@@ -235,6 +235,13 @@ does not.
 (default) to keep the analysis manual, or to `weekly`/`monthly` to let it run on
 its own; the checks keep their own rate either way.
 
+Which model runs the analysis? `./run.command models` shows what this build
+offers and probes your choice with one tiny call. The default,
+`zai-glm-5-3-flash`, came from running this script three times and reading the
+CLI's own usage export: 159k tokens for a complete run, against 314k for
+`deepseek-v4-1-flash-1017` and 217k for `mistral-medium-3.5`, which stopped at
+the turn limit.
+
 ## Report retention (GFS)
 
 `reports/` grows by one checks file, one report and one status page per run, so
@@ -355,7 +362,8 @@ to Vibe's `~/.vibe/.env`.
 
 Precedence for every value: **environment variable > `config.json` > built-in
 default**, so a one-off run overrides anything without editing the file, e.g.
-`MYMAC_AGENT_MODEL=mistral-large-4-0 ./run.command full`.
+`MYMAC_AGENT_MODEL=zai-glm-5-3 ./run.command full`, or set it once with
+`./run.command models`.
 
 | Section | Keys | Consumed by |
 |---|---|---|
@@ -416,7 +424,7 @@ variable, so you can tune it without editing code:
 
 | Variable | Default | Effect |
 |---|---|---|
-| `MYMAC_AGENT_MODEL` | `mistral-medium-3.5` | the analysis does not inherit your interactive model; verified to resolve here. List aliases with `/model` inside a session |
+| `MYMAC_AGENT_MODEL` | `zai-glm-5-3-flash` | measured: 159,430 tokens for a full run vs 313,967 on `deepseek-v4-1-flash-1017`. `./run.command models` lists what this build offers and probes your pick. Ignored aliases: the analysis does not inherit your interactive model; list them with `/model` inside a session |
 | `MYMAC_AGENT_THINKING` | `low` | reasoning tokens are the biggest lever on a bounded task |
 | `MYMAC_AGENT_TOOLS` | `read_file write_file bash web_search` | tool schemas are sent on every request; a short list is a direct input saving, and it keeps skills, subagents and interactive questions out of an unattended run |
 | `MYMAC_AGENT_MAX_TURNS` | `12` | a first attempt died at the turn limit while still triaging |

@@ -574,7 +574,7 @@ single run needs no file edit:
 
 | Variable | Default | Why |
 |---|---|------|---|
-| `MYMAC_AGENT_MODEL` | `mistral-medium-3.5` (verified to resolve here) | the daily analysis must not inherit the interactive default — that is `mistral-large-4-0` since 2026-11-28; list aliases with `/model` inside a session |
+| `MYMAC_AGENT_MODEL` | `zai-glm-5-3-flash` | measured, not guessed — see the comparison below. The analysis must not inherit your interactive model; change it with `./run.command models`, which lists what this build offers |
 | `MYMAC_AGENT_THINKING` | `off` | reasoning tokens dominate a cheap run — and `mistral-medium-3.5` only accepts `off` or `high`: `low` is refused with HTTP 400 before any work starts, which broke every unattended run |
 | `MYMAC_AGENT_TOOLS` | `read_file write_file bash connector_web_search_web_search` | tool schemas are resent on every request, so the allowlist is a direct input-token saving — and it keeps skills, subagents, cron and `ask_user_question` out of an unattended run. A name the build does not expose is dropped with a warning, so the agent believed it had a search tool it did not have |
 | `MYMAC_AGENT_MAX_TURNS` | `15` | a real run reached step 6 of 6 at turn 10 and was cut off; narration costs a turn each time |
@@ -585,6 +585,27 @@ forbids exploration, and forbids re-measuring facts stage 1 just produced.
 `VUL-01` removed the largest remaining search — the Apple release check is now
 one SOFA request, and the prompt forbids searching Apple's pages or the KEV
 catalogue for macOS itself.
+
+#### Model choice, measured (2026-11-29)
+
+Same prompt, same 15-turn / 400k budget, three models, read from the CLI's own
+`--output-dir` export (`logs/usage/export.json`) — not from a price table:
+
+| Model | Total tokens | In / Out | Cached | Wall | Stop |
+|---|---|---|---|---|---|
+| `zai-glm-5-3-flash` | **159,430** | 156,736 / 2,694 | 95,616 | 62 s | finished |
+| `deepseek-v4-1-flash-1017` | 313,967 | 304,492 / 9,475 | 276,992 | 42 s | finished |
+| `mistral-medium-3.5` | 217,343 | 213,737 / 3,606 | 195,200 | — | turn_limit |
+
+GLM 5.3 Flash is the default: half the tokens of DeepSeek for a complete run,
+and the shorter report was the more accurate one — it caught `BKP-02` printing
+"0.0% of 0 GiB". Token count is the cost proxy here because every hosted model
+reported `cost_usd: 0.0`.
+
+The lesson that matters more than the winner: a model conversation about cost is
+worthless without `--output-dir`. Every run now writes
+`logs/usage/export.json` and one `usage model=… tokens in=… out=… cached=…` line
+in `logs/daily-run.log`, so the next comparison is a grep, not a benchmark.
 
 Still to verify at install time, not assume:
 
@@ -633,6 +654,19 @@ Still open:
    forever, they are small and they are the audit trail.)
 
 ### 14. Changelog of this checklist
+
+- 2026-11-29 — **The stage-2 model is now a measurement, with a picker.**
+  Three real runs of this script with the same budget: `zai-glm-5-3-flash`
+  159,430 tokens (62 s, finished), `deepseek-v4-1-flash-1017` 313,967
+  (42 s, finished), `mistral-medium-3.5` 217,343 (cut at turn limit). GLM
+  Flash is the default. `bin/models.sh` reads the build's own catalogue
+  (`~/.vibe/model_catalog_cache.json`) so the installer never hardcodes a
+  name that has been retired, and `./run.command models` / menu 14 ask which
+  one to use, with a one-call probe. `--output-dir` now records usage per
+  run into `logs/usage/` and one line in the log, so cost is visible after
+  the fact. Also fixed by the 12:53 analysis: `BKP-02` printed
+  "0.0% of 0 GiB" before `tmutil` reported a size — it now says "size not
+  yet reported".
 
 - 2026-11-29 — **Two cadences, because the halves cost different things.**
   `schedule.period` forced the free checks and the token-burning analysis

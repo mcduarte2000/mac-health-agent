@@ -19,7 +19,8 @@
 #   bin/schedule.sh status
 #   bin/schedule.sh due          # exit 0 = run now (prints which mode), 1 = not due
 #   bin/schedule.sh install [--checks daily|weekly|monthly|off]
-#                           [--agent off|daily|weekly|monthly] [--hour N] [--dry-run]
+#                           [--agent off|daily|weekly|monthly] [--hour N]
+#                           [--model <id>] [--dry-run]
 #   bin/schedule.sh remove
 #
 # Exit: 0 ok / due, 1 not due, 3 could not read or write.
@@ -123,12 +124,13 @@ PLIST
 }
 
 cmd_install() {
-  local cp="" ap="" hour="" dry=0
+  local cp="" ap="" hour="" dry=0 model=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --checks) cp="${2:-}"; shift 2 ;;
       --agent)  ap="${2:-}"; shift 2 ;;
       --hour)   hour="${2:-}"; shift 2 ;;
+      --model)  model="${2:-}"; shift 2 ;;
       --dry-run) dry=1; shift ;;
       *) echo "schedule: unknown option $1" >&2; return 64 ;;
     esac
@@ -142,6 +144,17 @@ cmd_install() {
          return 64 ;;
     esac
   done
+  if [ -n "$model" ] && [ -x "$ROOT/bin/models.sh" ]; then
+    if "$ROOT/bin/models.sh" ids 2>/dev/null | grep -qx "$model"; then
+      :
+    elif [ "$( "$ROOT/bin/models.sh" ids 2>/dev/null | grep -c . )" -eq 0 ]; then
+      echo "schedule: no model catalogue to check '$model' against — accepting it" >&2
+    else
+      echo "schedule: '$model' is not in this build's catalogue" >&2
+      echo "  see: bin/models.sh list" >&2
+      return 64
+    fi
+  fi
   [ "$cp" = "off" ] && [ "$ap" = "off" ] &&
     { echo "schedule: both cadences off — nothing would ever run" >&2
       return 64; }
@@ -160,9 +173,16 @@ cmd_install() {
 
   if [ -f "$CFG_FILE" ]; then
     jq --arg cp "$cp" --arg ap "$ap" --argjson h "$((10#${hour}))" \
+       ${model:+--arg m "$model"} \
       '.schedule = ((.schedule // {}) + {checks: $cp, agent: $ap, hour: $h})' \
       "$CFG_FILE" >"$CFG_FILE.tmp" && mv "$CFG_FILE.tmp" "$CFG_FILE" ||
       { echo "schedule: could not update $CFG_FILE" >&2; return 3; }
+    if [ -n "$model" ]; then
+      jq --arg m "$model" '.agent = ((.agent // {}) + {model: $m})' \
+        "$CFG_FILE" >"$CFG_FILE.tmp" && mv "$CFG_FILE.tmp" "$CFG_FILE" ||
+        { echo "schedule: could not set agent.model in $CFG_FILE" >&2; return 3; }
+      echo "  stage-2 model: $model"
+    fi
   else
     echo "schedule: no $CFG_FILE — copy config.example.json first" >&2
     return 3
@@ -201,6 +221,7 @@ cmd_status() {
   printf '%-16s %s\n' "loaded" "$loaded"
   printf '%-16s %s\n' "checks" "$(checks_period) (free, ~30 s)"
   printf '%-16s %s\n' "agent" "$(agent_period) ($cost)"
+  printf '%-16s %s\n' "model" "$(cfg '.agent.model' 'mistral-medium-3.5')"
   printf '%-16s %s\n' "earliest hour" "$(cfg '.schedule.hour' 8)"
   printf '%-16s %s\n' "last run" "$at"
   printf '%-16s %s\n' "now" "$(cmd_due 2>&1)"
