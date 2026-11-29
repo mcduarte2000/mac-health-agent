@@ -90,9 +90,9 @@ the help and the documentation are the same file.
 
 | # | Everyday | Cost |
 |---|---|---|
-| 1 | Machine status — security, backup, performance, health score | ~20 s, read-only |
-| 2 | Same report from the last JSON, nothing measured | instant |
-| 3 | Latest agent report | instant |
+| 1 | Machine status — checks, then the report opens in your browser | ~20 s, read-only |
+| 2 | Same report from the last run, opens in your browser | instant |
+| 3 | Latest agent report, opens in your browser | instant |
 | 4 | Accept a risk — recorded in `state/accepted-risks.txt` with a reason | instant |
 | 5 | Palette for every page — type `l`, `d` or `a` (auto is the default) | instant |
 | 6 | Open the HTML index — one page linking every report and doc | instant |
@@ -121,6 +121,11 @@ Every option also exists as an action, so the menu never hides a script:
 ./run.command check|full|notify|install|prune
 ./run.command tests|checks|config|vibe|release|menu
 ```
+
+`status`, `fast` and `report` take one extra word, `open`, which shows the
+rendered page when the command ends (`./run.command fast open`). With no
+terminal attached, or with `MYMAC_NO_OPEN=1`, the launcher prints the page path
+instead of launching a browser, which is what the test suite relies on.
 
 Accepted risks keep running as checks — they leave the action list and the
 health score, and they are always counted on screen, so nothing gets hidden.

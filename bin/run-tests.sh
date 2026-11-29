@@ -569,6 +569,18 @@ grep -q 'data-palette="dark"' "$d3/night.html" && grep -q 'data-palette="dark"' 
 rm -rf "$d3"
 if [ "$hours" = 1 ]; then ok "$t"; else bad "$t" "palette did not follow the hour"; fi
 
+# T-33 the report options hand you the HTML page (MYMAC_NO_OPEN=1 prints instead)
+t="T-33 status/fast/report hand the HTML page over instead of only text"
+p1=$(MYMAC_NO_OPEN=1 ./run.command fast open 2>/dev/null | tail -1)
+p2=$(MYMAC_NO_OPEN=1 ./run.command report open 2>/dev/null | tail -1)
+hand=1
+[ "$p1" = html/latest.html ] && [ -f "$p1" ] || hand=0
+case "$p2" in
+  html/agent-*.html|html/latest.html) [ -f "$p2" ] || hand=0 ;;
+  *) hand=0 ;;
+esac
+if [ "$hand" = 1 ]; then ok "$t"; else bad "$t" "fast→'$p1' report→'$p2'"; fi
+
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then
   t="T-11 fresh clone: daily-check + status-report + --accept all work"

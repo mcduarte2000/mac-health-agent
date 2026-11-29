@@ -482,6 +482,8 @@ and passes the child's exit code through.
 | REQ-LCH-04 | Ubiquitous | The menu shall expose every script capability: status, fast status, raw checks, full run, Vibe session, accept a risk, test notification, latest report, open reports folder, effective configuration, regenerate the checks list, run the regression tests. |
 | REQ-LCH-05 | Ubiquitous | The launcher shall be executable and shall require nothing beyond `/bin/bash`. |
 | REQ-LCH-06 | Unwanted behaviour | IF a required script is missing or not executable, THEN THE launcher SHALL exit 3 with the `chmod +x` hint. |
+| REQ-LCH-07 | Ubiquitous | The menu options that produce a report (machine status, cached status, latest agent report) SHALL show the rendered HTML page in the browser when they finish — `html/latest.html` for the two status options, `html/agent-<date>.html` for the agent report — so the user reads the page, not the raw Markdown. |
+| REQ-LCH-08 | State-driven | WHILE no terminal is attached, or WHILE `MYMAC_NO_OPEN=1`, THE launcher SHALL print the page path instead of launching a browser. |
 
 **Acceptance criteria (Gherkin)**
 
@@ -580,7 +582,7 @@ Feature: Single language
 **User story:** As the owner, I want one command that proves the agent still
 works after any change, so that a fix never silently regresses.
 
-**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-32):
+**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-33):
 syntax of every script, spec↔stage-1 drift, `docs/checks.md` freshness, launcher
 CLI contract, config precedence, gitignore coverage, secret scan, report
 artifacts, stage-1 JSON schema, and a fresh-clone end-to-end run in a temp copy,

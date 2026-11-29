@@ -44,6 +44,19 @@ usage() {
   echo "  with no argument, and a TTY, it opens the menu" >&2
 }
 
+# open_page PATH — show a page in the browser. With no TTY, or MYMAC_NO_OPEN=1, it
+# prints the path instead, so scripts and the test suite never launch a browser.
+open_page() {
+  local page="${1:-}"
+  [ -n "$page" ] && [ -f "$page" ] || { echo "  no page at ${page:-?}" >&2; return 3; }
+  if [ "${MYMAC_NO_OPEN:-0}" = 1 ] || [ ! -t 0 ]; then
+    echo "$page"
+    return 0
+  fi
+  open "$page" 2>/dev/null || { echo "  open $page yourself" >&2; return 3; }
+  echo "  ▸ opened $page"
+}
+
 pause() {
   printf '\nEnter to return to the menu… '
   read -r _ || true
@@ -68,19 +81,21 @@ explain_rc() {                    # explain_rc <exit code> — the §0 contract
 }
 
 # ---------------------------------------------------------------- actions
-run_status() {
+run_status() {            # $1 = "open" → show html/latest.html afterwards
   local rc
   require "$BIN/status-report.sh" || return 3
   "$BIN/status-report.sh"
   rc=$?
+  [ "${1:-}" = open ] && open_page html/latest.html
   return "$rc"
 }
 
-run_fast() {
+run_fast() {              # $1 = "open" → show html/latest.html afterwards
   local rc
   require "$BIN/status-report.sh" || return 3
   "$BIN/status-report.sh" --no-refresh
   rc=$?
+  [ "${1:-}" = open ] && open_page html/latest.html
   return "$rc"
 }
 
@@ -277,8 +292,8 @@ run_notify() {
   return "$rc"
 }
 
-run_report() {
-  local json md
+run_report() {            # $1 = "open" → show the agent report page afterwards
+  local json md page
   json=$(ls -t reports/checks-*.json 2>/dev/null | head -1)
   md=$(ls -t reports/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].md 2>/dev/null | head -1)
 
@@ -302,6 +317,12 @@ run_report() {
     sed -n '1,30p' "$md" | sed 's/^/  /'
     echo "  …rest: less \"$md\"   ·   open html/index.html for every page"
   fi
+  if [ "${1:-}" = open ]; then
+    page="html/agent-$(basename "${md%.md}" 2>/dev/null).html"
+    [ -f "$page" ] || page=html/latest.html
+    [ -f "$page" ] || { [ -x bin/build-html.sh ] && bin/build-html.sh --quiet >/dev/null 2>&1; }
+    open_page "$page"
+  fi
 }
 
 # ---------------------------------------------------------------- menu
@@ -313,9 +334,9 @@ main_menu() {
     echo "  macOS health agent — launcher    $(date '+%Y-%m-%d %H:%M')"
     hr
     echo "  EVERYDAY — what you need on a normal day"
-    echo "   1) Machine status — security, backup, performance, health score (~20 s)"
-    echo "   2) Same report, nothing measured (instant)"
-    echo "   3) Latest agent report"
+    echo "   1) Machine status — checks, then the report opens in your browser (~20 s)"
+    echo "   2) Same report from the last run, opens in your browser (instant)"
+    echo "   3) Latest agent report, opens in your browser (instant)"
     echo "   4) Accept a risk (recorded, leaves the action list)"
     echo "   5) Report theme: light / dark / auto"
     echo "   6) Open the HTML index — one page linking every report and doc"
@@ -339,9 +360,9 @@ main_menu() {
     printf '  Choice: '
     read -r choice || break
     case "$choice" in
-      1) run_status ;;
-      2) run_fast ;;
-      3) run_report ;;
+      1) run_status open ;;
+      2) run_fast open ;;
+      3) run_report open ;;
       4) run_accept ;;
       5) printf '  theme (l=light, d=dark, a=auto) [auto]: '; read -r _t; run_theme "$_t" ;;
       6) run_site ;;
@@ -369,14 +390,14 @@ if [ ! -d local ]; then
 fi
 
 case "${1:-}" in
-  status)         run_status; exit $? ;;
-  fast)           run_fast;   exit $? ;;
+  status)         shift; run_status "${1:-}"; exit $? ;;
+  fast)           shift; run_fast   "${1:-}"; exit $? ;;
   check)          run_check;  exit $? ;;
   full)           run_full;   exit $? ;;
   vibe)           run_vibe;   exit $? ;;
   accept)         run_accept; exit $? ;;
   notify)         run_notify; exit $? ;;
-  report)         run_report; exit 0 ;;
+  report)         shift; run_report "${1:-}"; exit 0 ;;
   folder)         open reports 2>/dev/null || { echo "no reports/ yet" >&2; exit 1; } ;;
   config)         run_config; exit $? ;;
   checks)         run_checks; exit $? ;;

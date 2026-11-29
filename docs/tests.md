@@ -54,6 +54,8 @@ to `bin/`, `run.command`, `docs/daily-agent.md` §5 or `config.example.json`.
 
 | T-32 | `auto` follows the hour of the day | `MYMAC_THEME_HOUR=3` → `data-palette="dark"`, `=12` → light, `=19` → dark again, for the report page **and** a doc page (both renderers agree), and no `prefers-color-scheme` rule is used any more |
 
+| T-33 | The report options hand over the HTML page | `MYMAC_NO_OPEN=1 ./run.command fast open` prints `html/latest.html` (and it exists); `report open` prints `html/agent-<date>.html` for the newest stage-2 report (`html/latest.html` when there is none); no browser is launched, because the launcher prints instead of opening without a TTY |
+
 ## Adding a test
 
 1. Add a row to the table above (ID, what it proves, how).
