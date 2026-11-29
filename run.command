@@ -137,7 +137,7 @@ pick_model() {
   ids=$(bin/models.sh ids 2>/dev/null)
   current=$(bin/models.sh current 2>/dev/null)
   if [ -z "$ids" ]; then
-    echo "  no model catalogue found — keeping ${current:-zai-glm-5-3-flash}"
+    echo "  no model catalogue found — keeping ${current:-zai-glm-5-3}"
     return 0
   fi
   echo "  Models this build offers (the analysis spends tokens on any of them):"
@@ -215,7 +215,7 @@ run_schedule() {          # $1 = optional: status | remove
 # `./run.command models` — see the catalogue, change the stage-2 model.
 run_models() {
   require "$BIN/models.sh" || return 3
-  echo "  stage-2 model now: $(cfg '.agent.model' 'zai-glm-5-3-flash')"
+  echo "  stage-2 model now: $(cfg '.agent.model' 'zai-glm-5-3')"
   echo "  this build offers:"
   "$BIN/models.sh" list | sed 's/^/  /'
   [ -t 0 ] || return 0
@@ -259,7 +259,7 @@ run_full() {
   echo "▶ Stage 1 + stage 2 — bin/daily-run.sh"
   echo "  Stage 2 is the Vibe agent: network, API credits, up to ~15 min, no output on"
   echo "  screen — everything goes to $LOG and is shown at the end."
-  echo "  Budget: $(cfg '.agent.maxTurns' 15) turns · $(cfg '.agent.maxTokens' 400000) tokens · model $(cfg '.agent.model' 'zai-glm-5-3-flash') · thinking $(cfg '.agent.thinking' 'off')"
+  echo "  Budget: $(cfg '.agent.maxTurns' 15) turns · $(cfg '.agent.maxTokens' 400000) tokens · model $(cfg '.agent.model' 'zai-glm-5-3') · thinking $(cfg '.agent.thinking' 'off')"
   hr
   "$BIN/daily-run.sh"
   rc=$?
@@ -526,7 +526,7 @@ main_menu() {
     if [ "$_sagent" = "off" ]; then _sagent_lbl="off (free)"
     else _sagent_lbl="$_sagent (tokens)"; fi
     if [ "$_sloaded" = "yes" ]; then _sstate="installed"; else _sstate="NOT installed"; fi
-    _smodel=$(cfg '.agent.model' 'zai-glm-5-3-flash')
+    _smodel=$(cfg '.agent.model' 'zai-glm-5-3')
     _sstamp=$(jq -r '.at // "never"' state/last-run.json 2>/dev/null || echo never)
     _slast=$(jq -r '.status // ""' state/last-run.json 2>/dev/null || true)
     hr

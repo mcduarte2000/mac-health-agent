@@ -598,11 +598,11 @@ is `bin/score-report.sh` on the report each model actually wrote. Seven runs:
 | Model | Thinking | Wall | Total | Cached | % cached | Out | **Not cached** | Score | Note |
 |---|---|---|---|---|---|---|---|---|---|
 | `mistral-large-4-0` | low | 30 s | 211,936 | 182,272 | 86.0% | 2,382 | **29,664** | 79 | fastest |
-| `zai-glm-5-3` | low | 45 s | 207,376 | 176,064 | 84.9% | 5,735 | **31,312** | 96 | best score |
+| `zai-glm-5-3` | low | 45 s | 207,376 | 176,064 | 84.9% | 5,735 | **31,312** | 96 | **shipped default** |
 | `deepseek-v4-1-flash-1017` | off | 88 s | 310,743 | 279,296 | 89.9% | 5,546 | **31,447** | 88 | previous default |
 | `deepseek-v4-1-flash-1017` | none | 51 s | 222,923 | 183,168 | 82.2% | 6,376 | **39,755** | 92 | same model, other level |
 | `mistral-medium-latest` | none | 125 s | 423,068 | 354,048 | 83.7% | 19,041 | **69,020** | 91 | **over budget → exit 3** |
-| `zai-glm-5-3-flash` | low | 39 s | 221,905 | 150,912 | 68.0% | 3,094 | **70,993** | 96 | **shipped default** |
+| `zai-glm-5-3-flash` | low | 39 s | 221,905 | 150,912 | 68.0% | 3,094 | **70,993** | 96 | default for one hour, 17:40–17:5x |
 | `zai-glm-5-3-flash-vibe-free` | — | 2 s | 0 | 0 | — | 0 | — | — | **not offered by the API** |
 
 **Read the not-cached column, never the total.** Cache hits are billed at a
@@ -613,18 +613,17 @@ turns and
 re-pays the context each time. A high cache rate is not a virtue; a model that
 reaches the answer in fewer turns caches less *and* spends less.
 
-**The default is `zai-glm-5-3-flash` — an owner decision, not the table's
-pick.**
-The numbers above argue for `zai-glm-5-3`, which matches DeepSeek's uncached
-spend at a better score, and against the flash variant, which spends 2.3×
-DeepSeek's real tokens for the same score. The owner chose the flash variant
-anyway (2026-11-29) on total tokens and wall-clock: 39 s finished reports and
-the
-lowest total in the table. That trade is real and it is priced — 70,993 uncached
-against 31,447 — so it is recorded here rather than relitigated: the promotion
-rule below governs *recommendations*, the shipped default is the owner's call.
-Thinking is `low`, this model's floor: it accepts only low/high/max, so `off` is
-not available and `none` is not a level it lists.
+**The default is `zai-glm-5-3` — and this time the table and the owner agree.**
+Chosen 2026-11-29 after a first owner pick (`zai-glm-5-3-flash`) was revisited
+on
+the full table: the non-flash model is cheaper on **both** token columns —
+lowest
+total, lowest uncached spend (31,312 against the flash variant's 70,993 and
+DeepSeek's 31,447) — at the same score and 6 s slower. Nothing measurable
+favours
+the flash variant, so the recommendation and the shipped default are the same
+thing. Thinking is `low`, this model's floor: it accepts only low/high/max, so
+`off` is not available and `none` is not a level it lists.
 
 Mistral Large wins on wall-clock (30 s) and loses on score (79) — take it when a
 report you will read by hand matters more than the last 17 points. Mistral
@@ -826,5 +825,6 @@ Still open:
 | 2026-11-29 | **VUL-01 no longer compares builds across Mac families** — *superseded by the row below, which is the live contract (device-scoped: pass / info / warn / fail / unverified).* A same-version/different-build result is `info` instead of `warn`. Apple ships one build per hardware family for the same version — `gdmf.apple.com/v2/pmv` lists three 27.2.1 assets at once, each scoped by `SupportedDevices` — so SOFA's `Latest.Build` is whichever posted last, not the build a given Mac receives. The row was telling a machine that System Settings correctly called up to date to install a full OS reinstall. Version-level drift, and a newer version carrying exploited CVEs, still `fail` | owner asked why the report demanded an update the OS said was already installed; verified against Apple's asset catalog |
 | 2026-11-29 | **`VUL-01` now scopes the build to this Mac's platform code.** The severity fix left the comparison wrong: `.Latest.Build` is whichever asset posted last, not the build a given Mac receives, so `pass` was unreachable. Expected is now the build SOFA files under this Mac's `SupportedDevices`; another family's build for the same version is `info`, an older release's build for this family is `warn`/`fail`, an unlisted build is `unverified`. §5 row and US-02 rewritten, `docs/checks.md` regenerated | manufactured drift no install could clear; the row read as a P0 for a machine System Settings called current |
 | 2026-11-29 | **Stage-2 default is now `zai-glm-5-3-flash` at thinking `low`** — owner decision, taken against the measured table above, which argues for `zai-glm-5-3` (same uncached spend as DeepSeek, better score) and against the flash variant (2.3× DeepSeek's uncached tokens for the same score). Recorded because a decision that contradicts its own evidence is the one that needs writing down. Every pinned default moved with it: `daily-run.sh`, `models.sh`, `effective-config.sh`, `run.command`, both config files, REQ-AGT-03, README | cost of a manual report was judged worth 2.3× the unattended spend |
+| 2026-11-29 | **Stage-2 default is now `zai-glm-5-3`.** The earlier owner pick (`zai-glm-5-3-flash`) was revisited on the full table: the non-flash model is cheaper on both token columns (lowest total 207,376, lowest uncached 31,312) at the same score and 6 s slower, so nothing measurable favours the flash variant. Owner confirmed the switch the same day | `bin/effective-config.sh` shows `agent.model zai-glm-5-3`; T-41 pins the thinking default as a level the CLI accepts |
 <!-- Append a row for every check added, retired, or re-thresholded. -->
 

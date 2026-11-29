@@ -248,21 +248,21 @@ and reads the CLI's own usage export:
 | Model | Thinking | Total tokens | % cached | **Not cached** | Wall | Report score |
 |---|---|---|---|---|---|---|
 | `mistral-large-4-0` | low | 211,936 | 86.0% | **29,664** | 30 s | 79/100 |
-| `zai-glm-5-3` | low | 207,376 | 84.9% | **31,312** | 45 s | 96/100 |
+| `zai-glm-5-3` (default) | low | 207,376 | 84.9% | **31,312** | 45 s | 96/100 |
 | `deepseek-v4-1-flash-1017` | off | 310,743 | 89.9% | **31,447** | 88 s | 88/100 |
 | `mistral-medium-latest` | none | 423,068 | 83.7% | 69,020 | 125 s | 91/100 |
-| `zai-glm-5-3-flash` (default) | low | 221,905 | 68.0% | 70,993 | 39 s | 96/100 |
+| `zai-glm-5-3-flash` | low | 221,905 | 68.0% | 70,993 | 39 s | 96/100 |
 | `deepseek-v4-1-flash-1017` | high | 339,312 | 86.1% | 46,960 | 87 s | 96/100 |
 | `zai-glm-5-3-flash` | high | 305,466 | 56.6% | 132,666 | 260 s | 96/100 |
 
 Read the **not cached** column, not the total. Cache hits are billed at a
-discount, so the cheapest-looking run can be the dearest: the default (GLM
-Flash) totals a tie with DeepSeek and then spends twice the real tokens,
-because it needs more turns. That trade was chosen deliberately — the owner
-picked the cheapest total and the fastest finished reports (39 s) over the
-lowest uncached spend — and it is recorded here so nobody "fixes" it back. On
-the numbers alone, `zai-glm-5-3` dominates: DeepSeek's spend, a better score,
-45 s. Thinking level is priced, and priced honestly: DeepSeek
+discount, so the cheapest-looking run can be the dearest: GLM Flash totals a
+tie with DeepSeek and then spends twice the real tokens, because it needs more
+turns. The default is `zai-glm-5-3` because it dominates this table — lowest
+total, lowest uncached spend, score 96, 45 s — so the numbers and the owner's
+choice point at the same model. It was chosen over the flash variant the same
+day, once the full table was in. Thinking level is priced, and priced
+honestly: DeepSeek
 moves 88 → 96 for +49% uncached spend, while GLM Flash scores 96 at `low` and
 again 96 at `high` for 132,666 uncached tokens — strictly worse. The catalogue's
 `…-flash-vibe-free` stays out of the table: the API refuses it, so the installer
@@ -454,7 +454,7 @@ variable, so you can tune it without editing code:
 
 | Variable | Default | Effect |
 |---|---|---|
-| `MYMAC_AGENT_MODEL` | `zai-glm-5-3-flash` | owner decision 2026-11-29, recorded in the model table above; `./run.command models` lists what this build offers and probes a choice with one tiny call |
+| `MYMAC_AGENT_MODEL` | `zai-glm-5-3` | owner decision 2026-11-29, recorded in the model table above; `./run.command models` lists what this build offers and probes a choice with one tiny call |
 | `MYMAC_AGENT_THINKING` | `off` | reasoning tokens are the biggest lever on a bounded task; the level must be one the model accepts, or the API answers HTTP 400 |
 | `MYMAC_AGENT_TOOLS` | `read_file write_file bash connector_web_search_web_search` | tool schemas are sent on every request; a short list is a direct input saving, and it keeps skills, subagents and interactive questions out of an unattended run |
 | `MYMAC_AGENT_MAX_TURNS` | `15` | a first attempt died at the turn limit while still triaging |

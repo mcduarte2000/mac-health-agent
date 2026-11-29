@@ -48,7 +48,7 @@ cmd_list() {
 
 cmd_ids() { catalogue_models | jq -r '.[] | select(.id != null) | .id'; }
 
-cmd_current() { cfg '.agent.model' 'zai-glm-5-3-flash'; }
+cmd_current() { cfg '.agent.model' 'zai-glm-5-3'; }
 
 # The reasoning levels this catalogue lists for one model, cheapest first. A model
 # that does not accept the level we send answers HTTP 400 before it answers

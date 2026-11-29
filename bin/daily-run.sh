@@ -13,7 +13,7 @@
 #   All stage-2 knobs can also live in config.json (see config.example.json, section
 #   "agent"): env var > config.json > built-in default. MYMAC_AGENT_MODEL etc. still win.
 #   MYMAC_AGENT_THINKING  thinking level, default "low" — the cheapest level the
-#                         default model (zai-glm-5-3-flash) accepts; it has no "off"
+#                         default model (zai-glm-5-3) accepts; it has no "off"
 #                         It must be a level the chosen model accepts: deepseek takes
 #                         off/low/high/max, mistral-large low/medium/high,
 #                         mistral-medium off/high — "low" there is a HTTP 400
@@ -47,7 +47,7 @@ skip_agent=0
 [ "$(cfg_bool '.agent.skipAgent' false)" = true ] && skip_agent=1
 
 # Precedence for every knob: environment variable > config.json > built-in default.
-AGENT_MODEL="${MYMAC_AGENT_MODEL:-$(cfg '.agent.model' 'zai-glm-5-3-flash')}"
+AGENT_MODEL="${MYMAC_AGENT_MODEL:-$(cfg '.agent.model' 'zai-glm-5-3')}"
 AGENT_THINKING="${MYMAC_AGENT_THINKING:-$(cfg '.agent.thinking' 'low')}"
 AGENT_TOOLS_DEFAULT="$(cfg '.agent.tools | join(" ")' 'read_file write_file bash connector_web_search_web_search')"
 AGENT_MAX_TURNS="${MYMAC_AGENT_MAX_TURNS:-$(cfg '.agent.maxTurns' 15)}"

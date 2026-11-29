@@ -419,7 +419,7 @@ reasoning level that model accepts, a four-tool allowlist, and hard budgets
 |---|---|---|
 | REQ-AGT-01 | Ubiquitous | The daily runner shall execute stage 1 and then stage 2, logging both exit codes to `logs/daily-run.log`. |
 | REQ-AGT-02 | Ubiquitous | Stage 2 shall run with `--max-turns 15`, `--max-tokens 400000` and `--time-limit 900`, each overridable by an environment variable. |
-| REQ-AGT-03 | Ubiquitous | Stage 2 shall run with `--model` from `agent.model` (default `zai-glm-5-3-flash`, an owner decision recorded in the spec's §12), `--thinking` at the cheapest level that model's catalogue entry lists, and `--enabled-tools` limited to `read_file`, `write_file`, `bash` and `connector_web_search_web_search`. |
+| REQ-AGT-03 | Ubiquitous | Stage 2 shall run with `--model` from `agent.model` (default `zai-glm-5-3`, an owner decision recorded in the spec's §12), `--thinking` at the cheapest level that model's catalogue entry lists, and `--enabled-tools` limited to `read_file`, `write_file`, `bash` and `connector_web_search_web_search`. |
 | REQ-AGT-12 | Ubiquitous | The shipped default model SHALL be the owner's decision, recorded with its measured cost in the spec's §12, even where that cost is not the table's minimum. |
 | REQ-AGT-10 | Unwanted behaviour | IF the chosen model does not answer a one-call probe, THEN the launcher SHALL refuse to save it and name another choice, because the CLI's catalogue can advertise a model the API refuses. |
 | REQ-AGT-11 | Ubiquitous | The default model SHALL be justified by `bin/bench-models.sh` output recorded in the spec's §12 on **uncached** tokens, and a challenger SHALL replace it only when a second run lands at or below the incumbent's uncached spend with an equal or higher report score. |

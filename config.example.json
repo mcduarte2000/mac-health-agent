@@ -30,9 +30,9 @@
   },
   "agent": {
     "_comment": "Stage 2: bin/daily-run.sh, the unattended Vibe analysis. Each key maps to a MYMAC_* environment variable, and the environment variable wins. Do not set model to your interactive model: the daily analysis must stay cheap.",
-    "model": "zai-glm-5-3-flash",
+    "model": "zai-glm-5-3",
     "thinking": "low",
-    "_comment_model": "Owner decision 2026-11-29: zai-glm-5-3-flash, taken against the cost table in docs/daily-agent.md §12. The measured trade: 70,993 uncached tokens (2.3x deepseek-v4-1-flash-1017's 31,447, the cheapest total but a dearest run because it needs more turns) for score 96/100 and the fastest finished reports (39 s). Change it with ./run.command models, which probes the choice before saving.",
+    "_comment_model": "Owner decision 2026-11-29, confirmed against the full benchmark table (docs/daily-agent.md §12): zai-glm-5-3 dominates — 207,376 total and 31,312 uncached tokens (the ones billed at full price; deepseek-v4-1-flash-1017 31,447, zai-glm-5-3-flash 70,993), 45 s, score 96/100. Change it with ./run.command models, which probes the choice before saving.",
     "_comment_thinking": "Must be a level the chosen model accepts, or the API refuses the run with HTTP 400. zai-glm-5-3* accepts low/high/max only — there is no 'off', so 'low' is the floor. deepseek-v4-1-flash-1017 accepts none/low/high/max (off also works); mistral-large-4-0 low/medium/high; mistral-medium-latest none/high. bin/models.sh check picks the cheapest level a model lists.",
     "tools": [
       "read_file",
