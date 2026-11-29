@@ -1,9 +1,10 @@
 # Releases
 
-Every release is documented in this file **and** published to git as an
-annotated tag plus a GitHub release whose notes are the same text. The agent
-never releases on its own: it proposes, the owner approves, then the agent
-executes.
+Two things live here: the **release process** (how a version gets out) and the
+**release register** (what each version changed), newest last. Every release is
+documented in the register **and** published to git as an annotated tag plus a
+GitHub release whose notes are the same text. The agent never releases on its
+own: it proposes, the owner approves, then the agent executes.
 
 ## Versioning rule — `vMAJOR.MINOR.BUGFIX`
 
@@ -29,9 +30,11 @@ read-only modes; `--execute` is the owner's approval action.
    origin, release entry present in this file) and prints the version, date,
    release text and the exact commands. Nothing is changed. The agent runs this
    mode and shows the proposal in chat.
-1. **Text.** The release text is the `## vX.Y.Z — YYYY-MM-DD` section of this
-   file — human-written, never auto-generated (the script refuses to execute
-   without it). `--propose` drafts the section if it is missing.
+1. **Text.** The release text is the `## <version> — <date>` section of this
+   file (for example `## v1.2.0 — 2026-11-29`) — human-written, never
+   auto-generated; the script refuses to execute without it. `--propose` drafts
+   the section if it is missing. The shape of that section is the template
+   below.
 1. **Approval + execution (owner).** `bin/release.sh --execute vX.Y.Z` —
    running it IS the approval. It re-runs preflight, commits this file, pushes
    `dev`, pushes `main` to the same commit (created at the first release,
@@ -74,19 +77,19 @@ create`. The agent asks before each one.
 
 ```markdown
 
-## vX.Y.Z — YYYY-MM-DD
+## The release text, filled in — `vX.Y.Z — YYYY-MM-DD`
 
 One-line summary.
 
-### Added
+### Added in vX.Y.Z
 
 - …
 
-### Changed
+### Changed in vX.Y.Z
 
 - …
 
-### Fixed
+### Fixed in vX.Y.Z
 
 - …
 ```
@@ -98,7 +101,7 @@ with a bounded AI pass on top. 63 checks run unprivileged in ~20 s and exit
 0/1/2/3; a human report (Markdown + single-file, JavaScript-free HTML) and a
 machine-basis JSON are written per run; 28 regression tests guard it all.
 
-### Added
+### Added in v1.0.0
 
 - Stage 1 (`bin/daily-check.sh`): 63 read-only checks across security (SEC),
   updates (UPD), vulnerabilities via the SOFA feed (VUL), hardware/performance
@@ -125,12 +128,12 @@ machine-basis JSON are written per run; 28 regression tests guard it all.
 - Docs: README, requirements (EARS + Gherkin), architecture, tests, bug history,
   prior art, contributing, attributions, MIT LICENSE.
 
-### Changed
+### Changed in v1.0.0
 
 - Reports are data, never instructions: every row says who can act (agent vs
   owner); OK rows never carry a "fix by".
 
-### Fixed
+### Fixed in v1.0.0
 
 - Audit-corrected checks that measured nothing or the wrong thing (XProtect
   version, SIP "custom configuration", launch-agent surfaces, Retired crash
@@ -141,7 +144,7 @@ machine-basis JSON are written per run; 28 regression tests guard it all.
 
 Bugfix only: the release tooling. No check, CLI, schema or config change.
 
-### Fixed
+### Fixed in v1.0.1
 
 - `bin/release.sh` Phase 3 printed a false `FAIL commit — nothing to commit?`
   when the owner had already committed the release entry in `docs/releases.md`;
@@ -158,7 +161,7 @@ doc — is single-file HTML in `html/`, with an index, and `reports/` keeps the
 sources. Plus GFS retention so the archive cannot grow forever, a menu
 organised by who is asking, and a theme that follows the hour.
 
-### Added
+### Added in v1.1.0
 
 - `bin/build-html.sh`: builds the whole site under `html/` — `index.html`,
   `latest.html`, the archived `status-*.html` and `agent-*.html` pages,
@@ -188,7 +191,7 @@ organised by who is asking, and a theme that follows the hour.
   (the site), T-31 (no dead links), T-32 (auto follows the hour), T-33 (the
   report options hand over the page), T-34 (table cells keep their pipes).
 
-### Changed
+### Changed in v1.1.0
 
 - **Output layout:** every `.html` moved from `reports/` to `html/`; `reports/`
   keeps the `.md` and `.json`. `bin/build-html.sh` migrates or drops any page
@@ -205,7 +208,7 @@ organised by who is asking, and a theme that follows the hour.
   INS-01/06, REQ-LCH-07/08) and `docs/prior-art.md` (markdown renderers
   considered).
 
-### Fixed
+### Fixed in v1.1.0
 
 - `bin/status-report.sh` could exit 0 — "all green" — when jq failed while
   counting findings, because an empty string was compared as a number. It now
@@ -226,7 +229,7 @@ unattended; it now does, on a model chosen by numbers, inside a budget that
 holds. The security check stopped comparing this Mac against builds Apple ships
 to other Macs.
 
-### Added
+### Added in v1.2.0
 
 - `bin/schedule.sh` + `bin/scheduled-run.sh`: one hourly launchd job
   (`local.mymac.health`) with **two independent cadences** — `checks` (free,
@@ -258,7 +261,7 @@ to other Macs.
   model catalogue, the scorer rubric, VUL-01's device scoping, the parity guard
   (T-50) and the benchmark's dry run (T-51).
 
-### Changed
+### Changed in v1.2.0
 
 - **`VUL-01` compares builds per hardware family.** Apple ships one build per
   Mac family for one version (27.2.1 is 26B131, 26B7131 and 26B8132 at once), so
@@ -278,7 +281,7 @@ to other Macs.
   install, status or remove the automatic run, with a per-cadence choice of
   daily / weekly / monthly and the model.
 
-### Fixed
+### Fixed in v1.2.0
 
 - `BKP-02` no longer reports `0.0% of 0 GiB` on the first backup of the day; an
   in-progress backup is progress, and a blind `latestbackup` is `unverified`.

@@ -398,7 +398,7 @@ for f in sys.stdin.read().split():
             if ln.strip() == '---':
                 fm_end = j
                 break
-    in_code = False; h1 = 0; prev = None; issues = []
+    in_code = False; h1 = 0; prev = None; issues = []; heads = []
     for i, ln in enumerate(lines, 1):
         if i <= fm_end:
             continue
@@ -410,6 +410,9 @@ for f in sys.stdin.read().split():
         if re.match(r'^#+\s', ln):
             if re.match(r'^#(?!#)\s', ln): h1 += 1
             if i > 1 and lines[i-2].strip() != '': issues.append(f'{i}: no blank line before heading')
+            heads.append((i, ln.strip()))
+        if re.match(r'^#{3,4}\s', ln) and not re.match(r'^#{1,2}\s', ln) and h1 == 0:
+            issues.append(f'{i}: heading before the H1')
         if len(ln) > 80 and not ln.lstrip().startswith(('|', '#')) and 'http' not in ln:
             issues.append(f'{i}: prose line > 80 chars')
         m = re.match(r'^(\s*)(\d+)\.\s', ln)
@@ -420,6 +423,12 @@ for f in sys.stdin.read().split():
         else:
             prev = None
     if h1 != 1: issues.append(f'H1 count = {h1}, want exactly 1')
+    seen = {}
+    for i, h in heads:
+        if h in seen:
+            issues.append(f'{i}: duplicate heading {h[:40]!r} (first at line {seen[h]})')
+        else:
+            seen[h] = i
     if issues:
         bad += 1
         print(f'{f}: ' + '; '.join(issues[:4]))

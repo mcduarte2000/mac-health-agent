@@ -65,3 +65,4 @@ machine data.
 Every fix above was found by **running the thing**, not by reading it. The
 regression suite (`docs/tests.md`) exists so each of these stays fixed: if a
 fix regresses, a test fails, not a user.
+| 2026-11-29 | docs/architecture.md §10, §11 | The architecture page described the retired design (a launchd job calling `bin/daily-run.sh` at 08:00, "not yet installed") while the shipped design is an hourly tick with two cadences, and its file map listed none of the six scripts added since it was written | the page was not re-read when §12 was rebuilt from the built artefact — a doc nobody revisits drifts even when the repo's own cross-checks are green | §10 now states the hourly `local.mymac.health` job and points at §12 and menu option 14; the file map lists `schedule.sh`, `models.sh` and `bench-models.sh`; the status date refreshed | re-read against `bin/schedule.sh` output; T-27 (with the new duplicate-heading check) and the full suite stay green |

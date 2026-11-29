@@ -420,18 +420,21 @@ checklist.
 
 ## Documentation
 
-| File | Read it for |
-|---|---|
-| [docs/requirements.md](docs/requirements.md) | what the system must do: user stories, EARS requirements, Gherkin acceptance criteria |
-| [docs/architecture.md](docs/architecture.md) | how it is built: components, data contracts, budgets, the privacy boundary |
-| [docs/daily-agent.md](docs/daily-agent.md) | the operating contract of the daily agent, and the checklist that evolves |
-| [docs/checks.md](docs/checks.md) | every check in one list — generated from the spec by `bin/list-checks.sh` |
-| [docs/prior-art.md](docs/prior-art.md) | what other Mac-audit projects do, and what was rejected |
-| [docs/releases.md](docs/releases.md) | release policy, process and register |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | how to hack on this: setup, the check contract, tests, releases |
-| [ATTRIBUTIONS.md](ATTRIBUTIONS.md) | every external project/data source we drew from, and its license |
-| [docs/tests.md](docs/tests.md) | the regression suite: what each test proves, how to add one |
-| [docs/bug-history.md](docs/bug-history.md) | every bug found and fixed, with the verification |
+| File | Type | Read it for |
+|---|---|---|
+| [docs/requirements.md](docs/requirements.md) | reference | what the system must do: user stories, EARS requirements, Gherkin acceptance criteria |
+| [docs/architecture.md](docs/architecture.md) | explanation | how it is built: components, data contracts, budgets, the privacy boundary |
+| [docs/daily-agent.md](docs/daily-agent.md) | reference | the operating contract of the daily agent, and the checklist that evolves |
+| [docs/checks.md](docs/checks.md) | reference | every check in one list — generated from the spec by `bin/list-checks.sh` |
+| [docs/prior-art.md](docs/prior-art.md) | explanation | what other Mac-audit projects do, and what was rejected |
+| [docs/releases.md](docs/releases.md) | reference + how-to | the release register (what each version changed) and the process that ships one |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | how-to | hack on this: setup, the check contract, tests, releases |
+| [ATTRIBUTIONS.md](ATTRIBUTIONS.md) | reference | every external project/data source we drew from, and its license |
+| [docs/tests.md](docs/tests.md) | reference | the regression suite: what each test proves, how to add one |
+| [docs/bug-history.md](docs/bug-history.md) | reference | every bug found and fixed, with the verification |
+
+Each file serves one purpose (the Diataxis rule: reference describes, how-to
+guides, explanation clarifies); the type column says which.
 
 ## Private by construction
 

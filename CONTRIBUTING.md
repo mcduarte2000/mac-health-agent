@@ -2,7 +2,7 @@
 
 Modelled on [gfreedman/mac_audit's CONTRIBUTING.md](https://github.com/gfreedman/mac_audit/blob/main/CONTRIBUTING.md), adapted to a no-build, bash-only project. Thanks for improving this — the goal is a Mac audit anyone can run, read and trust.
 
-### Dev setup
+## Dev setup
 
 ```bash
 git clone https://github.com/mcduarte2000/mac-health-agent.git
@@ -24,7 +24,7 @@ Run it:
 bin/run-tests.sh           # the regression suite, ~30 s, safe anytime
 ```
 
-### Project structure
+## Project structure
 
 ```bash
 run.command          double-clickable launcher menu + shell interface (bash 3.2 only)
@@ -65,7 +65,7 @@ config.example.json  commented config template ("_comment" keys keep it valid JS
 LICENSE              MIT
 ```
 
-### How a check works — the contract
+## How a check works — the contract
 
 A check is **one row in `docs/daily-agent.md` §5** (stable `ID`, severity if
 failing, `Check`, `Command`, `Pass condition`) plus **one `emit` call in
@@ -90,17 +90,17 @@ Adding a check, end to end:
 
 ```bash
 
-## 1. add the row to docs/daily-agent.md §5 (ID, severity, command, pass condition)
+### 1. add the row to docs/daily-agent.md §5 (ID, severity, command, pass condition)
 
-## 2. add the emit logic to bin/daily-check.sh
+### 2. add the emit logic to bin/daily-check.sh
 
-## 3. regenerate + cross-check
+### 3. regenerate + cross-check
 
 bin/list-checks.sh            # rewrites docs/checks.md; must print "no drift"
 
-## 4. record the change in the spec §14 changelog
+### 4. record the change in the spec §14 changelog
 
-## 5. run the suite
+### 5. run the suite
 
 bin/run-tests.sh
 ```
@@ -108,7 +108,7 @@ bin/run-tests.sh
 Retiring a check: never reuse its ID. Mark the row retired in the spec and keep
 the ID out of `daily-check.sh`.
 
-### Testing
+## Testing
 
 `bin/run-tests.sh` (contract in `docs/tests.md`). Two rules:
 
@@ -121,7 +121,7 @@ the ID out of `daily-check.sh`.
 
 Run `./run.command tests` or `bin/run-tests.sh --quick` while iterating.
 
-### Cutting a release
+## Cutting a release
 
 Releases are owner-approved, never automatic (docs/releases.md). Versioning is
 `vMAJOR.MINOR.BUGFIX — YYYY-MM-DD`.
@@ -130,7 +130,7 @@ Releases are owner-approved, never automatic (docs/releases.md). Versioning is
 bin/release.sh --preflight          # read-only checks, fast tests
 bin/release.sh --propose v1.2.0     # full proposal text; nothing is changed
 
-## …owner reviews the text, edits docs/releases.md if needed…
+# …owner reviews the text, edits docs/releases.md if needed…
 
 bin/release.sh --execute v1.2.0     # THE APPROVAL: commit, push dev, cut main on the
                                     # first release, tag, push tag, gh release create
@@ -141,7 +141,7 @@ The script is idempotent: existing tags/releases are detected and skipped.
 Preflight runs the regression suite, the secret scan and the gitignore check
 before anything is pushed.
 
-### Style guide
+## Style guide
 
 - Files `lowercase-kebab.md`, headings Title Case; English everywhere.
 - Shell: bash 3.2 only (see the gotchas above); `set -u`; exit codes `0/1/2/3`
@@ -154,7 +154,7 @@ before anything is pushed.
   `bin/run-tests.sh` T-08 enforces it.
 - Match the existing voice in docs: direct, numbers with units, no filler.
 
-### Pull requests
+## Pull requests
 
 1. Branch from `dev` (`git checkout -b feat-thing dev`), keep commits small.
 2. `bin/run-tests.sh` green; `bin/list-checks.sh` reports no drift.

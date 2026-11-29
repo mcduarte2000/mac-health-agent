@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** as implemented and verified on 2026-11-28. Requirements live in
+**Status:** as implemented and verified on 2026-11-29. Requirements live in
 `docs/requirements.md`; the agent's operating contract lives in
 `docs/daily-agent.md`.
 
@@ -230,9 +230,11 @@ bodies.
 ## 10. Operations
 
 - **Manually:** `./run.command` (menu) or `./run.command status|check|full`.
-- **Scheduled:** a launchd `LaunchAgent` calling `bin/daily-run.sh` at 08:00 —
-  specified in `docs/daily-agent.md` §12 with the exact plist, **not yet
-  installed** (owner's call).
+- **Scheduled:** one hourly launchd job (`local.mymac.health`) whose tick asks
+  `bin/schedule.sh due` what is owed — the free checks and the paid analysis run
+  on independent cadences. The full design, with the generated plist, is
+  `docs/daily-agent.md` §12. Whether it is installed on this machine is the
+  owner's call; `./run.command` option 14 installs, reports or removes it.
 - **Verified by:** `bash -n` on every script, live runs of each action,
   stub-`vibe` argv checks, and a first-run test on a throwaway copy with no
   `local/` and no `reports/`.
@@ -250,7 +252,10 @@ docs/architecture.md      this file
 docs/prior-art.md         borrow/reject log
 bin/daily-check.sh        stage 1
 bin/status-report.sh      report
-bin/daily-run.sh          stage 1 + stage 2
+bin/daily-run.sh           stage 1 + stage 2
+bin/schedule.sh            the launchd job: hourly tick + what is due
+bin/models.sh             what the CLI offers + a one-call probe
+bin/bench-models.sh        stage 2 once per model, identical input (the §12 table)
 bin/notify.sh             notification
 prompts/daily-agent.md    stage 2 prompt
 local.example/            templates for local/

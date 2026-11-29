@@ -7,7 +7,7 @@ README or repository (fetched over the network, not recalled). Append new
 sources at the end, and mark an adopted idea with the date it landed — this file
 is the audit trail for "why we built it this way".
 
-### What exists
+## What exists
 
 | Project | What it is | Where it overlaps |
 |---|---|---|
@@ -26,9 +26,9 @@ changes, JSON for the machine and Markdown for the human. Nothing found does the
 two-stage split (deterministic facts → bounded judgement), so that stays our
 differentiator.
 
-### Steal — P1, cheap, high value
+## Steal — P1, cheap, high value
 
-#### 1. SOFA release check — **adopted 2026-11-28 as `VUL-01`**
+### 1. SOFA release check — **adopted 2026-11-28 as `VUL-01`**
 
 **Why:** stage 1 never compares this Mac to the vendor's release list, so
 *build*-level drift is invisible; `UPD-01` only counts what `softwareupdate`
@@ -64,27 +64,27 @@ That returned **8 CVEs, 1 actively exploited** for 27.2.1.
 §5, one §14 changelog line. One `curl` replaces most of stage 2's vulnerability
 searching.
 
-#### 2. One number in the status report (`mac_audit`) — **adopted 2026-11-28**
+### 2. One number in the status report (`mac_audit`) — **adopted 2026-11-28**
 
 Weighted score from the existing counts (fail = 0, warn = 0.6, unverified = 0.4,
 pass = 1) printed as `saúde 71/100` in `bin/status-report.sh`. ~10 lines of awk,
 no new check. Decorative only: never a threshold to act on, or the score gets
 optimised instead of the machine.
 
-#### 3. `--compare` — new and resolved since the last run (`macAssay`) — **adopted 2026-11-28, on by default**
+### 3. `--compare` — new and resolved since the last run (`macAssay`) — **adopted 2026-11-28, on by default**
 
 Diff the current JSON against the previous `reports/checks-*.json` by check ID:
 `novo` / `resolvido` / `mantém-se`. ~20 lines. Turns the report from a snapshot
 into a delta, which is what the owner actually reads.
 
-#### 4. Accepted risks file (`macAssay`) — **adopted 2026-11-28** (`status-report.sh --accept`)
+### 4. Accepted risks file (`macAssay`) — **adopted 2026-11-28** (`status-report.sh --accept`)
 
 `state/accepted-risks.txt`, one `ID  # reason` per line; the report moves those
 rows to a short "aceites" list instead of the action table. Fills the
 `allowed.*` fields the spec already declares but nobody seeds, and stops SEC-05
 / SEC-06 nagging *with the reason on record* — not by deleting the check.
 
-### Steal — P2, worth one evening
+## Steal — P2, worth one evening
 
 1. **`--only <regex>` / `--quick`** (`check-mac`): run one check, or skip the
    network and `du` ones. Cheaper than their "one file per check" and enough for
@@ -98,7 +98,7 @@ rows to a short "aceites" list instead of the action table. Fills the
    being re-litigated.
 1. **Assert effect, not presence**: the cleanest criticism of every health-check script, ours included — "the agent wrote a health check that passed while the database was on fire" ([dev.to](https://dev.to/jeff_pdc/the-agent-wrote-a-health-check-that-passed-while-the-database-was-on-fire-1717)). `SRV-01` already curls `127.0.0.1:8384` for a 200 instead of trusting launchd; any future service check must do the same.
 
-#### 5. macAssay's `docs/CHECKS.md` as a checklist menu — **adopted 2026-11-28**
+### 5. macAssay's `docs/CHECKS.md` as a checklist menu — **adopted 2026-11-28**
 
 macAssay ships a long single-file checklist (`docs/CHECKS.md`). We studied it
 line by line and borrowed the 21 checks that are read-only, unprivileged and
@@ -113,7 +113,7 @@ wiring in. Instead of copying macAssay's file we generate our own
 drift. Real findings on adoption day: 1 world-writable app, AutoBackup off, 4
 third-party taps, 1 Jetsam in 7 days.
 
-#### 6. macAssay's report formats — **adopted 2026-11-28**
+### 6. macAssay's report formats — **adopted 2026-11-28**
 
 macAssay writes several formats from one run (`--format md,json,html,csv`),
 keeps a predictable report name, ships an HTML page with **no JavaScript** and a
@@ -134,7 +134,7 @@ script whose privileged checks need a sudoers file — our contract forbids that
 - macAssay's licence is MIT; we ship the same (LICENSE, Copyright (c) 2026
   Miguel Duarte).
 
-#### 7. gfreedman/mac_audit's `CONTRIBUTING.md` + `release.sh` — **adopted 2026-11-28**
+### 7. gfreedman/mac_audit's `CONTRIBUTING.md` + `release.sh` — **adopted 2026-11-28**
 
 mac_audit ships a contributor guide (dev setup, project structure, the check
 contract, testing, cutting a release, style guide) and a phased `release.sh`:
@@ -156,7 +156,7 @@ deliberate differences:
   `vX.Y.Z`, `main` cut from `dev` at the first release.
 - Idempotency kept: existing tag/release on origin are detected and skipped.
 
-#### 8. shadcn/ui design tokens — **adopted 2026-11-28**
+### 8. shadcn/ui design tokens — **adopted 2026-11-28**
 
 shadcn/ui is MIT-licensed and free for commercial use; its real value is the
 design-token layer (CSS custom properties for
@@ -166,7 +166,7 @@ in plain CSS for our zero-JavaScript HTML report: `:root` variables, a dark
 palette under `@media (prefers-color-scheme: dark)`, and forced light/dark
 overrides when `bin/theme.sh` re-renders. Listed in ATTRIBUTIONS.md.
 
-### Reject — with the reason
+## Reject — with the reason
 
 - **`curl | bash` distribution** (`macos-health-check`): remote code execution
   against the machine that holds the only copy of 114 GB of photos.
@@ -186,7 +186,7 @@ overrides when `bin/theme.sh` re-renders. Listed in ATTRIBUTIONS.md.
 - **Parallel checks**: the whole run is 17 s, dominated by `softwareupdate` —
   the complexity buys nothing.
 
-### Prompt-side notes
+## Prompt-side notes
 
 `praefectus-ai` is the same contract we use (AGENTS.md + guardrails + journal)
 for Linux hosts; nothing to import beyond the reminders that (a) the prompt must

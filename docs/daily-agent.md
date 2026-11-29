@@ -1,8 +1,9 @@
 # Daily Health Agent — Operating Spec
 
-**Status:** v2 — stage 1 and stage 2 exist and are tested; **not yet
-scheduled**. **Owner:** the machine's owner. **Created:** 2026-11-28,
-revised 2026-11-28.
+**Status:** v2 — stage 1 and stage 2 exist and are tested, and scheduling is
+specified and built (§12); whether the job is *installed* on a given machine is
+the owner's call. **Owner:** the machine's owner. **Created:** 2026-11-28,
+revised 2026-11-29.
 **Read with:** `AGENTS.md`, `local/maintenance-log.md`,
 `local/hardening-and-maintenance.md`.
 
