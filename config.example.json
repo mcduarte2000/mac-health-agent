@@ -30,10 +30,10 @@
   },
   "agent": {
     "_comment": "Stage 2: bin/daily-run.sh, the unattended Vibe analysis. Each key maps to a MYMAC_* environment variable, and the environment variable wins. Do not set model to your interactive model: the daily analysis must stay cheap.",
-    "model": "deepseek-v4-1-flash-1017",
-    "thinking": "off",
-    "_comment_model": "Chosen by measurement (bin/bench-models.sh, docs/daily-agent.md §12). Uncached tokens — the ones billed at full price — for one identical run: mistral-large-4-0 29,664 (30 s, 79/100 report), zai-glm-5-3 31,312 (45 s, 96/100), deepseek-v4-1-flash-1017 31,447 (88 s, 88/100), mistral-medium-latest 69,020 (125 s, over the token budget), zai-glm-5-3-flash 70,993 (39 s, 96/100). GLM 5.3 and this default are 0.4% apart, inside the run-to-run spread, so the default waits for a repeat before it changes. Change it with ./run.command models, which probes the choice first.",
-    "_comment_thinking": "Must be a level the chosen model accepts, or the API refuses the run with HTTP 400. Catalogue levels, as of 2026-11-29: deepseek-v4-1-flash-1017 none/low/high/max (off also works); mistral-large-4-0 low/medium/high; mistral-medium-latest none/high; zai-glm-5-3* low/high/max. bin/models.sh check picks the cheapest level a model lists.",
+    "model": "zai-glm-5-3-flash",
+    "thinking": "low",
+    "_comment_model": "Owner decision 2026-11-29: zai-glm-5-3-flash, taken against the cost table in docs/daily-agent.md §12. The measured trade: 70,993 uncached tokens (2.3x deepseek-v4-1-flash-1017's 31,447, the cheapest total but a dearest run because it needs more turns) for score 96/100 and the fastest finished reports (39 s). Change it with ./run.command models, which probes the choice before saving.",
+    "_comment_thinking": "Must be a level the chosen model accepts, or the API refuses the run with HTTP 400. zai-glm-5-3* accepts low/high/max only — there is no 'off', so 'low' is the floor. deepseek-v4-1-flash-1017 accepts none/low/high/max (off also works); mistral-large-4-0 low/medium/high; mistral-medium-latest none/high. bin/models.sh check picks the cheapest level a model lists.",
     "tools": [
       "read_file",
       "write_file",
