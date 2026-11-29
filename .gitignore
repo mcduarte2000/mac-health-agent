@@ -10,3 +10,7 @@ config.json
 
 # macOS noise
 .DS_Store
+
+# Vibe registry pins are per-machine (global) or per-machine-per-project;
+# the shipped project skill lives in .vibe/skills/, which IS tracked.
+.vibe/skills.toml

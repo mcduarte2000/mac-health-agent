@@ -30,11 +30,11 @@ differentiator.
 
 ### 1. SOFA release check — **adopted 2026-11-28 as `VUL-01`**
 
-**Why:** stage 1 never compares this Mac to the vendor's release list, so
+**Why:** stage 1 never compares the machine to the vendor's release list, so
 *build*-level drift is invisible; `UPD-01` only counts what `softwareupdate`
 offers.
 
-**Verified on this machine 2026-11-28:**
+**Verified live, 2026-11-28:**
 
 ```sh
 curl -s https://sofafeed.macadmins.io/v2/macos_data_feed.json > /tmp/sofa.json
@@ -42,13 +42,14 @@ jq -r '.OSVersions[0].Latest | "\(.ProductVersion) \(.Build) \(.ReleaseDate)"' /
 
 ## → 27.2.1 26B8132 2026-11-09
 
-sw_vers -buildVersion        # → 26B131
+sw_vers -buildVersion        # → the machine's build
 ```
 
 Version **matches** the latest release, build **does not**. That reading was
 wrong (learned 2026-11-29): Apple ships one build per hardware family, so
-`.Latest.Build` is whichever asset posted last, not the build this Mac receives.
-`VUL-01` therefore scopes the comparison to this Mac's platform code through
+`.Latest.Build` is whichever asset posted last, not the build the machine
+receives. `VUL-01` therefore scopes the comparison to the machine's platform
+code through
 `SecurityReleases[].Builds[].SupportedDevices` — what the snippet above shows is
 two different families for one version, not drift. CVE data comes from the same
 call:
@@ -75,7 +76,7 @@ optimised instead of the machine.
 
 Diff the current JSON against the previous `reports/checks-*.json` by check ID:
 `novo` / `resolvido` / `mantém-se`. ~20 lines. Turns the report from a snapshot
-into a delta, which is what the owner actually reads.
+into a delta, which is what the user actually reads.
 
 ### 4. Accepted risks file (`macAssay`) — **adopted 2026-11-28** (`status-report.sh --accept`)
 
@@ -102,7 +103,7 @@ rows to a short "aceites" list instead of the action table. Fills the
 
 macAssay ships a long single-file checklist (`docs/CHECKS.md`). We studied it
 line by line and borrowed the 21 checks that are read-only, unprivileged and
-cheap on this machine: SEC-17…SEC-31 (screen lock, boot-args, quarantine,
+cheap on the machine: SEC-17…SEC-31 (screen lock, boot-args, quarantine,
 library validation, SSV, world-writable apps, `DYLD_INSERT_LIBRARIES`, login
 hook, `/etc/hosts`, proxy, crontab, UID-0, sudoers hygiene, tunnels, debug
 ports), UPD-07/08 (third-party taps, Homebrew env), HLT-09/10 (panics, Jetsam),
@@ -146,8 +147,8 @@ summary.
 We adopted the shape in `CONTRIBUTING.md` and `bin/release.sh`, with three
 deliberate differences:
 
-- **Owner-gated, not automatic.** Our rule is that the agent never pushes/tags
-  without approval, so `--execute` is the owner's approval action; the agent
+- **User-gated, not automatic.** Our rule is that the agent never pushes/tags
+  without approval, so `--execute` is the user's approval action; the agent
   only runs `--preflight`/`--propose`. Upstream's Homebrew-formula phase is
   dropped (we are not a formula); its docs check-count sync is replaced by our
   `list-checks.sh` cross-check (T-02/T-03).
@@ -169,19 +170,19 @@ overrides when `bin/theme.sh` re-renders. Listed in ATTRIBUTIONS.md.
 ## Reject — with the reason
 
 - **`curl | bash` distribution** (`macos-health-check`): remote code execution
-  against the machine that holds the only copy of 114 GB of photos.
+  against the machine that holds the only copy of the user's data.
 - **Installing a passwordless `sudoers` drop-in** (`macAssay --install-sudoers`)
   to unlock privileged checks: macAssay's own README documents the hole — "your
   account can run the listed commands as root without a password, at any time,
-  not only during an audit". Our `unverified … owner: <command>` already gets
+  not only during an audit". Our `unverified … user: <command>` already gets
   the same facts with none of that.
 - **Interactive auto-fix** (`mac_audit`, `macos-health-check`): AGENTS.md
-  forbids unattended change; the fix belongs in the owner's hands with the
+  forbids unattended change; the fix belongs in the user's hands with the
   command printed.
 - **OCSF / HTML / CSV output**: five formats is a maintenance tax for one
   reader.
-- **MDM/DDM "managed" awareness** (`macAssay`, `check-mac`): this Mac is not
-  enrolled; revisit only if that changes.
+- **MDM/DDM "managed" awareness** (`macAssay`, `check-mac`): the machine is not
+  MDM-managed; revisit only if that changes.
 - **Remote-over-SSH mode**: one clone per machine is simpler and auditable.
 - **Parallel checks**: the whole run is 17 s, dominated by `softwareupdate` —
   the complexity buys nothing.

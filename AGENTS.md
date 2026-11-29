@@ -16,7 +16,7 @@ Two halves, separated by `.gitignore`:
 | Path | Published? | Holds |
 |---|---|---|
 | `bin/`, `prompts/`, `docs/`, `run.command`, `README.md`, `AGENTS.md`, `local.example/` | **yes** | the reusable agent: checks, spec, launcher, templates |
-| `local/` | **no** | everything that describes this Mac: profile, history, preferences, checklist |
+| `local/` | **no** | everything that describes the machine: profile, history, preferences, checklist |
 | `reports/`, `logs/`, `state/` | **no** | runtime output and dedupe memory |
 
 Never move machine data into a published file: no serial numbers, hardware
@@ -35,9 +35,9 @@ the agent?"* — the machine answers belong in `local/`.
 - **Report blast radius before touching anything shared.** Editing a launch
   agent, upgrading a package, changing a security setting, deleting files: one
   line on what changes, what breaks, how to undo it — *then* wait.
-- **`sudo` belongs to the owner.** Assume no passwordless sudo. Never hang a
+- **`sudo` belongs to the user.** Assume no passwordless sudo. Never hang a
   command waiting for a prompt. Print the exact `sudo` command plus expected
-  output and let the owner run it.
+  output and let the user run it.
 - **Be concrete.** Exact commands, exact paths, exact numbers.
 - **Keep the docs current — standing obligation.** When you learn something
   durable about the machine, write it down in the same session. Correct stale
@@ -50,8 +50,8 @@ the agent?"* — the machine answers belong in `local/`.
 1. `local/machine.md` — the machine profile and standing issues.
 2. `local/maintenance-log.md` — *Current baseline*, *Open follow-ups*, *Lessons
    learned*, then the three newest entries.
-1. `local/owner-preferences-and-decisions.md` — what the owner has asked for.
-2. `local/hardening-and-maintenance.md` — the owner's own to-do checklist.
+1. `local/user-preferences-and-decisions.md` — what the user has asked for.
+2. `local/hardening-and-maintenance.md` — the user's own to-do checklist.
 
 If `local/` is empty (fresh clone), copy `local.example/` into `local/` and say
 so.
@@ -62,7 +62,7 @@ so.
 |---|---|---|
 | **Free** | `df`, `du`, `ps`, `vm_stat`, `pmset -g`, `brew list`, `launchctl list`, `/usr/bin/log show`, `tmutil listlocalsnapshots`, reading `~/Library` | Just run it, report findings. |
 | **Tell first** | `brew upgrade` / `brew cleanup`, `brew services start/stop`, quitting apps, emptying Trash, deleting caches, `docker system prune`, editing a launch agent, adding a login item | One line: what, why, rollback. Wait for the go-ahead. |
-| **Owner runs it** | Anything with `sudo`, FileVault / SIP / firewall / Gatekeeper changes, `systemsetup`, `dscl`, disk partitioning, Time Machine destinations, `spctl`, `nvram` | Print the command and expected output. Do not attempt. |
+| **User runs it** | Anything with `sudo`, FileVault / SIP / firewall / Gatekeeper changes, `systemsetup`, `dscl`, disk partitioning, Time Machine destinations, `spctl`, `nvram` | Print the command and expected output. Do not attempt. |
 
 **Never, under any configuration:** disable FileVault, SIP or Gatekeeper; delete
 outside the named target of the task (`rm -rf` on `~`, `/`, `~/Library`, iCloud
@@ -130,7 +130,7 @@ ls -lt ~/Library/Logs/DiagnosticReports/ | head -10
 /usr/bin/log show --last 1h --predicate 'messageType == error' --style compact | tail -40
 ```
 
-**Shell gotchas on macOS** (each one cost time on the reference machine):
+**Shell gotchas on macOS** (each one was learned the hard way):
 
 - **`log` is a zsh builtin.** `log show …` fails with "too many arguments".
   Always call `/usr/bin/log`.
@@ -153,7 +153,7 @@ README.md              # what the project is, how to run it, what stays private
 run.command            # double-click launcher (bash 3.2, menu, no dependencies)
 config.example.json    # commented config template — copy to config.json (gitignored)
 bin/daily-check.sh     # STAGE 1 — deterministic read-only checks → JSON + log
-bin/status-report.sh   # owner-facing report: security, backup, performance, score
+bin/status-report.sh   # user-facing report: security, backup, performance, score
 bin/daily-run.sh       # STAGE 1 + STAGE 2 (Vibe agent) — the scheduled entry point
 bin/notify.sh          # one macOS notification
 prompts/daily-agent.md # STAGE 2 — the analyst's instructions
@@ -173,7 +173,7 @@ bin/models.sh          # the models this build offers + a one-call probe
 bin/score-report.sh    # grades a stage-2 report: structure, coverage, facts, precision
 bin/bench-models.sh    # stage 2 once per model on identical input → the §12 cost/quality table
 bin/run-tests.sh       # regression suite — documented in `docs/tests.md` — read-only/temp-clone
-bin/release.sh         # phased release: --preflight/--propose/--execute (owner-gated, docs/releases.md)
+bin/release.sh         # phased release: --preflight/--propose/--execute (user-gated, docs/releases.md)
 CONTRIBUTING.md        # dev setup, check contract, tests, release, PR rules
 ATTRIBUTIONS.md        # external projects/data sources we drew from + licenses
 install.sh             # requirements check + first-run setup (--check is read-only)
@@ -187,7 +187,7 @@ docs/bug-history.md    # every corrected bug: symptom, cause, fix, verification
 LICENSE                # MIT — Copyright (c) 2026 Miguel Duarte
 runbooks/              # symptom → fix procedures
 local.example/         # templates to copy into local/ on a new machine
-local/                 # NOT PUBLISHED: this machine's profile, history, preferences
+local/                 # NOT PUBLISHED: the machine's profile, history, preferences
 html/                  # NOT PUBLISHED: the generated site (index + report + doc pages)
 reports/ logs/ state/  # NOT PUBLISHED: run output (md/json) and dedupe memory
 ```
@@ -203,8 +203,8 @@ when work finishes — trigger, commands run, what happened, how it was verified
 what is still open. Append-only: never delete or reorder entries; correct wrong
 facts in place and say what changed.
 
-**`local/owner-preferences-and-decisions.md` is where stated preferences and
-decisions live.** When the owner states a preference or takes a decision, add it
+**`local/user-preferences-and-decisions.md` is where stated preferences and
+decisions live.** When the user states a preference or takes a decision, add it
 there in the same session — that file, not chat, is how it is remembered. Date
 every entry.
 
@@ -221,7 +221,7 @@ being asked.
 2. Add anything that cost time to *Lessons learned*, written so the next session
    avoids it.
 1. Add new preferences or decisions, dated, to
-   `local/owner-preferences-and-decisions.md`.
+   `local/user-preferences-and-decisions.md`.
 1. List the files created or updated.
 
 **Rules for the log:** append-only; no serials, UUIDs, tokens or secrets;
@@ -234,16 +234,16 @@ being noticed but never written down is a bug in this loop.
 2. Reproduce or measure the symptom with commands from the cookbook. Quote real
    output.
 1. State the likely cause and the cheapest reversible fix.
-2. For Tier 2 work, get the owner's OK. For Tier 3, hand over the command.
+2. For Tier 2 work, get the user's OK. For Tier 3, hand over the command.
 3. Verify with a command that would have failed before.
 4. Close the loop: log entry, baseline refresh, lessons, preferences, file list.
 
-### Things to always check with the owner about
+### Things to always check with the user about
 
 - Installing or removing any app, formula, cask or browser extension.
 - Disabling or uninstalling third-party background agents (Adobe, Logitech,
   Microsoft, CCleaner, Zoom, RealVNC, Synology) — some are load-bearing for
-  hardware the owner has.
+  hardware the user has.
 - Deleting anything under `~/Pictures` or `~/Downloads` — those are originals
   with no second copy.
 - Changing backup, sync, VPN or firewall configuration.

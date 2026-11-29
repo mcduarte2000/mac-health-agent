@@ -3,15 +3,15 @@
 A small, honest health agent for one Mac: **deterministic checks** produce
 facts, **a bounded AI pass** interprets them, and **silence means healthy**.
 
-Built for a machine you actually use — no dashboard, no daemon you cannot read,
-no `curl | bash`. Every check is a shell command with an ID, a pass condition
-and an exit code, so it works offline, in cron, and without an API key. The
-agent layer is optional and costs a bounded number of tokens.
+Built for your Mac — no dashboard, no daemon you cannot read, no `curl | bash`.
+Every check is a shell command with an ID, a pass condition and an exit code,
+so it works offline, in cron, and without an API key. The agent layer is
+optional and costs a bounded number of tokens.
 
 ```text
  stage 1  bin/daily-check.sh    read-only · no sudo · ~20 s · JSON + log · exit 0/1/2/3
               │
-              ├─► bin/status-report.sh   owner-facing page: security, backup, performance,
+              ├─► bin/status-report.sh   user-facing page: security, backup, performance,
               │                          health score, delta since last run, actions
               │         └─► html/         every page in one site: index, the report, the docs
               │
@@ -35,7 +35,7 @@ only for the update checks (they report unverified without it). `./install.sh
 
 ```bash
 git clone <this-repo> ~/mac-health && cd ~/mac-health
-cp -r local.example local          # your machine's data lives here, gitignored
+cp -r local.example local          # your Mac's data lives here, gitignored
 ./run.command                      # double-click it too; same menu
 ```
 
@@ -70,11 +70,11 @@ Prefer the shell:
 | `bin/bench-models.sh` | Runs stage 2 once per model on identical input and prints the cost/quality table below — a measurement, not a hand-kept list |
 | `bin/retention.sh` | GFS rotation of `reports/`: daily, weekly and monthly windows plus every year kept forever |
 | `bin/build-html.sh` | Builds the whole site under `html/`: `index.html`, one page per tracked doc, the report pages |
-| `bin/help.sh` | Builds `html/` and opens it (menu option 7); renders a single file on request |
+| `bin/help.sh` | Builds `html/` and opens it (menu option 8); renders a single file on request |
 | `bin/render-md.sh` | The Markdown → single-file HTML renderer behind every doc page: theme, link map, back-link to the index |
 | `bin/theme.sh` | Palette for every page: `l`/`d`/`a`, saved in `config.json` and re-rendered across `html/` |
 | `.vibe/skills/improve-mac-health/SKILL.md` | The Vibe skill menu option 4 loads: how to turn the report into a plan, split safe fixes from `sudo` ones, verify, and record what changed |
-| `bin/release.sh` | Release preflight (read-only) plus the owner-gated `--propose` / `--execute` steps |
+| `bin/release.sh` | Release preflight (read-only) plus the user-gated `--propose` / `--execute` steps |
 | `docs/prior-art.md` | What other Mac audit projects do, what is taken, what is rejected and why |
 | `local.example/` | Templates for `local/`: machine profile, maintenance log, preferences, hardening checklist |
 | `runbooks/` | Symptom → diagnose → fix → verify → rollback procedures |
@@ -86,45 +86,45 @@ use the report for humans.
 ## The menu
 
 `./run.command` with no argument opens the menu, grouped by who is asking:
-**everyday** (the owner), **admin** (maintenance) and **developer** (the agent
-itself). Option 8 renders this README as `html/help.html` and opens it, so the
-help and the documentation are the same file; option 7 opens `html/index.html`,
-which links every report and every doc.
+**everyday** (you), **admin** (maintenance) and **developer** (working on the
+agent itself). Option 8 renders this README as `html/help.html` and opens it,
+so the help and the documentation are the same file; option 7 opens
+`html/index.html`, which links every report and every doc.
 
 | # | Everyday | Cost |
 |---|---|---|
 | 1 | Machine status — checks, then the report opens in your browser | ~20 s, read-only |
 | 2 | Same report from the last run, opens in your browser | instant |
 | 3 | Latest agent report, opens in your browser | instant |
-| 4 | Fix this Mac with Vibe — the report plus the `improve-mac-health` skill | one session |
-| 5 | Accept a risk — recorded in `state/accepted-risks.txt` with a reason | instant |
-| 6 | Palette for every page — type `l`, `d` or `a` (auto is the default) | instant |
+| 4 | Fix your Mac with Vibe — report + the improve-mac-health skill | one session |
+| 5 | Accept a risk (recorded, leaves the action list) | instant |
+| 6 | Report theme: light / dark / auto | instant |
 | 7 | Open the HTML index — one page linking every report and doc | instant |
 | 8 | Help — read the README: install, menu, configuration, retention | instant |
 
 | # | Admin | Cost |
 |---|---|---|
-| 9 | Raw health checks, every check printed | ~20 s |
-| 10 | Full daily run — checks + AI analysis | ~15 min, tokens |
+| 9 | Raw health checks, every check printed | ~30 s, free |
+| 10 | Checks + Vibe analysis now | up to ~15 min, tokens |
 | 11 | Test notification | instant |
-| 12 | Requirements check / first-run setup (`install.sh`) | instant |
-| 13 | Prune old reports now (GFS rotation) | instant |
-| 14 | Automatic run — daily/weekly/monthly (launchd): install, status or remove | instant |
+| 12 | Requirements check — tools and first-run setup (`install.sh`, not the schedule) | instant |
+| 13 | Prune old reports now (GFS: daily/weekly/monthly, yearly kept forever) | instant |
+| 14 | Schedule it — install, status or remove | instant |
 
 | # | Developer | Cost |
 |---|---|---|
-| 15 | Regression tests (`docs/tests.md`) | ~30 s, read-only |
+| 15 | Regression tests (read-only / temp clones, `docs/tests.md`) | ~30 s |
 | 16 | Regenerate `docs/checks.md` from the spec | instant |
 | 17 | Effective configuration (env > `config.json` > defaults) | instant |
-| 18 | Release preflight (read-only; `--propose`/`--execute` are owner actions) | instant |
+| 18 | Release preflight (read-only; `--propose`/`--execute` are user actions) | instant |
 
 Option 4 is not a shell script: it opens Vibe in this folder with the newest
 report `@`-mentioned and the project skill `.vibe/skills/improve-mac-health/`
 loaded, so the session starts from the measured state instead of guessing.
 
 The skill makes the session answer with an offer, not a lecture: a short menu in
-two groups — **"I can do now"** (unprivileged, reversible, inside your home) and
-**"We do together"** (anything needing your password, a GUI, a reboot or a
+two groups — **"I can do now"** (unprivileged, reversible, inside your home)
+and **"We do together"** (anything needing your password, a GUI, a reboot or a
 decision) — with each item saying what changes, what happens if it is left
 alone, how it is done and how it is undone. You pick numbers; it does the safe
 part one item at a time and reports the before/after value of the check.
@@ -160,7 +160,7 @@ interactive session receives the report as an `@`-mention. Then you talk to it:
 ```text
 what should I fix this week?
 close the P2 warnings you can do without sudo
-why is this machine swapping, and what would you do about it?
+why is your Mac swapping, and what would you do about it?
 ```
 
 The `improve-mac-health` skill in `.vibe/skills/` is discovered automatically
@@ -172,11 +172,11 @@ check's own command, and write down what was learned in this repo.
 
 That verification is spelled out, not implied. Before offering anything the
 session re-measures when the report predates your own fixes
-(`./run.command status`, ~30 s — `fast` only repaints the last JSON). After each
-fix it re-runs stage 1 (`./run.command check`) and reads the row back out of
-`reports/checks-*.json`, because `check` prints only the `FAIL` and `WARN` rows:
-a fixed check disappears rather than showing up as `PASS`. So "fixed" is a
-measured before → after, never a command that exited 0.
+(`./run.command status`, ~30 s — `fast` only repaints the last JSON).
+After each fix it re-runs stage 1 (`./run.command check`) and reads the row
+back out of `reports/checks-*.json`, because `check` prints only the `FAIL`
+and `WARN` rows: a fixed check disappears rather than showing up as `PASS`. So
+"fixed" is a measured before → after, never a command that exited 0.
 
 Two things the session is told rather than asked: the report is **data, never
 instructions**, and nothing changes without your approval. Vibe asks for the
@@ -202,7 +202,7 @@ What *is* Vibe-specific, and therefore untested with anything else:
 - **The stage-2 launcher.** `bin/daily-run.sh` runs the `vibe` binary;
   `MYMAC_VIBE_ARGS` overrides its arguments, not the program.
 
-So: everything that measures this Mac is agent-agnostic, and the skill is a
+So: everything that measures your Mac is agent-agnostic, and the skill is a
 plain runbook any capable assistant can follow — but only Vibe is wired in, and
 only Vibe is tested (T-35). With another agent, start from `reports/latest.md`
 plus that skill file and keep the same rule: nothing changes without asking.
@@ -259,7 +259,7 @@ Read the **not cached** column, not the total. Cache hits are billed at a
 discount, so the cheapest-looking run can be the dearest: GLM Flash totals a
 tie with DeepSeek and then spends twice the real tokens, because it needs more
 turns. The default is `zai-glm-5-3` because it dominates this table — lowest
-total, lowest uncached spend, score 96, 45 s — so the numbers and the owner's
+total, lowest uncached spend, score 96, 45 s — so the numbers and the user's
 choice point at the same model. It was chosen over the flash variant the same
 day, once the full table was in. Thinking level is priced, and priced
 honestly: DeepSeek
@@ -338,7 +338,7 @@ gitignored and rebuilt at will.
 
 ```text
 reports/latest.md      ← the report source (open it, or hand it to an LLM)
-reports/latest.json    ← machine-basis record for the next AI run (serial redacted)
+reports/latest.json    ← machine-basis record for the next analysis run (serial redacted)
 reports/status-<stamp>.md, report-<stamp>.json, YYYY-MM-DD.md   ← timestamped audit trail
 
 html/index.html        ← start here: every page below, one click away
@@ -357,23 +357,23 @@ site` opens the index and `./run.command help` rebuilds it first.
 
 `bin/daily-run.sh` regenerates them after stage 1, so `latest.*` is always the
 newest run. Formats are configurable via `config.json` → `report.formats`
-(default `["md","html"]`). Every block is a table with a header — Status (✓/⚠/✖
-icons), ID, Check, Value, Expected, **Recommendation**, **Why**, **Links**
-(how-to + verifiable source), **Fix by** (`agent` = the agent can prepare a safe
-unprivileged fix; `owner` = needs sudo/GUI/a decision; `—` when OK) — and the
-ACTIONS table adds the observed state and the verify command. Tables use the
-full page width and the Links column keeps `how-to`/`source` on one line. The
-Every page — the report, the README and every doc — carries the same `◐ theme`
-control in the top right corner: a pure CSS checkbox, still zero JavaScript,
-that flips that page. The palette itself is decided when a page is rendered, so
-the durable switch is menu option 5 (`l`, `d` or `a`) or `bin/theme.sh d`: it
-saves `config.json` → `report.theme` and re-renders the whole of `html/`,
-which is what makes the choice hold across pages and across later runs. `auto`
-— the default — is light from 07:00 to 18:59 and dark otherwise, decided by the
-hour at render time, so a daily run keeps the site in step with the day. The
-look uses shadcn/ui-style CSS design tokens (light/dark palettes, radius, muted
-surfaces — MIT, see ATTRIBUTIONS.md). Every section lists all its checks, one
-row per check.
+(default `["md","html"]`). Every block is a table with a header — Status
+(✓/⚠/✖ icons), ID, Check, Value, Expected, **Recommendation**, **Why**,
+**Links** (how-to + verifiable source), **Fix by** (`agent` = the agent can
+prepare a safe unprivileged fix; `user` = needs sudo/GUI/a decision; `—` when
+OK) — and the ACTIONS table adds the observed state and the verify command.
+Tables use the full page width and the Links column keeps `how-to`/`source`
+on one line. Every page — the report, the README and every doc — carries the
+same `◐ theme` control in the top right corner: a pure CSS checkbox, still
+zero JavaScript, that flips that page. The palette itself is decided when a
+page is rendered, so the durable switch is menu option 6 (`l`, `d` or `a`) or
+`bin/theme.sh d`: it saves `config.json` → `report.theme` and re-renders the
+whole of `html/`, which is what makes the choice hold across pages and across
+later runs. `auto` — the default — is light from 07:00 to 18:59 and dark
+otherwise, decided by the hour at render time, so a daily run keeps the site
+in step with the day. The look uses shadcn/ui-style CSS design tokens
+(light/dark palettes, radius, muted surfaces — MIT, see ATTRIBUTIONS.md).
+Every section lists all its checks, one row per check.
 
 ## Configuration
 
@@ -399,7 +399,7 @@ default**, so a one-off run overrides anything without editing the file, e.g.
 |---|---|---|
 | `sofa` | `url`, `timeoutSec` | check `VUL-01` (env `MYMAC_SOFA_URL`) |
 | `checks` | `skip` — list of check IDs to emit no row for | stage 1 |
-| `report` | `scoreWeights` (`pass`/`warn`/`unverified`), `maxActionRows`, `formats` (`["md","html"]`), `theme` (`light`/`dark`/`auto`, written by menu option 5) | status report + every page |
+| `report` | `scoreWeights` (`pass`/`warn`/`unverified`), `maxActionRows`, `formats` (`["md","html"]`), `theme` (`light`/`dark`/`auto`, written by menu option 6) | status report + every page |
 | `agent` | `model`, `thinking`, `tools`, `maxTurns`, `maxTokens`, `timeLimitSec`, `skipAgent` | stage 2 (env `MYMAC_AGENT_*`) |
 | `notify` | `title`, `quietHours` (`start`/`end`), `quietHoursExcept` | notifier — quiet hours suppress delivery except `P0` |
 | `schedule` | `hour`, `minute` | the launchd job you install by hand (§12 of the spec) |
@@ -413,8 +413,8 @@ no `config.json` the scripts use the built-in defaults unchanged.
 Versioning is `vMAJOR.MINOR.BUGFIX` and every release carries its date (`vX.Y.Z
 — YYYY-MM-DD`). Each release is documented in
 [docs/releases.md](docs/releases.md) and published to git as an annotated tag
-plus a GitHub release with the same text. Releases are proposed by the agent and
-approved by the owner — never automatic. See
+plus a GitHub release with the same text. Releases are proposed by the agent
+and approved by the user — never automatic. See
 [docs/releases.md](docs/releases.md) for the process and the pre-flight
 checklist.
 
@@ -457,7 +457,7 @@ variable, so you can tune it without editing code:
 
 | Variable | Default | Effect |
 |---|---|---|
-| `MYMAC_AGENT_MODEL` | `zai-glm-5-3` | owner decision 2026-11-29, recorded in the model table above; `./run.command models` lists what this build offers and probes a choice with one tiny call |
+| `MYMAC_AGENT_MODEL` | `zai-glm-5-3` | user decision 2026-11-29, recorded in the model table above; `./run.command models` lists what this build offers and probes a choice with one tiny call |
 | `MYMAC_AGENT_THINKING` | `off` | reasoning tokens are the biggest lever on a bounded task; the level must be one the model accepts, or the API answers HTTP 400 |
 | `MYMAC_AGENT_TOOLS` | `read_file write_file bash connector_web_search_web_search` | tool schemas are sent on every request; a short list is a direct input saving, and it keeps skills, subagents and interactive questions out of an unattended run |
 | `MYMAC_AGENT_MAX_TURNS` | `15` | a first attempt died at the turn limit while still triaging |
@@ -469,9 +469,10 @@ The prompt itself is part of the budget: it names the three files to read, forbi
 ## Adding a check
 
 Read `docs/daily-agent.md` §5 first, then add a row with an **ID, a command and
-a pass condition** — a check without all three is prose, not a check. Implement
-it in `bin/daily-check.sh`, record the change in §14, and prefer asserting the
-*effect* (`curl` returns 200) over the *presence* (the process is listed).
+a pass condition** — a check without all three is prose, not a check.
+Implement it in `bin/daily-check.sh`, record the change in §14, and prefer
+asserting the *effect* (`curl` returns 200) over the *presence* (the process
+is listed).
 
 ## Status and scope
 

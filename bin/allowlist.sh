@@ -7,7 +7,7 @@
 # can never disagree about what "the allowlist" is.
 #
 # The baseline lives in state/allowlists.json (gitignored: it is machine data).
-# It changes only when the owner blesses it, which is the review loop the spec
+# It changes only when the user blesses it, which is the review loop the spec
 # describes — a new listener warns until you look at it.
 #
 # Usage:

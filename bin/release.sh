@@ -3,15 +3,15 @@
 # Modelled on gfreedman/mac_audit's release.sh (docs/prior-art.md §7): preflight →
 # version gate → changelog gate → git → GitHub release → summary, idempotent.
 #
-# DIFFERENCE from upstream, by owner rule: this project never releases automatically.
-# The agent only ever runs --preflight / --propose. `--execute` is the owner's approval
+# DIFFERENCE from upstream, by user rule: this project never releases automatically.
+# The agent only ever runs --preflight / --propose. `--execute` is the user's approval
 # action — running it IS the approval of the proposed version and text
 # (docs/releases.md). Nothing is pushed, tagged or published without it.
 #
 # Usage:
 #   bin/release.sh --preflight                 read-only checks (fast tests), exit 0/1
 #   bin/release.sh --propose vX.Y.Z            preflight + full proposal text, no mutation
-#   bin/release.sh --execute vX.Y.Z            full release (owner approval action)
+#   bin/release.sh --execute vX.Y.Z            full release (user approval action)
 #   bin/release.sh --execute vX.Y.Z --dry-run  preflight + print every command, no push/tag
 #
 # Versioning: vMAJOR.MINOR.BUGFIX, always dated — tag vX.Y.Z, title/tag message
@@ -38,7 +38,7 @@ done
 TODAY=$(date +%Y-%m-%d)
 TAG="v${VERSION#v}"
 TITLE="$TAG — $TODAY"
-OWNER_REPO=$(git remote get-url origin 2>/dev/null | sed -E 's|.*[:/]([^/]+/[^/]+)\.git$|\1|; s|.*[:/]([^/]+/[^/]+)$|\1|')
+ORIGIN_REPO=$(git remote get-url origin 2>/dev/null | sed -E 's|.*[:/]([^/]+/[^/]+)\.git$|\1|; s|.*[:/]([^/]+/[^/]+)$|\1|')
 
 fails=0
 step() { printf '  %-4s %s\n' "$1" "$2"; }
@@ -105,7 +105,7 @@ release_body() {  # extract the '## vX.Y.Z — date' section from docs/releases.
 }
 
 propose() {
-  phase "Phase 2 — proposal for owner approval"
+  phase "Phase 2 — proposal for user approval"
   local body
   body=$(release_body)
   if [ -z "$body" ]; then
@@ -128,7 +128,7 @@ propose() {
 PROPOSED RELEASE
   version : $TAG
   title   : $TITLE
-  repo    : $OWNER_REPO
+  repo    : $ORIGIN_REPO
   branch  : dev (main is cut from dev at the first release)
 
 Release text (goes to docs/releases.md, the annotated tag message and the GitHub release):
@@ -140,7 +140,7 @@ Commands that --execute will run after approval:
   git push origin dev:main        # main follows the release commit
   git tag -a $TAG -m "$TITLE" -m "<release text>"
   git push origin $TAG
-  gh release create $TAG --repo $OWNER_REPO --title "$TITLE" --notes-file <release text>
+  gh release create $TAG --repo $ORIGIN_REPO --title "$TITLE" --notes-file <release text>
 
 Blast radius: one push of dev, one fast-forward of main, one new tag pushed, one
 GitHub release. Undo: gh release delete $TAG --yes; git push origin
@@ -196,14 +196,14 @@ execute() {
   phase "Phase 6 — GitHub release"
   tmp=$(mktemp -t release-notes) || exit 1
   release_body >"$tmp"
-  echo "  → gh release create $TAG --repo $OWNER_REPO --title \"$TITLE\" --notes-file …"
-  gh release create "$TAG" --repo "$OWNER_REPO" --title "$TITLE" --notes-file "$tmp" || exit 1
+  echo "  → gh release create $TAG --repo $ORIGIN_REPO --title \"$TITLE\" --notes-file …"
+  gh release create "$TAG" --repo "$ORIGIN_REPO" --title "$TITLE" --notes-file "$tmp" || exit 1
   rm -f "$tmp"
   pass "GitHub release created"
 
   phase "Phase 7 — verify + summary"
   git ls-remote --tags origin "$TAG" | sed 's/^/  remote tag: /'
-  gh release view "$TAG" --repo "$OWNER_REPO" --json url -q .url | sed 's/^/  release url: /'
+  gh release view "$TAG" --repo "$ORIGIN_REPO" --json url -q .url | sed 's/^/  release url: /'
   echo
   echo "Release $TITLE complete."
 }

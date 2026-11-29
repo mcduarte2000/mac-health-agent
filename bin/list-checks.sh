@@ -60,10 +60,10 @@ if not extra:
     print('  no drift: every emitted ID has a spec row', file=sys.stderr)
 # tuple: 0 sec, 1 title, 2 id, 3 sev, 4 chk, 5 cmd, 6 pas, 7 rec, 8 why, 9 links, 10 fix
 for r in rows:
-    if r[10] not in ('agent', 'owner'):
-        print(f'  spec row {r[2]}: Fix by must be agent|owner, got {r[10]!r}', file=sys.stderr)
-if any(r[10] not in ('agent','owner') or not r[7] or not r[8] or not r[9] for r in rows):
-    print('  spec metadata incomplete: every row needs Recommendation, Why, Links and Fix by (agent|owner)', file=sys.stderr)
+    if r[10] not in ('agent', 'user'):
+        print(f'  spec row {r[2]}: Fix by must be agent|user, got {r[10]!r}', file=sys.stderr)
+if any(r[10] not in ('agent','user') or not r[7] or not r[8] or not r[9] for r in rows):
+    print('  spec metadata incomplete: every row needs Recommendation, Why, Links and Fix by (agent|user)', file=sys.stderr)
 
 if mode == '--check-only':
     sys.exit(0)
@@ -86,7 +86,7 @@ out.append('Status vocabulary: `pass` · `warn` · `fail` · `info` (measurement
 out.append('`unverified` (could not be read — never guessed).')
 out.append('Stage 1 emits machine-verifiable rows as JSON (`reports/checks-*.json`)')
 out.append('and prints only non-pass rows (silence means healthy).')
-out.append('Rows owned by the owner (`manual`) or by stage 2 appear here for')
+out.append('Rows owned by the user (`manual`) or by stage 2 appear here for')
 out.append('completeness but are not emitted by stage 1.')
 out.append('')
 last = None

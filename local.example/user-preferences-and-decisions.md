@@ -1,6 +1,6 @@
-# Owner Preferences and Decisions
+# Preferences and Decisions
 
-Standing record of what the owner wants and what was decided. `AGENTS.md` holds
+Standing record of what the user wants and what was decided. `AGENTS.md` holds
 the rules; this file holds *their* stated wishes. Add to it in the same session
 they say something — do not leave it in chat.
 

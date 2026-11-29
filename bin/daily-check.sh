@@ -47,8 +47,8 @@ emit() {
 # have <command> — true if the binary exists
 have() { command -v "$1" >/dev/null 2>&1; }
 
-# unverified <id> <reason> <command-the-owner-can-run>
-unverified() { emit "$1" "unverified" "unknown" "n/a" "$2 — owner: $3"; }
+# unverified <id> <reason> <command-the-user-can-run>
+unverified() { emit "$1" "unverified" "unknown" "n/a" "$2 — user: $3"; }
 
 # ---------------------------------------------------------------- SEC
 if have fdesetup; then
@@ -142,10 +142,10 @@ else
   emit SEC-10 pass "stopped" "stopped" "no VNC server process"
 fi
 
-# SEC-11/SEC-12 need root, so the owner confirms out-of-band and the answer is
-# recorded (dated, per check ID) in state/owner-confirmations.txt. bash 3.2: no
+# SEC-11/SEC-12 need root, so the user confirms out-of-band and the answer is
+# recorded (dated, per check ID) in state/user-confirmations.txt. bash 3.2: no
 # `case` inside $( ) — use grep -q.
-CONF="$STATE/owner-confirmations.txt"
+CONF="$STATE/user-confirmations.txt"
 confirm_date() { # $1 = check id -> latest confirmation date or empty
   [ -s "$CONF" ] || return 0
   grep -vE '^[[:space:]]*#|^[[:space:]]*$' "$CONF" | grep -E "[[:space:]]$1[[:space:]]" \
@@ -153,13 +153,13 @@ confirm_date() { # $1 = check id -> latest confirmation date or empty
 }
 c11=$(confirm_date SEC-11)
 if [ -n "$c11" ]; then
-  emit SEC-11 pass "true" "n/a" "owner-confirmed $c11 in state/owner-confirmations.txt"
+  emit SEC-11 pass "true" "n/a" "user-confirmed $c11 in state/user-confirmations.txt"
 else
   unverified SEC-11 "needs root" "sudo fdesetup haspersonalrecoverykey"
 fi
 c12=$(confirm_date SEC-12)
 if [ -n "$c12" ]; then
-  emit SEC-12 pass "ENABLED" "n/a" "owner-confirmed $c12 in state/owner-confirmations.txt"
+  emit SEC-12 pass "ENABLED" "n/a" "user-confirmed $c12 in state/user-confirmations.txt"
 else
   unverified SEC-12 "needs root" "sudo sysadminctl -secureTokenStatus \$USER"
 fi
@@ -241,7 +241,7 @@ if [ -n "$sl" ]; then
     emit SEC-17 pass "${sl}s" "<=300" "screen lock delay ${sl}s"
   fi
 elif printf '%s' "$sl_all" | grep -qi "off"; then
-  emit SEC-17 fail "off" "<=300" "screen lock disabled — owner: sysadminctl -screenLock enable"
+  emit SEC-17 fail "off" "<=300" "screen lock disabled — user: sysadminctl -screenLock enable"
 else
   unverified SEC-17 "screenLock status unreadable" "sysadminctl -screenLock status"
 fi
@@ -253,7 +253,7 @@ if [ -z "$ba" ]; then
 else
   case "$ba" in
     *csr-active-config*|*kext-dev-mode=1*|*amfi*=0*|*"-v"*|*dart=0*)
-      emit SEC-18 fail "$ba" "none" "dangerous boot-args — owner: sudo nvram boot-args=\"\"" ;;
+      emit SEC-18 fail "$ba" "none" "dangerous boot-args — user: sudo nvram boot-args=\"\"" ;;
     *)
       emit SEC-18 warn "$ba" "none" "non-standard boot-args present" ;;
   esac
@@ -262,7 +262,7 @@ fi
 # SEC-19 download quarantine (absent key means the default: on)
 lq=$(defaults read com.apple.LaunchServices LSQuarantine 2>/dev/null)
 if [ "$lq" = "0" ]; then
-  emit SEC-19 fail "off" "on" "LSQuarantine disabled — owner: sudo defaults write com.apple.LaunchServices LSQuarantine -bool true"
+  emit SEC-19 fail "off" "on" "LSQuarantine disabled — user: sudo defaults write com.apple.LaunchServices LSQuarantine -bool true"
 else
   emit SEC-19 pass "${lq:-absent=default on}" "on" "download quarantine on"
 fi
@@ -270,7 +270,7 @@ fi
 # SEC-20 library validation
 lv=$(defaults read /Library/Preferences/com.apple.security.libraryvalidation DisableLibraryValidation 2>/dev/null)
 if [ "$lv" = "1" ]; then
-  emit SEC-20 fail "disabled" "enabled" "library validation off — owner: sudo defaults delete /Library/Preferences/com.apple.security.libraryvalidation DisableLibraryValidation"
+  emit SEC-20 fail "disabled" "enabled" "library validation off — user: sudo defaults delete /Library/Preferences/com.apple.security.libraryvalidation DisableLibraryValidation"
 else
   emit SEC-20 pass "enabled" "enabled" "library validation on"
 fi
@@ -287,7 +287,7 @@ fi
 ww=$(find /Applications -maxdepth 2 -name '*.app' -perm -2 2>/dev/null | head -5 | tr '\n' ';')
 n_ww=$(printf '%s' "$ww" | grep -c . || true)
 if [ "$n_ww" -gt 0 ]; then
-  emit SEC-22 warn "$n_ww" "0" "world-writable apps: $ww — owner: sudo chmod -R go-w on them"
+  emit SEC-22 warn "$n_ww" "0" "world-writable apps: $ww — user: sudo chmod -R go-w on them"
 else
   emit SEC-22 pass "0" "0" "no world-writable .app under /Applications"
 fi
@@ -295,7 +295,7 @@ fi
 # SEC-23 DYLD_INSERT_LIBRARIES in the launchd environment
 dy=$(launchctl getenv DYLD_INSERT_LIBRARIES 2>/dev/null)
 if [ -n "$dy" ]; then
-  emit SEC-23 fail "set" "unset" "DYLD_INSERT_LIBRARIES=$dy — owner: sudo launchctl unsetenv DYLD_INSERT_LIBRARIES"
+  emit SEC-23 fail "set" "unset" "DYLD_INSERT_LIBRARIES=$dy — user: sudo launchctl unsetenv DYLD_INSERT_LIBRARIES"
 else
   emit SEC-23 pass "unset" "unset" "no DYLD_INSERT_LIBRARIES in launchd env"
 fi
@@ -305,7 +305,7 @@ lh=$(defaults read /Library/Preferences/com.apple.loginwindow LoginHook 2>/dev/n
 # Explicit system path: `defaults read com.apple.loginwindow` reads the USER domain,
 # where this key never lives — a real system-wide hook would have been invisible.
 if [ -n "$lh" ]; then
-  emit SEC-24 fail "$lh" "unset" "login hook set — owner: sudo defaults delete /Library/Preferences/com.apple.loginwindow LoginHook"
+  emit SEC-24 fail "$lh" "unset" "login hook set — user: sudo defaults delete /Library/Preferences/com.apple.loginwindow LoginHook"
 else
   emit SEC-24 pass "unset" "unset" "no login hook"
 fi
@@ -717,7 +717,7 @@ ab=$(defaults read /Library/Preferences/com.apple.TimeMachine AutoBackup 2>/dev/
 if [ "$ab" = "1" ]; then
   emit BKP-05 pass "on" "on" "Time Machine automatic backups on"
 elif [ "$ab" = "0" ]; then
-  emit BKP-05 warn "off" "on" "Time Machine AutoBackup is off — owner: sudo tmutil enablebackup"
+  emit BKP-05 warn "off" "on" "Time Machine AutoBackup is off — user: sudo tmutil enablebackup"
 else
   emit BKP-05 info "unset" "on" "AutoBackup key absent (no destination configured)"
 fi
@@ -765,7 +765,7 @@ git_v=$(git --version 2>/dev/null | awk '{print $3}')
 emit CFG-02 info "node $node_v; git $git_v; $(brew --version 2>/dev/null | head -1)" "baseline" "toolchain versions (node, git, brew)"
 
 # CFG-04 start
-# Additions to the three allowlists, diffed against a baseline the owner
+# Additions to the three allowlists, diffed against a baseline the user
 # blessed (state/allowlists.json, written by bin/allowlist.sh bless). This
 # replaced an `info` row that printed disk free — a duplicate of HLT-01 that
 # advertised a comparison nothing performed. No baseline is `unverified`,

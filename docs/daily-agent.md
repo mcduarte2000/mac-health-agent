@@ -2,20 +2,20 @@
 
 **Status:** v2 — stage 1 and stage 2 exist and are tested, and scheduling is
 specified and built (§12); whether the job is *installed* on a given machine is
-the owner's call. **Owner:** the machine's owner. **Created:** 2026-11-28,
+the user's call. **User:** the machine's user. **Created:** 2026-11-28,
 revised 2026-11-29.
 **Read with:** `AGENTS.md`, `local/maintenance-log.md`,
 `local/hardening-and-maintenance.md`.
 
 This is the contract for the daily health system: a headless pair that decides
-whether this Mac is still correctly configured and tells the owner **only when
+whether the Mac is still correctly configured and tells the user **only when
 something needs doing**. It is also the place where the checklist grows: when we
 learn something new, or when the world learns a new vulnerability, the change
 lands here first.
 
 Written in English, like everything else here: the checks, the report, the menu
 and the notifications are all English since the 2026-11-28 decision
-(`local/owner-preferences-and-decisions.md`). This file ships with the public
+(`local/user-preferences-and-decisions.md`). This file ships with the public
 repo, so it carries no machine-specific facts — those live in `local/`.
 
 ### 0. Architecture — two stages, one responsibility each
@@ -42,7 +42,8 @@ repo, so it carries no machine-specific facts — those live in `local/`.
 offline, so facts never depend on a model's mood. The AI half is what models are
 actually good at: reading a diff, noticing that two unrelated warnings add up to
 one problem, and researching whether today's CVE touches anything installed
-here. Expensive judgement runs only on a small JSON, not on a shell transcript.
+on the machine. Expensive judgement runs only on a small JSON, not on a shell
+transcript.
 
 **The contract between them:**
 
@@ -61,15 +62,15 @@ log are still a complete health record.
 ### 1. Mission and non-goals
 
 **Mission:** once a day, produce a trustworthy answer to one question — *"does
-this machine need attention today?"* — and deliver it in under a minute of the
-owner's time.
+the machine need attention today?"* — and deliver it in under a minute of the
+user's time.
 
 **Non-goals, deliberately:**
 
 - It does **not** fix anything. It observes, decides, and reports. All changes
-  stay with the owner (see approval tiers in `AGENTS.md`).
+  stay with the user (see approval tiers in `AGENTS.md`).
 - It does **not** run `sudo`. Privileged checks are reported as `unverified`
-  with the exact command for the owner.
+  with the exact command for the user.
 - It is **not** a monitoring daemon. No polling, no background processes between
   runs.
 - It does **not** replace the monthly maintenance pass — it detects, it does not
@@ -113,7 +114,7 @@ state/accepted-risks.txt       # accepted findings, one `ID  # reason` per line
 
 `local/` is gitignored and holds everything that describes one machine:
 `local/machine.md`, `local/maintenance-log.md`,
-`local/owner-preferences-and-decisions.md` and
+`local/user-preferences-and-decisions.md` and
 `local/hardening-and-maintenance.md`. `local.example/` ships the templates.
 Nothing above may move machine facts into a tracked file.
 
@@ -136,7 +137,7 @@ run.command                   # menu over all four: ./run.command status|vibe|ch
 code of whatever it ran straight through, and refuses to open the menu when
 stdin is not a TTY (so it is safe to call from a hook or a test).
 
-`bin/status-report.sh` is the owner-facing view of stage 1: it refreshes the
+`bin/status-report.sh` is the user-facing view of stage 1: it refreshes the
 checks (or reuses the newest JSON with `--no-refresh`), groups the rows into
 security · backup · performance · services, adds the blocking/planned progress
 of `local/hardening-and-maintenance.md`, and ends with an action list carrying
@@ -160,7 +161,8 @@ Run in this order, stop early only on a hard failure of the environment itself.
 4. **Decide** — score findings, apply §7, choose the notification tier.
 5. **Record** — write `reports/YYYY-MM-DD.md`, update `state/daily-agent.json`,
    append to `local/maintenance-log.md` **only** if something material changed
-   (a check changed state, a threshold was crossed, a vulnerability affects us).
+   (a check changed state, a threshold was crossed, a vulnerability affects the
+   machine).
 
 ### 5. The checklist (this is the part that evolves)
 
@@ -174,12 +176,12 @@ Rules for the checklist itself:
 - Every row also carries **Recommendation** (what to do when it fails), **Why**
   (why it matters), **Links** (`[how-to](url) · [source](url)` — verifiable
   references, checked with curl), and **Fix by** (`agent` = safe, unprivileged,
-  reversible — the agent can prepare it in an approved session; `owner` = needs
+  reversible — the agent can prepare it in an approved session; `user` = needs
   sudo, a GUI or a decision; `—` when the check passes). These feed the report
   tables and `docs/checks.md`. T-12 fails if a row lacks them.
 - Every row must have a **command** and a **pass condition**. No check without
   both.
-- `Auto` = `yes` if machine-verifiable, `manual` if only the owner can confirm,
+- `Auto` = `yes` if machine-verifiable, `manual` if only the user can confirm,
   in which case the agent reports the known answer from state or `unverified`.
 - Adding/retiring rows follows §9 and is recorded in the changelog at §14.
 
@@ -187,37 +189,37 @@ Rules for the checklist itself:
 
 | ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Why | Links | Fix by |
 |---|---|---|---|---|---|---|---|---|---|
-| SEC-01 | P0 | FileVault on | `fdesetup status` | `FileVault is On.` | yes | Enable FileVault in System Settings → Privacy & Security. | Without FileVault, physical access means full access to the disk. | [how-to](https://support.apple.com/en-us/HT204837) · [source](https://developer.apple.com/documentation/security) | owner |
-| SEC-02 | P0 | SIP enabled | `csrutil status` | `enabled` | yes | Never disable; re-enable from Recovery: csrutil enable. | SIP stops even root from modifying protected system files. | [how-to](https://developer.apple.com/library/archive/documentation/Security/Conceptual/System_Integrity_Protection_Guide/Introduction/Introduction.html) · [source](https://support.apple.com/en-us/HT204899) | owner |
-| SEC-03 | P1 | Gatekeeper on | `spctl --status` | `assessments enabled` | yes | sudo spctl --master-enable | Gatekeeper blocks unsigned or unnotarized software from running. | [how-to](https://support.apple.com/en-us/HT202491) · [source](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/AboutCS/AboutCS.html) | owner |
-| SEC-04 | P1 | App firewall on | `/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate` | `enabled (State = 1)` | yes | sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate on | The application firewall filters inbound network connections. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://developer.apple.com/documentation/network) | owner |
-| SEC-05 | P2 | Firewall stealth mode | `/usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode` | `on` — prints "Stealth mode is on" | yes | sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setstealthmode on | Stealth mode makes the Mac not answer network probes at all. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://developer.apple.com/documentation/network/) | owner |
-| SEC-06 | P2 | No orphaned firewall path rule (see §5.1) | `socketfilterfw --listapps` pipeline in §5.1 | none outside `state/firewall-orphan-acceptances.txt` | yes | Remove stale app rules: sudo /usr/libexec/ApplicationFirewall/socketfilterfw --remove <path>, one per orphan. | Rules for uninstalled apps are dead weight and hide real drift. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://developer.apple.com/documentation/security/) | owner |
-| SEC-07 | P2 | Guest account off | `defaults read /Library/Preferences/com.apple.loginwindow GuestEnabled` | `0` | yes | sudo defaults write /Library/Preferences/com.apple.loginwindow GuestEnabled -bool false | A guest account is an unauthenticated way into the machine. | [how-to](https://support.apple.com/en-us/HT204899) · [source](https://ss64.com/mac/defaults.html) | owner |
-| SEC-08 | P1 | No autologin | same domain, key `autoLoginUser` | key absent | yes | sudo defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser | Autologin leaves a fully unlocked session at every boot. | [how-to](https://ss64.com/mac/defaults.html) · [source](https://support.apple.com/en-us/HT204899) | owner |
-| SEC-09 | P1 | No unexpected remote listener | `lsof -nP -iTCP -sTCP:LISTEN` | only allowlist from state | yes | Kill or firewall the unexpected listener; add to the state allowlist if expected. | A listener on 0.0.0.0 is reachable from the whole network. | [how-to](https://www.launchd.info) · [source](https://man.openbsd.org/) | owner |
-| SEC-10 | P1 | RealVNC not running | `pgrep -fl vncserver` | no output, or explicitly accepted in state | yes | Quit vncserver; uninstall RealVNC if unused. | A running VNC server is a remote-control backdoor. | [how-to](https://www.realvnc.com/en/connect/docs/security.html) · [source](https://support.apple.com/en-us/HT201642) | owner |
-| SEC-11 | P1 | FileVault personal recovery key escrowed | `sudo fdesetup haspersonalrecoverykey`, result recorded by the owner in `state/owner-confirmations.txt` | dated `SEC-11` line in state; without it `unverified` | manual | Owner confirms escrow (sudo fdesetup haspersonalrecoverykey) and records it in state. | If the personal recovery key is lost, FileVault data is unrecoverable. | [how-to](https://support.apple.com/en-us/HT204837) · [source](https://developer.apple.com/documentation/security) | owner |
-| SEC-12 | P2 | Secure token enabled for user | `sudo sysadminctl -secureTokenStatus $USER`, result recorded by the owner in `state/owner-confirmations.txt` | dated `SEC-12` line in state; without it `unverified` | manual | Owner checks sudo sysadminctl -secureTokenStatus and records it in state. | Secure token is required for FileVault and OS updates to apply for this user. | [how-to](https://ss64.com/mac/sysadminctl.html) · [source](https://support.apple.com/en-us/HT204837) | owner |
-| SEC-13 | P1 | No distrusted root CA in system bundle | `openssl crl2pkcs7 -nocrl -certfile /etc/ssl/cert.pem \| openssl pkcs7 -print_certs -noout \| grep -Eci 'AAA Certificate Services\|emSign ECC Root CA - G3'` | `0`, or accepted in state with a date | yes | Wait for a macOS update to regenerate /etc/ssl/cert.pem; use the Homebrew bundle meanwhile. | A distrusted root CA lets anyone mint trusted-looking certificates. | [how-to](https://www.ssllabs.com/ssltest/) · [source](https://support.apple.com/en-us/HT204149) | owner |
-| SEC-14 | P1 | DNS filtering active | `scutil --dns \| grep -c 127.0.0.1` | `>0` (NextDNS resolver present) | yes | Point DNS at the filtering resolver in Network settings. | Unfiltered DNS leaks queries and allows no malware/phishing blocking. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://support.apple.com/en-us/HT210060) | owner |
+| SEC-01 | P0 | FileVault on | `fdesetup status` | `FileVault is On.` | yes | Enable FileVault in System Settings → Privacy & Security. | Without FileVault, physical access means full access to the disk. | [how-to](https://support.apple.com/en-us/HT204837) · [source](https://developer.apple.com/documentation/security) | user |
+| SEC-02 | P0 | SIP enabled | `csrutil status` | `enabled` | yes | Never disable; re-enable from Recovery: csrutil enable. | SIP stops even root from modifying protected system files. | [how-to](https://developer.apple.com/library/archive/documentation/Security/Conceptual/System_Integrity_Protection_Guide/Introduction/Introduction.html) · [source](https://support.apple.com/en-us/HT204899) | user |
+| SEC-03 | P1 | Gatekeeper on | `spctl --status` | `assessments enabled` | yes | sudo spctl --master-enable | Gatekeeper blocks unsigned or unnotarized software from running. | [how-to](https://support.apple.com/en-us/HT202491) · [source](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/AboutCS/AboutCS.html) | user |
+| SEC-04 | P1 | App firewall on | `/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate` | `enabled (State = 1)` | yes | sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate on | The application firewall filters inbound network connections. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://developer.apple.com/documentation/network) | user |
+| SEC-05 | P2 | Firewall stealth mode | `/usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode` | `on` — prints "Stealth mode is on" | yes | sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setstealthmode on | Stealth mode makes the Mac not answer network probes at all. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://developer.apple.com/documentation/network/) | user |
+| SEC-06 | P2 | No orphaned firewall path rule (see §5.1) | `socketfilterfw --listapps` pipeline in §5.1 | none outside `state/firewall-orphan-acceptances.txt` | yes | Remove stale app rules: sudo /usr/libexec/ApplicationFirewall/socketfilterfw --remove <path>, one per orphan. | Rules for uninstalled apps are dead weight and hide real drift. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://developer.apple.com/documentation/security/) | user |
+| SEC-07 | P2 | Guest account off | `defaults read /Library/Preferences/com.apple.loginwindow GuestEnabled` | `0` | yes | sudo defaults write /Library/Preferences/com.apple.loginwindow GuestEnabled -bool false | A guest account is an unauthenticated way into the machine. | [how-to](https://support.apple.com/en-us/HT204899) · [source](https://ss64.com/mac/defaults.html) | user |
+| SEC-08 | P1 | No autologin | same domain, key `autoLoginUser` | key absent | yes | sudo defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser | Autologin leaves a fully unlocked session at every boot. | [how-to](https://ss64.com/mac/defaults.html) · [source](https://support.apple.com/en-us/HT204899) | user |
+| SEC-09 | P1 | No unexpected remote listener | `lsof -nP -iTCP -sTCP:LISTEN` | only allowlist from state | yes | Kill or firewall the unexpected listener; add to the state allowlist if expected. | A listener on 0.0.0.0 is reachable from the whole network. | [how-to](https://www.launchd.info) · [source](https://man.openbsd.org/) | user |
+| SEC-10 | P1 | RealVNC not running | `pgrep -fl vncserver` | no output, or explicitly accepted in state | yes | Quit vncserver; uninstall RealVNC if unused. | A running VNC server is a remote-control backdoor. | [how-to](https://www.realvnc.com/en/connect/docs/security.html) · [source](https://support.apple.com/en-us/HT201642) | user |
+| SEC-11 | P1 | FileVault personal recovery key escrowed | `sudo fdesetup haspersonalrecoverykey`, result recorded by the user in `state/user-confirmations.txt` | dated `SEC-11` line in state; without it `unverified` | manual | User confirms escrow (sudo fdesetup haspersonalrecoverykey) and records it in state. | If the personal recovery key is lost, FileVault data is unrecoverable. | [how-to](https://support.apple.com/en-us/HT204837) · [source](https://developer.apple.com/documentation/security) | user |
+| SEC-12 | P2 | Secure token enabled for user | `sudo sysadminctl -secureTokenStatus $USER`, result recorded by the user in `state/user-confirmations.txt` | dated `SEC-12` line in state; without it `unverified` | manual | User checks sudo sysadminctl -secureTokenStatus and records it in state. | Secure token is required for FileVault and OS updates to apply for this user. | [how-to](https://ss64.com/mac/sysadminctl.html) · [source](https://support.apple.com/en-us/HT204837) | user |
+| SEC-13 | P1 | No distrusted root CA in system bundle | `openssl crl2pkcs7 -nocrl -certfile /etc/ssl/cert.pem \| openssl pkcs7 -print_certs -noout \| grep -Eci 'AAA Certificate Services\|emSign ECC Root CA - G3'` | `0`, or accepted in state with a date | yes | Wait for a macOS update to regenerate /etc/ssl/cert.pem; use the Homebrew bundle meanwhile. | A distrusted root CA lets anyone mint trusted-looking certificates. | [how-to](https://www.ssllabs.com/ssltest/) · [source](https://support.apple.com/en-us/HT204149) | user |
+| SEC-14 | P1 | DNS filtering active | `scutil --dns \| grep -c 127.0.0.1` | `>0` (NextDNS resolver present) | yes | Point DNS at the filtering resolver in Network settings. | Unfiltered DNS leaks queries and allows no malware/phishing blocking. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://support.apple.com/en-us/HT210060) | user |
 | SEC-15 | P2 | `~/.ssh` private keys **and** credential files (`~/.netrc`, `~/.git-credentials`, `~/.docker/config.json`, `~/.kube/config`, `~/.config/gh/hosts.yml`, `~/.aws/credentials`) are 0600/0400 — `stat` modes only, contents never read | `stat -f %Lp` on each (key files detected by `head -1` = `*PRIVATE KEY*`) | all 600/400 | yes | chmod 600 the listed keys and credential files. | World/group-readable keys can be stolen by any local process or user. | [how-to](https://man.openbsd.org/sshd_config#StrictModes) · [source](https://www.ssh.com/academy/ssh/public-key-authentication) | agent |
-| SEC-16 | P2 | No new quarantine-flagged app in `/Applications` since baseline | `xattr -l` on `/Applications/*.app`, count + newest by `stat -f %m` | no unrecognised additions | yes — **implemented 2026-11-28 as a measurement (info)**: the count and the newest app; the baseline diff stays in stage 2/state | Review new quarantine-flagged apps; remove unrecognised ones. | Quarantine flags downloaded software for review before first run. | [how-to](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/AboutCS/AboutCS.html) · [source](https://support.apple.com/en-us/HT202491) | owner |
-| SEC-17 | P2 | Screen lock delay | `sysadminctl -screenLock status 2>&1` (note: prints to **stderr**) | delay ≤ 300 s, not off | yes | sudo sysadminctl -screenLock on -password -delay 300 (or lower the delay). | An unlocked screen gives anyone at the keyboard full access. | [how-to](https://ss64.com/mac/sysadminctl.html) · [source](https://support.apple.com/en-us/HT201642) | owner |
-| SEC-18 | P1 | No dangerous `boot-args` | `nvram boot-args` | none, or none of `csr-active-config`/`kext-dev-mode=1`/`amfi*=0`/`-v`/`dart=0` | yes | sudo nvram boot-args="" to clear dangerous boot-args. | boot-args can disable SIP/AMFI or enable debug modes at boot. | [how-to](https://ss64.com/mac/nvram.html) · [source](https://developer.apple.com/library/archive/documentation/Security/Conceptual/System_Integrity_Protection_Guide/ConfiguringSystemIntegrityProtection/ConfiguringSystemIntegrityProtection.html) | owner |
-| SEC-19 | P2 | Download quarantine (LSQuarantine) on | `defaults read com.apple.LaunchServices LSQuarantine` | not `0` (absent = default on) | yes | sudo defaults write com.apple.LaunchServices LSQuarantine -bool true | Quarantine is a first line of defence against downloaded malware. | [how-to](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/AboutCS/AboutCS.html) · [source](https://support.apple.com/en-us/HT202491) | owner |
-| SEC-20 | P2 | Library validation on | `defaults read /Library/Preferences/com.apple.security.libraryvalidation DisableLibraryValidation` | not `1` | yes | sudo defaults delete /Library/Preferences/com.apple.security.libraryvalidation DisableLibraryValidation | Library validation stops unsigned code injecting into signed apps. | [how-to](https://developer.apple.com/library/archive/documentation/Security/Conceptual/System_Integrity_Protection_Guide/Introduction/Introduction.html) · [source](https://developer.apple.com/documentation/security/) | owner |
-| SEC-21 | P1 | Authenticated root (SSV) on | `csrutil authenticated-root status` | `enabled` | yes | Re-enable from Recovery: csrutil authenticated-root enable. | Authenticated root makes the system volume tamper-evident. | [how-to](https://developer.apple.com/library/archive/documentation/Security/Conceptual/System_Integrity_Protection_Guide/Introduction/Introduction.html) · [source](https://support.apple.com/en-us/HT204899) | owner |
-| SEC-22 | P1 | No world-writable apps | `find /Applications -maxdepth 2 -name '*.app' -perm -2` | none | yes | sudo chmod -R go-w on the listed .app bundles. | World-writable apps can be rewritten by any local user or process. | [how-to](https://ss64.com/mac/chmod.html) · [source](https://man.openbsd.org/chmod.1) | owner |
-| SEC-23 | P1 | No `DYLD_INSERT_LIBRARIES` in launchd env | `launchctl getenv DYLD_INSERT_LIBRARIES` | empty | yes | sudo launchctl unsetenv DYLD_INSERT_LIBRARIES | DYLD_INSERT_LIBRARIES injects a library into every launched process. | [how-to](https://developer.apple.com/documentation/security/hardened_runtime) · [source](https://developer.apple.com/documentation/security/hardened_runtime) | owner |
-| SEC-24 | P1 | No login hook | `defaults read /Library/Preferences/com.apple.loginwindow LoginHook` | key absent | yes | sudo defaults delete /Library/Preferences/com.apple.loginwindow LoginHook | A login hook runs with root privileges at every login. | [how-to](https://ss64.com/mac/defaults.html) · [source](https://www.launchd.info) | owner |
-| SEC-25 | P2 | `/etc/hosts` has only default entries | `awk` non-comment, non-`127.0.0.1`/`255.255.255.255`/`::1` lines | 0 extra entries | yes | Inspect /etc/hosts and restore the default entries (sudo). | Unexpected /etc/hosts entries redirect traffic silently. | [how-to](https://man.openbsd.org/hosts.5) · [source](https://man.openbsd.org/hosts.5) | owner |
-| SEC-26 | P2 | No system proxy | `scutil --proxy` | no `*Enable = 1` | yes | Review or remove the proxy in Network settings. | A system proxy can read and modify all proxied traffic. | [how-to](https://ss64.com/mac/scutil.html) · [source](https://developer.apple.com/documentation/network) | owner |
+| SEC-16 | P2 | No new quarantine-flagged app in `/Applications` since baseline | `xattr -l` on `/Applications/*.app`, count + newest by `stat -f %m` | no unrecognised additions | yes — **implemented 2026-11-28 as a measurement (info)**: the count and the newest app; the baseline diff stays in stage 2/state | Review new quarantine-flagged apps; remove unrecognised ones. | Quarantine flags downloaded software for review before first run. | [how-to](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/AboutCS/AboutCS.html) · [source](https://support.apple.com/en-us/HT202491) | user |
+| SEC-17 | P2 | Screen lock delay | `sysadminctl -screenLock status 2>&1` (note: prints to **stderr**) | delay ≤ 300 s, not off | yes | sudo sysadminctl -screenLock on -password -delay 300 (or lower the delay). | An unlocked screen gives anyone at the keyboard full access. | [how-to](https://ss64.com/mac/sysadminctl.html) · [source](https://support.apple.com/en-us/HT201642) | user |
+| SEC-18 | P1 | No dangerous `boot-args` | `nvram boot-args` | none, or none of `csr-active-config`/`kext-dev-mode=1`/`amfi*=0`/`-v`/`dart=0` | yes | sudo nvram boot-args="" to clear dangerous boot-args. | boot-args can disable SIP/AMFI or enable debug modes at boot. | [how-to](https://ss64.com/mac/nvram.html) · [source](https://developer.apple.com/library/archive/documentation/Security/Conceptual/System_Integrity_Protection_Guide/ConfiguringSystemIntegrityProtection/ConfiguringSystemIntegrityProtection.html) | user |
+| SEC-19 | P2 | Download quarantine (LSQuarantine) on | `defaults read com.apple.LaunchServices LSQuarantine` | not `0` (absent = default on) | yes | sudo defaults write com.apple.LaunchServices LSQuarantine -bool true | Quarantine is a first line of defence against downloaded malware. | [how-to](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/AboutCS/AboutCS.html) · [source](https://support.apple.com/en-us/HT202491) | user |
+| SEC-20 | P2 | Library validation on | `defaults read /Library/Preferences/com.apple.security.libraryvalidation DisableLibraryValidation` | not `1` | yes | sudo defaults delete /Library/Preferences/com.apple.security.libraryvalidation DisableLibraryValidation | Library validation stops unsigned code injecting into signed apps. | [how-to](https://developer.apple.com/library/archive/documentation/Security/Conceptual/System_Integrity_Protection_Guide/Introduction/Introduction.html) · [source](https://developer.apple.com/documentation/security/) | user |
+| SEC-21 | P1 | Authenticated root (SSV) on | `csrutil authenticated-root status` | `enabled` | yes | Re-enable from Recovery: csrutil authenticated-root enable. | Authenticated root makes the system volume tamper-evident. | [how-to](https://developer.apple.com/library/archive/documentation/Security/Conceptual/System_Integrity_Protection_Guide/Introduction/Introduction.html) · [source](https://support.apple.com/en-us/HT204899) | user |
+| SEC-22 | P1 | No world-writable apps | `find /Applications -maxdepth 2 -name '*.app' -perm -2` | none | yes | sudo chmod -R go-w on the listed .app bundles. | World-writable apps can be rewritten by any local user or process. | [how-to](https://ss64.com/mac/chmod.html) · [source](https://man.openbsd.org/chmod.1) | user |
+| SEC-23 | P1 | No `DYLD_INSERT_LIBRARIES` in launchd env | `launchctl getenv DYLD_INSERT_LIBRARIES` | empty | yes | sudo launchctl unsetenv DYLD_INSERT_LIBRARIES | DYLD_INSERT_LIBRARIES injects a library into every launched process. | [how-to](https://developer.apple.com/documentation/security/hardened_runtime) · [source](https://developer.apple.com/documentation/security/hardened_runtime) | user |
+| SEC-24 | P1 | No login hook | `defaults read /Library/Preferences/com.apple.loginwindow LoginHook` | key absent | yes | sudo defaults delete /Library/Preferences/com.apple.loginwindow LoginHook | A login hook runs with root privileges at every login. | [how-to](https://ss64.com/mac/defaults.html) · [source](https://www.launchd.info) | user |
+| SEC-25 | P2 | `/etc/hosts` has only default entries | `awk` non-comment, non-`127.0.0.1`/`255.255.255.255`/`::1` lines | 0 extra entries | yes | Inspect /etc/hosts and restore the default entries (sudo). | Unexpected /etc/hosts entries redirect traffic silently. | [how-to](https://man.openbsd.org/hosts.5) · [source](https://man.openbsd.org/hosts.5) | user |
+| SEC-26 | P2 | No system proxy | `scutil --proxy` | no `*Enable = 1` | yes | Review or remove the proxy in Network settings. | A system proxy can read and modify all proxied traffic. | [how-to](https://ss64.com/mac/scutil.html) · [source](https://developer.apple.com/documentation/network) | user |
 | SEC-27 | P2 | User crontab empty or expected | `crontab -l` | no non-comment entries unless in state | yes | crontab -e and remove entries that are not yours. | Cron runs commands as you, with no prompt and no review. | [how-to](https://man.openbsd.org/crontab.5) · [source](https://www.launchd.info) | agent |
-| SEC-28 | P0 | No UID-0 account besides root | `dscl . -list /Users UniqueID \| awk '$2==0 && $1!="root"'` | no output | yes | Disable or remove the extra UID-0 account immediately (sudo dscl). | A second UID-0 account is a hidden administrator backdoor. | [how-to](https://ss64.com/mac/dscl.html) · [source](https://developer.apple.com/documentation/security) | owner |
-| SEC-29 | P2 | sudoers hygiene — names/modes only, contents never read | `ls /etc/sudoers.d` + `stat -f '%Lp %u' /etc/sudoers` | no extra files; `440 0` | yes | Inspect /etc/sudoers.d names and modes; fix mode to 440 root:wheel (sudo). | sudoers entries grant root; a wrong mode breaks or widens sudo. | [how-to](https://www.sudo.ws/docs/man/1.9.15/sudoers.man/) · [source](https://www.sudo.ws/docs/man/sudoers.man/) | owner |
-| SEC-30 | P2 | No tunnel tools running | `ps -axo comm= \| grep -E 'cloudflared\|ngrok\|frpc'` | no output | yes | Stop the tunnel tool unless it is expected. | Tunnel tools expose local ports to the public internet. | [how-to](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) · [source](https://ngrok.com/docs) | owner |
-| SEC-31 | P2 | No remote debugging ports | `ps -axwwo command= \| grep -E -- '--remote-debugging-port\|--inspect=' \| grep -v grep` | no output | yes | Kill the process exposing the debugging port. | A remote debugging port lets anyone control that process. | [how-to](https://man.openbsd.org/ps.1) · [source](https://developer.chrome.com/docs/devtools/remote-debugging/) | owner |
+| SEC-28 | P0 | No UID-0 account besides root | `dscl . -list /Users UniqueID \| awk '$2==0 && $1!="root"'` | no output | yes | Disable or remove the extra UID-0 account immediately (sudo dscl). | A second UID-0 account is a hidden administrator backdoor. | [how-to](https://ss64.com/mac/dscl.html) · [source](https://developer.apple.com/documentation/security) | user |
+| SEC-29 | P2 | sudoers hygiene — names/modes only, contents never read | `ls /etc/sudoers.d` + `stat -f '%Lp %u' /etc/sudoers` | no extra files; `440 0` | yes | Inspect /etc/sudoers.d names and modes; fix mode to 440 root:wheel (sudo). | sudoers entries grant root; a wrong mode breaks or widens sudo. | [how-to](https://www.sudo.ws/docs/man/1.9.15/sudoers.man/) · [source](https://www.sudo.ws/docs/man/sudoers.man/) | user |
+| SEC-30 | P2 | No tunnel tools running | `ps -axo comm= \| grep -E 'cloudflared\|ngrok\|frpc'` | no output | yes | Stop the tunnel tool unless it is expected. | Tunnel tools expose local ports to the public internet. | [how-to](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) · [source](https://ngrok.com/docs) | user |
+| SEC-31 | P2 | No remote debugging ports | `ps -axwwo command= \| grep -E -- '--remote-debugging-port\|--inspect=' \| grep -v grep` | no output | yes | Kill the process exposing the debugging port. | A remote debugging port lets anyone control that process. | [how-to](https://man.openbsd.org/ps.1) · [source](https://developer.chrome.com/docs/devtools/remote-debugging/) | user |
 
 ##### 5.1 Note — how SEC-06 must be implemented (learned the hard way)
 
@@ -274,75 +276,75 @@ check them**; it reports the count so drift is visible.
 **Implementation requirement:** seed `state.dailyAgent.allowed.firewall` with
 the orphans that are expected (there should be none) and with the ephemeral
 prefixes above. Without a seeded allowlist, day one produces 20 findings and the
-owner stops reading.
+user stops reading.
 
 #### UPD — software currency
 
 | ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Why | Links | Fix by |
 |---|---|---|---|---|---|---|---|---|---|
-| UPD-01 | P1 | macOS security updates installed | `softwareupdate --list` | no `Recommended: YES` security items older than 14 days | yes | Install pending security updates (owner: softwareupdate, needs sudo + restart). | Security updates fix known — often actively exploited — vulnerabilities. | [how-to](https://support.apple.com/en-us/HT201222) · [source](https://support.apple.com/en-us/HT201222) | owner |
-| UPD-02 | P2 | Any update at all pending > 30 days | same | none older than 30 days | yes | Install or schedule pending updates. | Long-pending updates accumulate into a large attack surface. | [how-to](https://support.apple.com/en-us/HT201222) · [source](https://support.apple.com/en-us/HT201541) | owner |
-| UPD-03 | P2 | Homebrew formulae drift | `brew outdated --quiet \| wc -l` | ≤ 10 (excludes pinned `openssl@3`) | yes | brew upgrade the listed formulae (owner approves first). | Outdated formulae miss their security fixes. | [how-to](https://docs.brew.sh/Manpage#upgrade-options) · [source](https://docs.brew.sh/) | owner |
-| UPD-04 | P2 | Homebrew casks drift | `brew outdated --cask --quiet` | none | yes | brew upgrade --cask the listed casks. | Outdated casks miss their security fixes. | [how-to](https://docs.brew.sh/Manpage#upgrade-options) · [source](https://docs.brew.sh/) | owner |
-| UPD-05 | P2 | `brew doctor` clean except allowlist | `brew doctor` | only allowlisted warnings (state) | yes | Read brew doctor output and fix the listed warnings. | brew doctor warnings often hide broken installs that will fail later. | [how-to](https://docs.brew.sh/Troubleshooting) · [source](https://docs.brew.sh/) | owner |
-| UPD-06 | INFO | XProtect versions (payloads + config) | `defaults read .../XProtect.app/Contents/Info.plist CFBundleShortVersionString` + `defaults read .../XProtect.bundle/Contents/Resources/XProtect.meta.plist Version` | increasing over time, never decreasing | yes | — (informational: version must only increase) | XProtect versions track Apple's built-in malware signatures. | [how-to](https://support.apple.com/en-us/HT201222) · [source](https://support.apple.com/en-us/HT201222) | owner |
-| UPD-07 | INFO | Third-party Homebrew taps present | `ls "$(brew --prefix)/Library/Taps"` | count reported; each tap is a supply-chain trust decision | yes | Review each third-party tap; brew untap the ones you do not trust. | Third-party taps are code you run as yourself, outside Homebrew's core audit. | [how-to](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap) · [source](https://docs.brew.sh/) | owner |
+| UPD-01 | P1 | macOS security updates installed | `softwareupdate --list` | no `Recommended: YES` security items older than 14 days | yes | Install pending security updates (user: softwareupdate, needs sudo + restart). | Security updates fix known — often actively exploited — vulnerabilities. | [how-to](https://support.apple.com/en-us/HT201222) · [source](https://support.apple.com/en-us/HT201222) | user |
+| UPD-02 | P2 | Any update at all pending > 30 days | same | none older than 30 days | yes | Install or schedule pending updates. | Long-pending updates accumulate into a large attack surface. | [how-to](https://support.apple.com/en-us/HT201222) · [source](https://support.apple.com/en-us/HT201541) | user |
+| UPD-03 | P2 | Homebrew formulae drift | `brew outdated --quiet \| wc -l` | ≤ 10 (excludes pinned `openssl@3`) | yes | brew upgrade the listed formulae (user approves first). | Outdated formulae miss their security fixes. | [how-to](https://docs.brew.sh/Manpage#upgrade-options) · [source](https://docs.brew.sh/) | user |
+| UPD-04 | P2 | Homebrew casks drift | `brew outdated --cask --quiet` | none | yes | brew upgrade --cask the listed casks. | Outdated casks miss their security fixes. | [how-to](https://docs.brew.sh/Manpage#upgrade-options) · [source](https://docs.brew.sh/) | user |
+| UPD-05 | P2 | `brew doctor` clean except allowlist | `brew doctor` | only allowlisted warnings (state) | yes | Read brew doctor output and fix the listed warnings. | brew doctor warnings often hide broken installs that will fail later. | [how-to](https://docs.brew.sh/Troubleshooting) · [source](https://docs.brew.sh/) | user |
+| UPD-06 | INFO | XProtect versions (payloads + config) | `defaults read .../XProtect.app/Contents/Info.plist CFBundleShortVersionString` + `defaults read .../XProtect.bundle/Contents/Resources/XProtect.meta.plist Version` | increasing over time, never decreasing | yes | — (informational: version must only increase) | XProtect versions track Apple's built-in malware signatures. | [how-to](https://support.apple.com/en-us/HT201222) · [source](https://support.apple.com/en-us/HT201222) | user |
+| UPD-07 | INFO | Third-party Homebrew taps present | `ls "$(brew --prefix)/Library/Taps"` | count reported; each tap is a supply-chain trust decision | yes | Review each third-party tap; brew untap the ones you do not trust. | Third-party taps are code you run as yourself, outside Homebrew's core audit. | [how-to](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap) · [source](https://docs.brew.sh/) | user |
 | UPD-08 | P2 | Homebrew attestation/re redirect checks not disabled in env | `env \| grep -cE '^HOMEBREW_(NO_VERIFY_ATTESTATIONS\|NO_INSECURE_REDIRECT)=1'` | `0` | yes | unset HOMEBREW_NO_VERIFY_ATTESTATIONS / HOMEBREW_NO_INSECURE_REDIRECT. | Disabling attestations removes Homebrew's tamper check on downloads. | [how-to](https://docs.brew.sh/Manpage#brew) · [source](https://docs.brew.sh/FAQ) | agent |
 
 #### VUL — vulnerability watch (see §8)
 
 | ID | Sev if failing | Check | Method | Pass condition | Auto | Recommendation | Why | Links | Fix by |
 |---|---|---|---|---|---|---|---|---|---|
-| VUL-01 | P0/P1 | New macOS security release affecting the installed major | `curl -s https://sofafeed.macadmins.io/v2/macos_data_feed.json` (SOFA) | the installed build is the one SOFA scopes to this Mac's platform code (`ioreg -rd2 -c IOPlatformExpertDevice`); a build that belongs to another Mac family is never drift | yes | Install the newest macOS release (owner: softwareupdate — agent never installs). | An older build for this Mac's family leaves known CVEs — including exploited ones — open. | [how-to](https://sofafeed.macadmins.io) · [source](https://support.apple.com/en-us/HT201222) | owner |
-| VUL-02 | P0/P1 | CISA KEV addition for software installed here | KEV catalogue + local inventory | no match | yes | Update the matched software from the KEV entry (stage 2 researches, owner applies). | KEV-listed vulnerabilities are being exploited in the wild right now. | [how-to](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) · [source](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | owner |
-| VUL-03 | P1 | Known-exploited advisory for an installed Homebrew formula | Homebrew/GitHub advisories | none | yes | Upgrade the matched Homebrew formula. | A known-exploited advisory in an installed formula is an open door. | [how-to](https://docs.brew.sh/FAQ) · [source](https://github.com/Homebrew/brew/security/advisories) | owner |
-| VUL-04 | P1 | Browser or VPN client below a security-release version | vendor release notes | current | yes | Update the browser/VPN client to the security release. | An outdated browser/VPN client exposes all its traffic. | [how-to](https://nvd.nist.gov) · [source](https://nvd.nist.gov/vuln/search) | owner |
-| VUL-05 | INFO | Advisory that does **not** apply here | — | recorded as not-applicable, never notified | yes | — (recorded as not-applicable) | Recorded so the watch can show what was checked and not applicable. | [how-to](https://nvd.nist.gov) · [source](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | owner |
+| VUL-01 | P0/P1 | New macOS security release affecting the installed major | `curl -s https://sofafeed.macadmins.io/v2/macos_data_feed.json` (SOFA) | the installed build is the one SOFA scopes to the machine's platform code (`ioreg -rd2 -c IOPlatformExpertDevice`); a build that belongs to another Mac family is never drift | yes | Install the newest macOS release (user: softwareupdate — agent never installs). | An older build for the machine's family leaves known CVEs — including exploited ones — open. | [how-to](https://sofafeed.macadmins.io) · [source](https://support.apple.com/en-us/HT201222) | user |
+| VUL-02 | P0/P1 | CISA KEV addition for software installed on the machine | KEV catalogue + local inventory | no match | yes | Update the matched software from the KEV entry (stage 2 researches, user applies). | KEV-listed vulnerabilities are being exploited in the wild right now. | [how-to](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) · [source](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | user |
+| VUL-03 | P1 | Known-exploited advisory for an installed Homebrew formula | Homebrew/GitHub advisories | none | yes | Upgrade the matched Homebrew formula. | A known-exploited advisory in an installed formula is an open door. | [how-to](https://docs.brew.sh/FAQ) · [source](https://github.com/Homebrew/brew/security/advisories) | user |
+| VUL-04 | P1 | Browser or VPN client below a security-release version | vendor release notes | current | yes | Update the browser/VPN client to the security release. | An outdated browser/VPN client exposes all its traffic. | [how-to](https://nvd.nist.gov) · [source](https://nvd.nist.gov/vuln/search) | user |
+| VUL-05 | INFO | Advisory that does **not** apply to the machine | — | recorded as not-applicable, never notified | yes | — (recorded as not-applicable) | Recorded so the watch can show what was checked and not applicable. | [how-to](https://nvd.nist.gov) · [source](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | user |
 
 #### HLT — hardware and capacity
 
 | ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Why | Links | Fix by |
 |---|---|---|---|---|---|---|---|---|---|
-| HLT-01 | P0 <5%, P1 <15% | Disk free | `df -h /System/Volumes/Data` | ≥ 15% free | yes | Free space: Trash, Downloads, brew cleanup, local snapshots — see the runbook. | Low free space breaks APFS, swap and Time Machine snapshots. | [how-to](https://support.apple.com/en-us/HT201250) · [source](https://ss64.com/mac/diskutil.html) | owner |
-| HLT-02 | P1 | Swap pressure | `sysctl vm.swapusage` | used < 80% of total | yes | Quit the heaviest apps (ps -Ao %cpu,%mem,rss,comm -m); restart if swap stays >80%. | Swap saturation means the machine is thrashing, not merely busy. | [how-to](https://developer.apple.com/documentation/os) · [source](https://developer.apple.com/documentation/os) | owner |
-| HLT-03 | P2 | Uptime | `uptime` | < 30 days | yes | Restart to clear uptime and swap. | Long uptimes hide pending updates and slowly leak memory. | [how-to](https://ss64.com/mac/uptime.html) · [source](https://developer.apple.com/documentation/kernel/) | owner |
-| HLT-04 | P0 | SSD health | `diskutil info disk0 \| grep SMART` | `Verified` | yes | SMART failure: back up now and replace the disk. | A failing SMART status predicts imminent disk loss. | [how-to](https://ss64.com/mac/diskutil.html) · [source](https://support.apple.com/en-us/HT201250) | owner |
-| HLT-05 | P1 | Battery condition | `system_profiler SPPowerDataType` | `Condition: Normal`, capacity ≥ 80% | yes | Battery service if condition degrades below Normal. | A degraded battery risks swelling and sudden shutdowns. | [how-to](https://support.apple.com/en-us/HT204208) · [source](https://support.apple.com/en-us/HT203427) | owner |
-| HLT-06 | P1 | Thermal throttling | `pmset -g therm` | no `CPU_Speed_Limit < 100` | yes | Clear vents, reduce load; check thermals again. | Thermal throttling means the CPU is slowing down under load. | [how-to](https://ss64.com/mac/pmset.html) · [source](https://developer.apple.com/documentation/iokit/) | owner |
+| HLT-01 | P0 <5%, P1 <15% | Disk free | `df -h /System/Volumes/Data` | ≥ 15% free | yes | Free space: Trash, Downloads, brew cleanup, local snapshots — see the runbook. | Low free space breaks APFS, swap and Time Machine snapshots. | [how-to](https://support.apple.com/en-us/HT201250) · [source](https://ss64.com/mac/diskutil.html) | user |
+| HLT-02 | P1 | Swap pressure | `sysctl vm.swapusage` | used < 80% of total | yes | Quit the heaviest apps (ps -Ao %cpu,%mem,rss,comm -m); restart if swap stays >80%. | Swap saturation means the machine is thrashing, not merely busy. | [how-to](https://developer.apple.com/documentation/os) · [source](https://developer.apple.com/documentation/os) | user |
+| HLT-03 | P2 | Uptime | `uptime` | < 30 days | yes | Restart to clear uptime and swap. | Long uptimes hide pending updates and slowly leak memory. | [how-to](https://ss64.com/mac/uptime.html) · [source](https://developer.apple.com/documentation/kernel/) | user |
+| HLT-04 | P0 | SSD health | `diskutil info disk0 \| grep SMART` | `Verified` | yes | SMART failure: back up now and replace the disk. | A failing SMART status predicts imminent disk loss. | [how-to](https://ss64.com/mac/diskutil.html) · [source](https://support.apple.com/en-us/HT201250) | user |
+| HLT-05 | P1 | Battery condition | `system_profiler SPPowerDataType` | `Condition: Normal`, capacity ≥ 80% | yes | Battery service if condition degrades below Normal. | A degraded battery risks swelling and sudden shutdowns. | [how-to](https://support.apple.com/en-us/HT204208) · [source](https://support.apple.com/en-us/HT203427) | user |
+| HLT-06 | P1 | Thermal throttling | `pmset -g therm` | no `CPU_Speed_Limit < 100` | yes | Clear vents, reduce load; check thermals again. | Thermal throttling means the CPU is slowing down under load. | [how-to](https://ss64.com/mac/pmset.html) · [source](https://developer.apple.com/documentation/iokit/) | user |
 | HLT-07 | P2 | New crash reports | find `~/Library/Logs/DiagnosticReports` -name '*.ips' -mtime -2 -not -path '*Retired*' | none newer than last run | yes | Read the newest crash reports and the crashing app's updates. | Crash reports point at a broken app or an underlying system fault. | [how-to](https://support.apple.com/en-us/HT200553) · [source](https://developer.apple.com/documentation/os/logging) | agent |
 | HLT-08 | P2 | Load average sustained | `sysctl -n vm.loadavg` (single sample — two samples 60 s apart would double stage 1's runtime) | 1-min load < 2× cores | yes | Identify the load: ps -Ao %cpu,comm -r \| head. | Sustained load above 2× cores means some process is runaway. | [how-to](https://ss64.com/mac/sysctl.html) · [source](https://developer.apple.com/documentation/kernel/) | agent |
-| HLT-09 | P0 | No kernel panics in 30 days | `find /Library/Logs/DiagnosticReports -name '*.panic' -mtime -30` | none | yes | Investigate panics (kexts/hardware); Apple service if recurrent. | Kernel panics indicate hardware or third-party driver faults. | [how-to](https://support.apple.com/en-us/HT200553) · [source](https://developer.apple.com/documentation/xcode) | owner |
-| HLT-10 | P2 | OOM/Jetsam reports in 7 days | `find /Library/Logs/DiagnosticReports -name 'JetsamEvent-*' -mtime -7 \| wc -l` | < 3 | yes | Reduce memory pressure; see HLT-02. | Jetsam events are the kernel killing processes to free memory. | [how-to](https://developer.apple.com/documentation/os/os_log) · [source](https://developer.apple.com/library/archive/technotes/tn2151/) | owner |
+| HLT-09 | P0 | No kernel panics in 30 days | `find /Library/Logs/DiagnosticReports -name '*.panic' -mtime -30` | none | yes | Investigate panics (kexts/hardware); Apple service if recurrent. | Kernel panics indicate hardware or third-party driver faults. | [how-to](https://support.apple.com/en-us/HT200553) · [source](https://developer.apple.com/documentation/xcode) | user |
+| HLT-10 | P2 | OOM/Jetsam reports in 7 days | `find /Library/Logs/DiagnosticReports -name 'JetsamEvent-*' -mtime -7 \| wc -l` | < 3 | yes | Reduce memory pressure; see HLT-02. | Jetsam events are the kernel killing processes to free memory. | [how-to](https://developer.apple.com/documentation/os/os_log) · [source](https://developer.apple.com/library/archive/technotes/tn2151/) | user |
 
 #### BKP — backup
 
 | ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Why | Links | Fix by |
 |---|---|---|---|---|---|---|---|---|---|
-| BKP-01 | P0 | Off-machine Time Machine destination exists | `tmutil destinationinfo` | a non-local destination | yes | Set an external/NAS destination: sudo tmutil setdestination <mount>. | Local-only backups die with the machine — theft, fire, disk failure. | [how-to](https://support.apple.com/en-us/HT201250) · [source](https://support.apple.com/en-us/HT204937) | owner |
-| BKP-02 | P0 >7d, P1 >48h | Last successful backup age, or a backup visibly running | `tmutil status` + `tmutil latestbackup` | ≤ 48 h — or a backup in progress | yes | Run `tmutil startbackup` once a destination exists; if `latestbackup` refuses for lack of Full Disk Access, grant it to your terminal. A running first backup is progress, never "none". | A stale backup is no backup at the moment you need it — and a row that says "none" while a backup is copying is worse than an honest unknown. | [how-to](https://ss64.com/mac/tmutil.html) · [source](https://support.apple.com/en-us/HT201250) | owner |
-| BKP-03 | P2 | Restore test age | state only | ≤ 90 days since last verified restore | manual | Owner records the date of the last verified restore test in state. | An untested restore may turn out not to work. | [how-to](https://support.apple.com/en-us/HT201250) · [source](https://support.apple.com/en-us/HT203774) | owner |
-| BKP-04 | P1 | `~/Pictures` included in backup | `tmutil isexcluded ~/Pictures` | not excluded | yes | sudo tmutil removeexclusion ~/Pictures | Excluded Pictures means the photo originals are unprotected. | [how-to](https://ss64.com/mac/tmutil.html) · [source](https://support.apple.com/en-us/HT201250) | owner |
-| BKP-05 | P2 | Time Machine AutoBackup flag on | `defaults read /Library/Preferences/com.apple.TimeMachine AutoBackup` | `1` (absent = no destination) | yes | sudo tmutil enablebackup | AutoBackup off means backups only run when started by hand. | [how-to](https://ss64.com/mac/tmutil.html) · [source](https://support.apple.com/en-us/HT201250) | owner |
-| BKP-06 | INFO | Local APFS snapshots count | `tmutil listlocalsnapshots / \| grep -c com.apple.TimeMachine` | reported; reclaimable via `tmutil deletelocalsnapshots` | yes | Review, then tmutil deletelocalsnapshots to reclaim space. | Local snapshots consume space but are safe to reclaim after review. | [how-to](https://ss64.com/mac/tmutil.html) · [source](https://support.apple.com/en-us/HT201250) | owner |
+| BKP-01 | P0 | Off-machine Time Machine destination exists | `tmutil destinationinfo` | a non-local destination | yes | Set an external/NAS destination: sudo tmutil setdestination <mount>. | Local-only backups die with the machine — theft, fire, disk failure. | [how-to](https://support.apple.com/en-us/HT201250) · [source](https://support.apple.com/en-us/HT204937) | user |
+| BKP-02 | P0 >7d, P1 >48h | Last successful backup age, or a backup visibly running | `tmutil status` + `tmutil latestbackup` | ≤ 48 h — or a backup in progress | yes | Run `tmutil startbackup` once a destination exists; if `latestbackup` refuses for lack of Full Disk Access, grant it to your terminal. A running first backup is progress, never "none". | A stale backup is no backup at the moment you need it — and a row that says "none" while a backup is copying is worse than an honest unknown. | [how-to](https://ss64.com/mac/tmutil.html) · [source](https://support.apple.com/en-us/HT201250) | user |
+| BKP-03 | P2 | Restore test age | state only | ≤ 90 days since last verified restore | manual | User records the date of the last verified restore test in state. | An untested restore may turn out not to work. | [how-to](https://support.apple.com/en-us/HT201250) · [source](https://support.apple.com/en-us/HT203774) | user |
+| BKP-04 | P1 | `~/Pictures` included in backup | `tmutil isexcluded ~/Pictures` | not excluded | yes | sudo tmutil removeexclusion ~/Pictures | Excluded Pictures means the photo originals are unprotected. | [how-to](https://ss64.com/mac/tmutil.html) · [source](https://support.apple.com/en-us/HT201250) | user |
+| BKP-05 | P2 | Time Machine AutoBackup flag on | `defaults read /Library/Preferences/com.apple.TimeMachine AutoBackup` | `1` (absent = no destination) | yes | sudo tmutil enablebackup | AutoBackup off means backups only run when started by hand. | [how-to](https://ss64.com/mac/tmutil.html) · [source](https://support.apple.com/en-us/HT201250) | user |
+| BKP-06 | INFO | Local APFS snapshots count | `tmutil listlocalsnapshots / \| grep -c com.apple.TimeMachine` | reported; reclaimable via `tmutil deletelocalsnapshots` | yes | Review, then tmutil deletelocalsnapshots to reclaim space. | Local snapshots consume space but are safe to reclaim after review. | [how-to](https://ss64.com/mac/tmutil.html) · [source](https://support.apple.com/en-us/HT201250) | user |
 
 #### SRV — services and expected state
 
 | ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Why | Links | Fix by |
 |---|---|---|---|---|---|---|---|---|---|
-| SRV-01 | P1 | Syncthing healthy if expected started | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8384/` | `200` | yes | brew services restart syncthing | Syncthing is expected to run; down means syncing has stopped. | [how-to](https://docs.syncthing.net/) · [source](https://www.launchd.info) | owner |
-| SRV-02 | P2 | Started services match the expected set | `brew services list` | no unexpected `started` | yes | brew services stop the unexpected services. | Unexpected running services widen the attack surface. | [how-to](https://docs.brew.sh/Manpage#services) · [source](https://www.launchd.info) | owner |
-| SRV-03 | P3 | Launch agent census across all three surfaces | count of `~/Library/LaunchAgents` + `/Library/LaunchAgents` + `/Library/LaunchDaemons` | count is reported (a census, not a gate — CFG-04 owns the diff) | yes | Nothing to fix here; when CFG-04 warns, `launchctl bootout` the agent you do not recognise. | Unknown launch agents run at every login — classic persistence spot, so the count is always visible even when nothing changed. | [how-to](https://www.launchd.info) · [source](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/Introduction.html) | owner |
-| SRV-04 | P2 | Login item count and names unchanged | `osascript -e 'tell application "System Events" to get the name of every login item'` | matches baseline | yes | Remove unexpected login items in System Settings. | Login items run at every login, with no review. | [how-to](https://support.apple.com/en-us/HT202803) · [source](https://developer.apple.com/documentation/servicemanagement) | owner |
-| SRV-05 | INFO | Docker daemon state as expected | `docker ps -q` | matches baseline intent | yes | docker start/stop to match the intended state. | Docker should be in the state you intended, not drifted. | [how-to](https://docs.docker.com/engine/reference/commandline/ps/) · [source](https://docs.docker.com/) | owner |
+| SRV-01 | P1 | Syncthing healthy if expected started | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8384/` | `200` | yes | brew services restart syncthing | Syncthing is expected to run; down means syncing has stopped. | [how-to](https://docs.syncthing.net/) · [source](https://www.launchd.info) | user |
+| SRV-02 | P2 | Started services match the expected set | `brew services list` | no unexpected `started` | yes | brew services stop the unexpected services. | Unexpected running services widen the attack surface. | [how-to](https://docs.brew.sh/Manpage#services) · [source](https://www.launchd.info) | user |
+| SRV-03 | P3 | Launch agent census across all three surfaces | count of `~/Library/LaunchAgents` + `/Library/LaunchAgents` + `/Library/LaunchDaemons` | count is reported (a census, not a gate — CFG-04 owns the diff) | yes | Nothing to fix here; when CFG-04 warns, `launchctl bootout` the agent you do not recognise. | Unknown launch agents run at every login — classic persistence spot, so the count is always visible even when nothing changed. | [how-to](https://www.launchd.info) · [source](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/Introduction.html) | user |
+| SRV-04 | P2 | Login item count and names unchanged | `osascript -e 'tell application "System Events" to get the name of every login item'` | matches baseline | yes | Remove unexpected login items in System Settings. | Login items run at every login, with no review. | [how-to](https://support.apple.com/en-us/HT202803) · [source](https://developer.apple.com/documentation/servicemanagement) | user |
+| SRV-05 | INFO | Docker daemon state as expected | `docker ps -q` | matches baseline intent | yes | docker start/stop to match the intended state. | Docker should be in the state you intended, not drifted. | [how-to](https://docs.docker.com/engine/reference/commandline/ps/) · [source](https://docs.docker.com/) | user |
 
 #### CFG — configuration drift
 
 | ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Why | Links | Fix by |
 |---|---|---|---|---|---|---|---|---|---|
-| CFG-01 | P2 | `python3` resolution unchanged | `readlink -f $(command -v python3)` | matches recorded baseline | yes | Restore the recorded python3 baseline or update the baseline in state. | A changed python3 resolution usually means a brew upgrade stole the bare name. | [how-to](https://docs.brew.sh/FAQ) · [source](https://docs.brew.sh/) | owner |
-| CFG-02 | P2 | `node`, `git`, `brew` versions as recorded | `--version` each | baseline or newer | yes | Update the recorded tool versions in state. | Version drift from the recorded baseline is worth a conscious decision. | [how-to](https://docs.brew.sh/FAQ) · [source](https://docs.brew.sh/) | owner |
-| CFG-03 | P1 | `openssl@3` decision still unresolved | `brew outdated --quiet \| grep -x openssl@3` | consistent with state (`pinned`/`accepted`/`open`) | yes | Decide the openssl@3 pin question and record it in state. | The openssl@3 pin question must stay a recorded decision, not an accident. | [how-to](https://docs.brew.sh/FAQ) · [source](https://docs.brew.sh/FAQ) | owner |
-| CFG-04 | P3 | Additions to the allowlists (listeners, agents, doctors) | `bin/allowlist.sh diff` vs `state/allowlists.json` | no new entries — and no baseline is `unverified`, never a pass | yes | Run `bin/allowlist.sh show` to see what appeared, then `bin/allowlist.sh bless` to accept the current sets or remove the app. A baseline is created the same way. | Allowlist growth should be reviewed, not accumulated silently — and a row that advertises a comparison must perform one. | [how-to](https://docs.brew.sh/Manpage#brew) · [source](https://docs.brew.sh/) | owner |
+| CFG-01 | P2 | `python3` resolution unchanged | `readlink -f $(command -v python3)` | matches recorded baseline | yes | Restore the recorded python3 baseline or update the baseline in state. | A changed python3 resolution usually means a brew upgrade stole the bare name. | [how-to](https://docs.brew.sh/FAQ) · [source](https://docs.brew.sh/) | user |
+| CFG-02 | P2 | `node`, `git`, `brew` versions as recorded | `--version` each | baseline or newer | yes | Update the recorded tool versions in state. | Version drift from the recorded baseline is worth a conscious decision. | [how-to](https://docs.brew.sh/FAQ) · [source](https://docs.brew.sh/) | user |
+| CFG-03 | P1 | `openssl@3` decision still unresolved | `brew outdated --quiet \| grep -x openssl@3` | consistent with state (`pinned`/`accepted`/`open`) | yes | Decide the openssl@3 pin question and record it in state. | The openssl@3 pin question must stay a recorded decision, not an accident. | [how-to](https://docs.brew.sh/FAQ) · [source](https://docs.brew.sh/FAQ) | user |
+| CFG-04 | P3 | Additions to the allowlists (listeners, agents, doctors) | `bin/allowlist.sh diff` vs `state/allowlists.json` | no new entries — and no baseline is `unverified`, never a pass | yes | Run `bin/allowlist.sh show` to see what appeared, then `bin/allowlist.sh bless` to accept the current sets or remove the app. A baseline is created the same way. | Allowlist growth should be reviewed, not accumulated silently — and a row that advertises a comparison must perform one. | [how-to](https://docs.brew.sh/Manpage#brew) · [source](https://docs.brew.sh/) | user |
 
 ### 6. Thresholds
 
@@ -424,18 +426,18 @@ Rules that keep this useful instead of noisy:
 
 ### 9. How the checklist evolves
 
-This is the mechanism the owner asked for: the checklist must get smarter over
+This is the mechanism the user asked for: the checklist must get smarter over
 time.
 
 **When to add a check:**
 
-- a new fact about this machine is learned (a path, a service, a version) → a
+- a new fact about the machine is learned (a path, a service, a version) → a
   `CFG-*` or `SRV-*` row;
 - an incident costs more than 10 minutes to diagnose → the detection becomes a
   row;
 - a hardening item from `local/hardening-and-maintenance.md` is completed → its
   *regression* check becomes a row (completed hardening must not silently undo);
-- a vulnerability affects this machine → a `VUL-*` row that catches the *class*,
+- a vulnerability affects the machine → a `VUL-*` row that catches the *class*,
   and a `CFG-*` row pinning the fixed version;
 - a lesson in `local/maintenance-log.md` §Lessons learned implies something is
   detectable → a row.
@@ -443,7 +445,7 @@ time.
 **How to add it:** pick the next free ID in the domain; fill every column; state
 the pass condition as a literal expected output, not a vibe; mark it `auto` or
 `manual`; add a line to the changelog (§14) with date, ID, and provenance
-(incident, lesson, CVE, or owner request).
+(incident, lesson, CVE, or user request).
 
 **How to retire it:** set the row's status to `retired` with the date and
 reason. Never delete a row — a future agent must be able to see that a check
@@ -520,7 +522,7 @@ that matters.
 
 ### 12. Scheduling
 
-Two facts decide the shape, and both were measured here:
+Two facts decide the shape, and both were measured live:
 
 - launchd does **not** fire a missed `StartCalendarInterval` job for the time
   the Mac spent powered off. A daily 08:00 job on a laptop shut at 08:00 does
@@ -570,7 +572,7 @@ bin/schedule.sh status                       # plist, loaded, both cadences, due
 bin/schedule.sh remove                       # bootout + delete the plist
 ```
 
-Installing is an owner action (it creates a persistent background job), and it
+Installing is a user action (it creates a persistent background job), and it
 writes both cadences into `config.json` so every reader agrees. Both `off` is
 refused: it would install a job that can never do anything.
 
@@ -628,8 +630,8 @@ turns and
 re-pays the context each time. A high cache rate is not a virtue; a model that
 reaches the answer in fewer turns caches less *and* spends less.
 
-**The default is `zai-glm-5-3` — and this time the table and the owner agree.**
-Chosen 2026-11-29 after a first owner pick (`zai-glm-5-3-flash`) was revisited
+**The default is `zai-glm-5-3` — and this time the table and the user agree.**
+Chosen 2026-11-29 after a first user pick (`zai-glm-5-3-flash`) was revisited
 on
 the full table: the non-flash model is cheaper on **both** token columns —
 lowest
@@ -663,7 +665,7 @@ order of magnitude, not precision; the hosted models all report `cost_usd:
 token count is the price proxy; cached input is billed at a discount rather than
 free, and at a 10% discount Large and GLM 5.3 both beat DeepSeek's total; and
 every
-number is a full run of *this* prompt on *this* machine's data — a different Mac
+number is a full run of *this* prompt on one machine's data — a different Mac
 moves them.
 
 `bin/score-report.sh` grades a report on structure (the §10 sections),
@@ -696,7 +698,7 @@ Simpler, but it silently does nothing when the session is not running —
 unacceptable for the "every day" promise, so it is the fallback, not the
 default.
 
-### 13. Open decisions for the owner
+### 13. Open decisions for the user
 
 Answered by building it: the notification channel is macOS `osascript` (tested,
 works); stage 1 and stage 2 are separate processes with a JSON contract.
@@ -705,7 +707,7 @@ Still open:
 
 1. **Install the launchd job?** Nothing is scheduled yet. This is the one
    decision that makes the system real, and it creates a persistent background
-   job — so it is the owner's call, not the agent's.
+   job — so it is the user's call, not the agent's.
 1. **Delivery time** — 08:00 local, or on first wake after 08:00?
 2. ~~Tool restriction~~ **answered 2026-11-28:** the tool names are confirmed
    and the unrestricted default is gone — stage 2 runs with `--enabled-tools
@@ -715,7 +717,7 @@ Still open:
    the prompt forbids `sudo` and writes are confined to `reports/`, `state/` and
    `logs/`.
 1. **Digest appetite** — one message/day maximum, or a weekly P2 digest instead?
-2. **Scope** — this Mac only, or other machines too? (Currently: this Mac only;
+2. **Scope** — one Mac only, or other machines too? (Currently: one Mac;
    each additional machine gets its own clone of this repo.)
 1. **Vulnerability breadth** — Apple + KEV + Homebrew only, or add NVD per
    installed package? (Currently the three; NVD mapping is noisy on a
@@ -725,13 +727,21 @@ Still open:
 
 ### 14. Changelog of this checklist
 
-- 2026-11-29 — **SEC-11 and SEC-12 now read the owner's confirmation record.**
-  Both checks need root, so the owner confirms out-of-band
+- 2026-11-29 — **Documentation de-personalized for publication.** The "owner"
+  role is renamed to "user"/"you" across docs and scripts, the voice is
+  rewritten ("this Mac" → "the machine"/"your Mac"), historical entries are
+  generalized (machine-identifying builds and platform codes removed),
+  `local.example/owner-preferences-and-decisions.md` is renamed to
+  `user-preferences-and-decisions.md` and `state/owner-confirmations.txt` to
+  `user-confirmations.txt`. No check, threshold or command changed.
+
+- 2026-11-29 — **SEC-11 and SEC-12 now read the user's confirmation record.**
+  Both checks need root, so the user confirms out-of-band
   (`sudo fdesetup haspersonalrecoverykey` → `true`;
   `sudo sysadminctl -secureTokenStatus` → `ENABLED`) and the dated answer goes
-  into `state/owner-confirmations.txt` (gitignored). The check emits `pass`
+  into `state/user-confirmations.txt` (gitignored). The check emits `pass`
   when a dated line for its ID exists, `unverified` otherwise — the spec always
-  said "recorded in state by owner"; the script now performs it. First record:
+  said "recorded in state by user"; the script now performs it. First record:
   both confirmed 2026-11-29. Re-confirm after each OS upgrade.
 
 - 2026-11-29 — **The model default is `deepseek-v4-1-flash-1017`, chosen by
@@ -778,7 +788,7 @@ Still open:
   warning, so the analysis believed it could search when it could not. Both
   defaults are now `off` and the real tool name, verified against the CLI
   (the model normalises to `mistral-medium-latest`, whose levels are
-  `off|high`; `none` is accepted but warns). Found by the owner running menu
+  `off|high`; `none` is accepted but warns). Found by running menu
   10 for the first time; `state/last-run.json` recorded `failed`, which is
   exactly what the hourly tick needed in order to retry.
 
@@ -805,7 +815,7 @@ Still open:
   `state/allowlists.json`, and CFG-04 reports `pass` when stable, `warn` with
   the new entries named, `info` when entries disappeared, and `unverified`
   when no baseline exists — never a pass nobody measured. The baseline moves
-  only when the owner blesses it (`bin/allowlist.sh bless`), which is the
+  only when the user blesses it (`bin/allowlist.sh bless`), which is the
   review loop the row always claimed. `brew doctor` is captured once and
   shared with UPD-05. **SRV-03** was the same lie in a quieter form: its row
   promised "diffed vs baseline" and its pass condition "only
@@ -824,7 +834,7 @@ Still open:
 - 2026-11-29 — SEC-04/SEC-05/SEC-06: the Command and Recommendation cells now
   carry the full path `/usr/libexec/ApplicationFirewall/socketfilterfw`. No bare
   `socketfilterfw` exists on `PATH`, so the old text failed with "command not
-  found" when pasted (owner report). The emitted rows print the same path, and
+  found" when pasted (user report). The emitted rows print the same path, and
   §5 gained the rule that commands must be copy-pasteable.
 
 - 2026-11-29 — **SEC-06 gained per-path acceptance.** 20 of 21 orphaned rules
@@ -841,37 +851,37 @@ Still open:
 
 - 2026-11-29 — **SEC-05 pass condition fixed: the machine was right, the check
   was wrong.** The check grepped `--getstealthmode` output for `enabled`, but
-  that flag prints `Stealth mode is on` on this macOS (build `26B131`) —
+  that flag prints `Stealth mode is on` on the machine's macOS version —
   `enabled` is what `--getglobalstate` prints. So SEC-05 read `warn disabled`
-  even with stealth on, surfaced when the owner enabled it and the row refused
-  to move. The grep now accepts `enabled|mode is on`, and the §5 pass
+  even with stealth on, surfaced when stealth mode was enabled and the row
+  refused to move. The grep now accepts `enabled|mode is on`, and the §5 pass
   condition records the real output. Verification: after the fix the row reads
   `pass enabled` on a machine where `--getstealthmode` prints "Stealth mode is
   on" and `--getstealthmode off` still matches neither pattern.
 
 | Date | Change | Provenance |
 |---|---|------|---|
-| 2026-11-28 | v1 created: **48 checks** (SEC 16 · UPD 6 · VUL 5 · HLT 8 · BKP 4 · SRV 5 · CFG 4), thresholds, severity model, evolution protocol | owner request |
-| 2026-11-28 | **v2: two-stage architecture.** Stage 1 built as `bin/daily-check.sh` (41 machine checks, JSON + log, exit 0/1/2/3, ~2 min); stage 2 specified in `prompts/daily-agent.md`; `bin/daily-run.sh` sequences both; `bin/notify.sh` proven to deliver | owner: "script that logs, then an agent that validates and researches" |
+| 2026-11-28 | v1 created: **48 checks** (SEC 16 · UPD 6 · VUL 5 · HLT 8 · BKP 4 · SRV 5 · CFG 4), thresholds, severity model, evolution protocol | user request |
+| 2026-11-28 | **v2: two-stage architecture.** Stage 1 built as `bin/daily-check.sh` (41 machine checks, JSON + log, exit 0/1/2/3, ~2 min); stage 2 specified in `prompts/daily-agent.md`; `bin/daily-run.sh` sequences both; `bin/notify.sh` proven to deliver | user: "script that logs, then an agent that validates and researches" |
 | 2026-11-28 | SEC-13 counts `^subject=` only — it was double-counting each root as subject+issuer (4 instead of 2) | first stage-1 run |
 | 2026-11-28 | SEC-06 rewritten for `[[ ]]`: **bash 3.2 cannot parse `case` inside `$( … )`** | stage-1 would not start |
-| 2026-11-28 | **VUL-01 implemented** as a SOFA lookup (`sofafeed.macadmins.io/v2/macos_data_feed.json`): installed version **and build** vs the newest release, plus CVE and actively-exploited counts. Stage 1 now makes one outbound request beyond `softwareupdate`; offline degrades to `unverified` | `docs/prior-art.md` §1; same-version-different-build drift found on this machine |
+| 2026-11-28 | **VUL-01 implemented** as a SOFA lookup (`sofafeed.macadmins.io/v2/macos_data_feed.json`): installed version **and build** vs the newest release, plus CVE and actively-exploited counts. Stage 1 now makes one outbound request beyond `softwareupdate`; offline degrades to `unverified` | `docs/prior-art.md` §1; same-version-different-build drift found live |
 | 2026-11-28 | Stage-2 research budget cut from 4 searches to **2** — VUL-01 no longer needs a search | consequence of the row above |
 | 2026-11-28 | Score, delta and accepted risks added to `bin/status-report.sh`; accepted rows leave the action list and the score but are always counted on screen | `docs/prior-art.md` §2–§4 |
-| 2026-11-28 | Repo split: `local/` (machine data) gitignored, `local.example/` committed; everything the owner reads is English | owner request |
-| 2026-11-28 | **Audit fixes:** `HLT-01` now computes from `df -k` raw blocks (df -h rounded 13.0% free up to "15/pass"); `HLT-08` actually warns above 2× cores (single sample); `SRV-03` counts with `ls -1 \| wc -l` — splitting on spaces miscounted filenames containing spaces (measured 10 vs 8); `CFG-02` was emitted twice (42 rows, 41 IDs) — now one row, 42/42; `SEC-16` implemented as a measurement; SOFA distinguishes unreachable from invalid JSON | full project audit, owner request |
-| 2026-11-28 | **+21 checks borrowed from macAssay's `docs/CHECKS.md`** (all verified unprivileged first): SEC-17 screen lock (`sysadminctl` prints to stderr — learned live), SEC-18 boot-args, SEC-19 LSQuarantine, SEC-20 library validation, SEC-21 authenticated root, SEC-22 world-writable apps, SEC-23 `DYLD_INSERT_LIBRARIES`, SEC-24 login hook, SEC-25 `/etc/hosts`, SEC-26 system proxy, SEC-27 crontab, SEC-28 UID-0 besides root, SEC-29 sudoers hygiene (names/modes only), SEC-30 tunnel procs, SEC-31 debug ports, UPD-07 third-party taps, UPD-08 Homebrew env, HLT-09 panics, HLT-10 Jetsam, BKP-05 AutoBackup, BKP-06 local snapshots; SEC-15 extended to credential-file modes (`stat` only). Stage 1 now **63 checks, ~19 s**; `docs/checks.md` is generated from this table by `bin/list-checks.sh` | `docs/prior-art.md` §macAssay; owner request |
+| 2026-11-28 | Repo split: `local/` (machine data) gitignored, `local.example/` committed; everything the user reads is English | user request |
+| 2026-11-28 | **Audit fixes:** `HLT-01` now computes from `df -k` raw blocks (df -h rounded 13.0% free up to "15/pass"); `HLT-08` actually warns above 2× cores (single sample); `SRV-03` counts with `ls -1 \| wc -l` — splitting on spaces miscounted filenames containing spaces (measured 10 vs 8); `CFG-02` was emitted twice (42 rows, 41 IDs) — now one row, 42/42; `SEC-16` implemented as a measurement; SOFA distinguishes unreachable from invalid JSON | full project audit, user request |
+| 2026-11-28 | **+21 checks borrowed from macAssay's `docs/CHECKS.md`** (all verified unprivileged first): SEC-17 screen lock (`sysadminctl` prints to stderr — learned live), SEC-18 boot-args, SEC-19 LSQuarantine, SEC-20 library validation, SEC-21 authenticated root, SEC-22 world-writable apps, SEC-23 `DYLD_INSERT_LIBRARIES`, SEC-24 login hook, SEC-25 `/etc/hosts`, SEC-26 system proxy, SEC-27 crontab, SEC-28 UID-0 besides root, SEC-29 sudoers hygiene (names/modes only), SEC-30 tunnel procs, SEC-31 debug ports, UPD-07 third-party taps, UPD-08 Homebrew env, HLT-09 panics, HLT-10 Jetsam, BKP-05 AutoBackup, BKP-06 local snapshots; SEC-15 extended to credential-file modes (`stat` only). Stage 1 now **63 checks, ~19 s**; `docs/checks.md` is generated from this table by `bin/list-checks.sh` | `docs/prior-art.md` §macAssay; user request |
 
-| 2026-11-28 | §5 tables gained **Recommendation** and **Fix by** columns (all 69 rows); status report blocks and ACTIONS are now markdown tables with header rows; `docs/checks.md` and the HTML report carry the same columns; `bin/list-checks.sh` validates the metadata (T-12) | owner request |
+| 2026-11-28 | §5 tables gained **Recommendation** and **Fix by** columns (all 69 rows); status report blocks and ACTIONS are now markdown tables with header rows; `docs/checks.md` and the HTML report carry the same columns; `bin/list-checks.sh` validates the metadata (T-12) | user request |
 
-| 2026-11-28 | §5 tables gained **Why** and **Links** columns (all 69 rows, links curl-checked); report tables and ACTIONS show them; HTML renders links as anchors; `mdm_enrolled` now reads `profiles status -type enrollment` so a personal Mac shows `ℹ not enrolled` (a fact) instead of `? unknown` — `?` is reserved for genuinely unreadable values | owner request |
+| 2026-11-28 | §5 tables gained **Why** and **Links** columns (all 69 rows, links curl-checked); report tables and ACTIONS show them; HTML renders links as anchors; `mdm_enrolled` now reads `profiles status -type enrollment` so a personal Mac shows `ℹ not enrolled` (a fact) instead of `? unknown` — `?` is reserved for genuinely unreadable values | user request |
 
 | 2026-11-28 | **Measurement corrections found by the final audit:** BKP-06 counts `com.apple.TimeMachine` lines instead of `wc -l` (tmutil's "Snapshots for disk /:" header made one phantom snapshot); SEC-24 reads `/Library/Preferences/com.apple.loginwindow` (the bare domain read the *user* domain, blind to a real system hook) and its remediation command now carries the same path; SEC-27 treats a comments-only crontab as a pass instead of warning with `0` entries; BKP-02 emits `unverified` when `tmutil latestbackup` returns a path with no timestamp instead of going silent; SEC-09's listener regex drops the dead `0.0.0.0:[` alternative (lsof prints `*:` for both wildcards; both patterns counted 6 here, so no behaviour change) | final code audit |
 
-| 2026-11-29 | **VUL-01 no longer compares builds across Mac families** — *superseded by the row below, which is the live contract (device-scoped: pass / info / warn / fail / unverified).* A same-version/different-build result is `info` instead of `warn`. Apple ships one build per hardware family for the same version — `gdmf.apple.com/v2/pmv` lists three 27.2.1 assets at once, each scoped by `SupportedDevices` — so SOFA's `Latest.Build` is whichever posted last, not the build a given Mac receives. The row was telling a machine that System Settings correctly called up to date to install a full OS reinstall. Version-level drift, and a newer version carrying exploited CVEs, still `fail` | owner asked why the report demanded an update the OS said was already installed; verified against Apple's asset catalog |
-| 2026-11-29 | **`VUL-01` now scopes the build to this Mac's platform code.** The severity fix left the comparison wrong: `.Latest.Build` is whichever asset posted last, not the build a given Mac receives, so `pass` was unreachable. Expected is now the build SOFA files under this Mac's `SupportedDevices`; another family's build for the same version is `info`, an older release's build for this family is `warn`/`fail`, an unlisted build is `unverified`. §5 row and US-02 rewritten, `docs/checks.md` regenerated | manufactured drift no install could clear; the row read as a P0 for a machine System Settings called current |
-| 2026-11-29 | **Stage-2 default is now `zai-glm-5-3-flash` at thinking `low`** — owner decision, taken against the measured table above, which argues for `zai-glm-5-3` (same uncached spend as DeepSeek, better score) and against the flash variant (2.3× DeepSeek's uncached tokens for the same score). Recorded because a decision that contradicts its own evidence is the one that needs writing down. Every pinned default moved with it: `daily-run.sh`, `models.sh`, `effective-config.sh`, `run.command`, both config files, REQ-AGT-03, README | cost of a manual report was judged worth 2.3× the unattended spend |
-| 2026-11-29 | **Stage-2 default is now `zai-glm-5-3`.** The earlier owner pick (`zai-glm-5-3-flash`) was revisited on the full table: the non-flash model is cheaper on both token columns (lowest total 207,376, lowest uncached 31,312) at the same score and 6 s slower, so nothing measurable favours the flash variant. Owner confirmed the switch the same day | `bin/effective-config.sh` shows `agent.model zai-glm-5-3`; T-41 pins the thinking default as a level the CLI accepts |
-| 2026-11-29 | **SEC-05 measured the wrong string.** `--getstealthmode` prints `Stealth mode is on`, not `enabled` (that is `--getglobalstate`), so the row read `warn disabled` with stealth on. Grep now matches `enabled\|mode is on`; §5 pass condition records the real output | owner enabled stealth mode and the row did not move (`warn disabled` at 18:33 vs `Stealth mode is on` from the same flag) |
+| 2026-11-29 | **VUL-01 no longer compares builds across Mac families** — *superseded by the row below, which is the live contract (device-scoped: pass / info / warn / fail / unverified).* A same-version/different-build result is `info` instead of `warn`. Apple ships one build per hardware family for the same version — `gdmf.apple.com/v2/pmv` lists three 27.2.1 assets at once, each scoped by `SupportedDevices` — so SOFA's `Latest.Build` is whichever posted last, not the build a given Mac receives. The row was telling a machine that System Settings correctly called up to date to install a full OS reinstall. Version-level drift, and a newer version carrying exploited CVEs, still `fail` | the report demanded an update the OS said was already installed; verified against Apple's asset catalog |
+| 2026-11-29 | **`VUL-01` now scopes the build to the machine's platform code.** The severity fix left the comparison wrong: `.Latest.Build` is whichever asset posted last, not the build a given Mac receives, so `pass` was unreachable. Expected is now the build SOFA files under the machine's `SupportedDevices`; another family's build for the same version is `info`, an older release's build for this family is `warn`/`fail`, an unlisted build is `unverified`. §5 row and US-02 rewritten, `docs/checks.md` regenerated | manufactured drift no install could clear; the row read as a P0 for a machine System Settings called current |
+| 2026-11-29 | **Stage-2 default is now `zai-glm-5-3-flash` at thinking `low`** — user decision, taken against the measured table above, which argues for `zai-glm-5-3` (same uncached spend as DeepSeek, better score) and against the flash variant (2.3× DeepSeek's uncached tokens for the same score). Recorded because a decision that contradicts its own evidence is the one that needs writing down. Every pinned default moved with it: `daily-run.sh`, `models.sh`, `effective-config.sh`, `run.command`, both config files, REQ-AGT-03, README | cost of a manual report was judged worth 2.3× the unattended spend |
+| 2026-11-29 | **Stage-2 default is now `zai-glm-5-3`.** The earlier pick (`zai-glm-5-3-flash`) was revisited on the full table: the non-flash model is cheaper on both token columns (lowest total 207,376, lowest uncached 31,312) at the same score and 6 s slower, so nothing measurable favours the flash variant. The switch was confirmed the same day | `bin/effective-config.sh` shows `agent.model zai-glm-5-3`; T-41 pins the thinking default as a level the CLI accepts |
+| 2026-11-29 | **SEC-05 measured the wrong string.** `--getstealthmode` prints `Stealth mode is on`, not `enabled` (that is `--getglobalstate`), so the row read `warn disabled` with stealth on. Grep now matches `enabled\|mode is on`; §5 pass condition records the real output | stealth mode was enabled and the row did not move (`warn disabled` at 18:33 vs `Stealth mode is on` from the same flag) |
 <!-- Append a row for every check added, retired, or re-thresholded. -->
 

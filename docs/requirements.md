@@ -1,6 +1,6 @@
 # Requirements
 
-**Status:** implemented and verified on the reference Mac, 2026-11-28. **How to
+**Status:** implemented and verified, 2026-11-28. **How to
 read this file:** each capability is one user story, followed by a one-paragraph
 summary, the requirements in **EARS** syntax, and **Gherkin** acceptance
 criteria. Every Gherkin step names the real command, so the scenarios can be
@@ -90,7 +90,7 @@ auto-fix, passwordless `sudoers`, `curl | bash` distribution. See
 
 ## US-01 — Deterministic health checks (stage 1)
 
-**User story:** As the owner of a Mac, I want a script that measures my
+**User story:** As the user of a Mac, I want a script that measures my
 machine's health with plain system commands, so that I get reproducible facts
 instead of an AI's recollection.
 
@@ -107,7 +107,7 @@ in about 20 seconds.
 | REQ-CHK-01 | Ubiquitous | The stage-1 script shall execute only read-only commands and shall never invoke `sudo`. |
 | REQ-CHK-02 | Ubiquitous | The stage-1 script shall write one JSON report to `reports/checks-<stamp>.json` and append one summary line plus the non-green rows to `logs/daily-check.log`. |
 | REQ-CHK-03 | State-driven | WHILE running on macOS with `/bin/bash` 3.2, `jq` and `curl` present, THE stage-1 script SHALL complete in under 60 seconds. |
-| REQ-CHK-04 | Unwanted behaviour | IF a tool needed by a check is missing, THEN THE stage-1 script SHALL record that check as `unverified` with the command the owner can run, and SHALL NOT report it as `pass`. |
+| REQ-CHK-04 | Unwanted behaviour | IF a tool needed by a check is missing, THEN THE stage-1 script SHALL record that check as `unverified` with the command the user can run, and SHALL NOT report it as `pass`. |
 | REQ-CHK-05 | Ubiquitous | The stage-1 script shall exit `0` when all checks pass, `1` when warnings exist, `2` when failures exist, and `3` when it cannot run. |
 | REQ-CHK-06 | Ubiquitous | Every check shall have a stable ID, a command and a pass condition, and the ID shall never be reused after retirement. |
 | REQ-CHK-07 | Optional feature | WHERE the `--quiet` flag is given, THE stage-1 script SHALL print nothing to stdout and SHALL still write the JSON and the log. |
@@ -149,7 +149,7 @@ Feature: Stage 1 health checks
 
 ## US-02 — Apple release currency as a measured fact (`VUL-01`)
 
-**User story:** As the owner, I want to know whether my macOS version *and
+**User story:** As the user, I want to know whether my macOS version *and
 build* are the newest Apple ships **for this model of Mac**, so that real
 build-level drift is caught without a web search — and so that a build belonging
 to a different hardware family is never reported as something I am missing.
@@ -158,20 +158,20 @@ to a different hardware family is never reported as something I am missing.
 (`sofafeed.macadmins.io/v2/macos_data_feed.json`) is compared against `sw_vers`,
 producing a deterministic `VUL-01` row with the CVE count and the
 actively-exploited count of the newest release. Apple ships a separate build per
-Mac family for one version, so the comparison is scoped to the platform code of
-*this* Mac: SOFA's `SecurityReleases[].Builds[]` maps each build to its
-`SupportedDevices`, and only the build carrying this Mac's code can be expected
-here. Offline degrades to `unverified`, never to a guess.
+Mac family for one version, so the comparison is scoped to the machine's
+platform code: SOFA's `SecurityReleases[].Builds[]` maps each build to its
+`SupportedDevices`, and only the build carrying the machine's platform code can
+be expected here. Offline degrades to `unverified`, never to a guess.
 
 **Requirements (EARS)**
 
 | ID | Type | Requirement |
 |---|---|---|
 | REQ-VUL-01 | Ubiquitous | The stage-1 script shall request the SOFA feed at most once per run with a timeout of 12 seconds. |
-| REQ-VUL-02 | Ubiquitous | The stage-1 script shall compare the installed `ProductVersion` and `Build` against the newest release for the installed major version, and shall compare the build only against the build SOFA scopes to this Mac's platform code. |
-| REQ-VUL-06 | Ubiquitous | The stage-1 script shall read this Mac's platform code from `ioreg -rd2 -c IOPlatformExpertDevice` (overridable with `MYMAC_PLATFORM_CODE`) and shall never treat a build scoped to another platform code as drift. |
-| REQ-VUL-07 | Unwanted behaviour | IF the installed build is not listed for this Mac's platform code in any release of the installed major, THEN THE stage-1 script SHALL emit `VUL-01` as `unverified` naming the build and the platform code, instead of guessing either way. |
-| REQ-VUL-03 | Unwanted behaviour | IF the feed is unreachable or returns invalid JSON, THEN THE stage-1 script SHALL emit `VUL-01` as `unverified` with the owner's command. |
+| REQ-VUL-02 | Ubiquitous | The stage-1 script shall compare the installed `ProductVersion` and `Build` against the newest release for the installed major version, and shall compare the build only against the build SOFA scopes to the machine's platform code. |
+| REQ-VUL-06 | Ubiquitous | The stage-1 script shall read the machine's platform code from `ioreg -rd2 -c IOPlatformExpertDevice` (overridable with `MYMAC_PLATFORM_CODE`) and shall never treat a build scoped to another platform code as drift. |
+| REQ-VUL-07 | Unwanted behaviour | IF the installed build is not listed for the machine's platform code in any release of the installed major, THEN THE stage-1 script SHALL emit `VUL-01` as `unverified` naming the build and the platform code, instead of guessing either way. |
+| REQ-VUL-03 | Unwanted behaviour | IF the feed is unreachable or returns invalid JSON, THEN THE stage-1 script SHALL emit `VUL-01` as `unverified` with the user's command. |
 | REQ-VUL-04 | Optional feature | WHERE `MYMAC_SOFA_URL` is set, THE stage-1 script SHALL use it as the feed URL. |
 | REQ-VUL-05 | Ubiquitous | The `VUL-01` row shall state the CVE count and the actively-exploited count of the newest release, and the release date. |
 
@@ -185,9 +185,9 @@ Feature: Apple release currency (VUL-01)
     When bin/daily-check.sh runs
     Then VUL-01 has status "pass"
 
-  Scenario: On this Mac's build for the newest release
+  Scenario: On the machine's build for the newest release
     Given the newest release spans several builds, one per hardware family
-    And the installed build is the one SOFA scopes to this Mac's platform code
+    And the installed build is the one SOFA scopes to the machine's platform code
     When bin/daily-check.sh runs
     Then VUL-01 has status "pass"
     And the expected column names that same build
@@ -198,23 +198,23 @@ Feature: Apple release currency (VUL-01)
     And the installed build is scoped to a different platform code
     When bin/daily-check.sh runs
     Then VUL-01 has status "info"
-    And the detail names the build this Mac would receive
+    And the detail names the build the machine would receive
     And VUL-01 never has status "warn" for a same-version build
 
-  Scenario: Behind for this Mac's family
-    Given the installed build is the newest build for this Mac in an older release
+  Scenario: Behind for the machine's family
+    Given the installed build is the newest build for the machine in an older release
     And the newest release carries an exploited CVE
     When bin/daily-check.sh runs
     Then VUL-01 has status "fail"
 
-  Scenario: Behind for this Mac's family, no exploited CVE
-    Given the installed build is the newest build for this Mac in an older release
+  Scenario: Behind for the machine's family, no exploited CVE
+    Given the installed build is the newest build for the machine in an older release
     And the newest release carries no exploited CVE
     When bin/daily-check.sh runs
     Then VUL-01 has status "warn"
 
   Scenario: Installed build unknown to the feed
-    Given the installed build appears in no release for this Mac's platform code
+    Given the installed build appears in no release for the machine's platform code
     When bin/daily-check.sh runs
     Then VUL-01 has status "unverified"
 
@@ -225,9 +225,9 @@ Feature: Apple release currency (VUL-01)
 
 ```
 
-## US-03 — Owner-facing status report
+## US-03 — User-facing status report
 
-**User story:** As the owner, I want one page that tells me the state of
+**User story:** As the user, I want one page that tells me the state of
 security, backup and performance plus what to do about it, so that I can decide
 in under a minute.
 
@@ -235,8 +235,8 @@ in under a minute.
 blocks (security & hardening, backup, performance & capacity, services &
 configuration), each a markdown **table with a header row** — Status, ID, Check,
 Value, Expected, **Recommendation**, **Fix by** (`agent` = safe unprivileged
-reversible fix the agent can prepare; `owner` = needs sudo/GUI/decision) — plus
-a health score, a delta against the previous run, the owner's checklist
+reversible fix the agent can prepare; `user` = needs sudo/GUI/decision) — plus
+a health score, a delta against the previous run, the user's checklist
 progress, and an actions table (with severity, observed state, recommendation,
 fix-by and verification command). It saves `reports/status-<stamp>.md` and, in
 the `html/` site, `html/status-<stamp>.html` (single file, no JavaScript) with
@@ -277,7 +277,7 @@ regenerates them after stage 1, so the latest status always has the same path.
 | REQ-RPT-22 | Ubiquitous | The report SHALL end by applying GFS retention to `reports/`: it SHALL keep the newest snapshot of each of the last 14 days, the last 8 ISO weeks and the last 12 months, and SHALL never delete the newest snapshot of any year present — so one report per year survives forever. Windows SHALL be counted back from the day of the run, not from the data, and selection SHALL be per family (`checks-*`, `report-*`, `status-*` md+html as one unit, `YYYY-MM-DD.md`). `latest.*` and `help.html` SHALL never be deleted. A retention failure SHALL NOT fail the report. |
 | REQ-RPT-23 | Ubiquitous | Every HTML page SHALL live in `html/`: the status report (`status-<stamp>.html` plus the alias `latest.html`), `help.html` (README), one page per tracked `.md`, and an `index.html` that links all of them. Each page SHALL be a single file with zero `<script>` tags, and each page other than the index SHALL carry a link back to `index.html`. |
 | REQ-RPT-25 | Ubiquitous | The status report SHALL link to `index.html` and `help.html`, and links between docs SHALL be rewritten to the rendered pages (a `.md` link in one doc becomes the matching `.html` page), so no link inside `html/` dead-ends. |
-| REQ-RPT-26 | Unwanted behaviour | The site builder SHALL NOT publish `local/` or `local.example/`: those hold this machine's private notes and their templates. |
+| REQ-RPT-26 | Unwanted behaviour | The site builder SHALL NOT publish `local/` or `local.example/`: those hold the machine's private notes and their templates. |
 | REQ-RPT-24 | Optional feature | WHERE `config.json` sets `retention.daily`, `.weekly` or `.monthly`, THE rotation SHALL use those window sizes; WHERE `retention.enabled` is `false`, THE report SHALL delete nothing. The yearly tier SHALL NOT be configurable. |
 
 **Acceptance criteria (Gherkin)**
@@ -340,7 +340,7 @@ Feature: Status report
     Then the palette is dark
     And rendering the same page at 12:00 gives light
 
-  Scenario: The basis says which Mac this is
+  Scenario: The basis names the machine
     When bin/status-report.sh writes the report
     Then the machine basis names the model and its identifier
     And it names the board (platform code)
@@ -357,7 +357,7 @@ Feature: Status report
 
 ## US-04 — Accepted risks
 
-**User story:** As the owner, I want to record a risk I consciously accept, so
+**User story:** As the user, I want to record a risk I consciously accept, so
 that the report stops nagging me about it without deleting the check.
 
 **Summary:** `state/accepted-risks.txt` holds one `ID  # reason — accepted
@@ -402,7 +402,7 @@ Feature: Accepted risks
 
 ## US-05 — Bounded AI analysis (stage 2)
 
-**User story:** As the owner, I want an AI pass over the facts that judges
+**User story:** As the user, I want an AI pass over the facts that judges
 severity, researches what the scripts cannot know, and notifies me only when
 something needs doing, so that the analysis is useful and cheap.
 
@@ -419,15 +419,15 @@ reasoning level that model accepts, a four-tool allowlist, and hard budgets
 |---|---|---|
 | REQ-AGT-01 | Ubiquitous | The daily runner shall execute stage 1 and then stage 2, logging both exit codes to `logs/daily-run.log`. |
 | REQ-AGT-02 | Ubiquitous | Stage 2 shall run with `--max-turns 15`, `--max-tokens 400000` and `--time-limit 900`, each overridable by an environment variable. |
-| REQ-AGT-03 | Ubiquitous | Stage 2 shall run with `--model` from `agent.model` (default `zai-glm-5-3`, an owner decision recorded in the spec's §12), `--thinking` at the cheapest level that model's catalogue entry lists, and `--enabled-tools` limited to `read_file`, `write_file`, `bash` and `connector_web_search_web_search`. |
-| REQ-AGT-12 | Ubiquitous | The shipped default model SHALL be the owner's decision, recorded with its measured cost in the spec's §12, even where that cost is not the table's minimum. |
+| REQ-AGT-03 | Ubiquitous | Stage 2 shall run with `--model` from `agent.model` (default `zai-glm-5-3`, a user decision recorded in the spec's §12), `--thinking` at the cheapest level that model's catalogue entry lists, and `--enabled-tools` limited to `read_file`, `write_file`, `bash` and `connector_web_search_web_search`. |
+| REQ-AGT-12 | Ubiquitous | The shipped default model SHALL be the user's decision, recorded with its measured cost in the spec's §12, even where that cost is not the table's minimum. |
 | REQ-AGT-10 | Unwanted behaviour | IF the chosen model does not answer a one-call probe, THEN the launcher SHALL refuse to save it and name another choice, because the CLI's catalogue can advertise a model the API refuses. |
 | REQ-AGT-11 | Ubiquitous | The default model SHALL be justified by `bin/bench-models.sh` output recorded in the spec's §12 on **uncached** tokens, and a challenger SHALL replace it only when a second run lands at or below the incumbent's uncached spend with an equal or higher report score. |
 | REQ-AGT-04 | Ubiquitous | Stage 2 shall write only to `reports/`, `state/`, `logs/` and at most one entry in `local/maintenance-log.md`. |
 | REQ-AGT-05 | Unwanted behaviour | IF stage 2 attempts `sudo` or changes system state, THEN THE prompt shall forbid it and the run shall treat it as a failure. |
 | REQ-AGT-06 | Unwanted behaviour | IF stage 1 exits 3, or stage 2 exits non-zero, THEN THE runner SHALL send exactly one notification and exit with that code. |
 | REQ-AGT-07 | Optional feature | WHERE `--no-agent` is passed or `MYMAC_SKIP_AGENT=1`, THE runner SHALL skip stage 2 and exit with the stage-1 code. |
-| REQ-AGT-08 | State-driven | WHILE no finding needs the owner's attention, THE agent SHALL send no notification. |
+| REQ-AGT-08 | State-driven | WHILE no finding needs the user's attention, THE agent SHALL send no notification. |
 | REQ-AGT-09 | Event-driven | WHEN the stage-2 turn or token budget is exhausted, THE runner SHALL stop the run, send exactly one notification, and exit non-zero. |
 
 **Acceptance criteria (Gherkin)**
@@ -449,7 +449,7 @@ Feature: Stage 2 bounded analysis
     Given bin/models.sh check reports "did not answer" for the chosen id
     When the launcher picks that model
     Then nothing is written to config.json
-    And the owner is told to pick another model
+    And the user is told to pick another model
 
   Scenario: Stage 1 cannot run
     Given bin/daily-check.sh exits 3
@@ -467,7 +467,7 @@ Feature: Stage 2 bounded analysis
 
 ## US-06 — Notification channel
 
-**User story:** As the owner, I want at most one short macOS notification when
+**User story:** As the user, I want at most one short macOS notification when
 something needs me, so that I am interrupted without being spammed.
 
 **Summary:** `bin/notify.sh` sends one notification via `osascript`, sanitizes
@@ -505,7 +505,7 @@ Feature: Notifications
 
 ## US-07 — Double-click launcher
 
-**User story:** As the owner, I want to double-click one file in Finder and get
+**User story:** As the user, I want to double-click one file in Finder and get
 a menu of everything the agent can do, so that I never have to remember a
 command.
 
@@ -561,7 +561,7 @@ Feature: Launcher
 
 ## US-08 — Privacy: a public agent, a private machine
 
-**User story:** As the owner publishing this repo, I want the agent to be
+**User story:** As the user publishing this repo, I want the agent to be
 shareable while every fact about my machine stays on my machine, so that
 publishing can never leak my data.
 
@@ -594,15 +594,15 @@ Feature: Privacy by construction
 
   Scenario: Templates
     Given local.example/
-    Then it contains machine.md, maintenance-log.md, owner-preferences-and-decisions.md
+    Then it contains machine.md, maintenance-log.md, user-preferences-and-decisions.md
       and hardening-and-maintenance.md
 ```
 
 ---
 
-## US-09 — English everywhere the owner reads
+## US-09 — English everywhere the user reads
 
-**User story:** As the owner publishing this repo, I want every user-facing
+**User story:** As the user publishing this repo, I want every user-facing
 string in one language, so that the project stays consistent when it is public.
 
 **Summary:** the menu, the reports, the notifications, the scripts' output and
@@ -628,7 +628,7 @@ Feature: Single language
 
 ## US-11 — Automatic regression tests
 
-**User story:** As the owner, I want one command that proves the agent still
+**User story:** As the user, I want one command that proves the agent still
 works after any change, so that a fix never silently regresses.
 
 **Summary:** `bin/run-tests.sh` runs the suite documented in `docs/tests.md`:
@@ -723,7 +723,7 @@ Feature: Bug history
 
 ## US-13 — Open licence for a public repo
 
-**User story:** As the owner publishing this repo, I want a permissive licence
+**User story:** As the user publishing this repo, I want a permissive licence
 so others can reuse the agent, while machine data stays private by construction.
 
 **Summary:** the repository ships a top-level `LICENSE` file with the MIT text
@@ -780,9 +780,9 @@ Feature: Contributing guide
 
 ---
 
-## US-15 — Scripted, owner-gated releases
+## US-15 — Scripted, user-gated releases
 
-**User story:** As the owner, I want one script that runs a release safely —
+**User story:** As the user, I want one script that runs a release safely —
 preflight, proposal, tag, push, GitHub release — but only when I explicitly
 approve, so that nothing is ever published by accident.
 
@@ -843,7 +843,7 @@ that I am running in minutes without reading the docs.
 are optional) — creates `local/` and `config.json` from the examples if absent,
 `chmod +x` the scripts, and finishes with `bin/run-tests.sh --quick`. `--check`
 is read-only; `--install-missing` runs `brew install` for the missing *user*
-tools only because the owner passed the flag — the script itself never pipes
+tools only because the user passed the flag — the script itself never pipes
 curl into bash.
 
 **Requirements (EARS)**
@@ -853,8 +853,8 @@ curl into bash.
 | REQ-INS-01 | Ubiquitous | The installer SHALL verify Darwin, `jq` and `python3` — the tools a *user* needs to run the agent — and SHALL exit 1 listing any still missing. |
 | REQ-INS-06 | Optional feature | WHERE `--dev` is given, THE installer SHALL additionally require `git` (needed only to develop the agent). Without `--dev` the absence of `git` SHALL be reported as information, never as a failure. |
 | REQ-INS-02 | State-driven | WHILE `local/` or `config.json` are absent, THE installer SHALL create them from `local.example/` / `config.example.json` (unless `--check`). |
-| REQ-INS-03 | Optional feature | WHERE `--install-missing` is given AND Homebrew is present, THE installer SHALL `brew install` the missing required tools; otherwise it SHALL print the exact commands for the owner. |
-| REQ-INS-04 | Unwanted behaviour | The installer SHALL NOT execute `curl … | bash`; it SHALL print the Homebrew installer command for the owner to run. |
+| REQ-INS-03 | Optional feature | WHERE `--install-missing` is given AND Homebrew is present, THE installer SHALL `brew install` the missing required tools; otherwise it SHALL print the exact commands for the user. |
+| REQ-INS-04 | Unwanted behaviour | The installer SHALL NOT execute `curl … | bash`; it SHALL print the Homebrew installer command for the user to run. |
 | REQ-INS-05 | Ubiquitous | The installer SHALL end by running the quick regression suite and SHALL report pass/fail counts. |
 
 **Acceptance criteria (Gherkin)**

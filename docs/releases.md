@@ -4,7 +4,7 @@ Two things live here: the **release process** (how a version gets out) and the
 **release register** (what each version changed), newest last. Every release is
 documented in the register **and** published to git as an annotated tag plus a
 GitHub release whose notes are the same text. The agent never releases on its
-own: it proposes, the owner approves, then the agent executes.
+own: it proposes, the user approves, then the agent executes.
 
 ## Versioning rule — `vMAJOR.MINOR.BUGFIX`
 
@@ -21,8 +21,8 @@ YYYY-MM-DD`, and the entry in this file carries the same date. Example: `v1.2.3
 ## Process — driven by `bin/release.sh`
 
 The process is scripted (modelled on gfreedman/mac_audit's `release.sh`, see
-`docs/prior-art.md` §7) but **owner-gated**: the agent only ever runs the
-read-only modes; `--execute` is the owner's approval action.
+`docs/prior-art.md` §7) but **user-gated**: the agent only ever runs the
+read-only modes; `--execute` is the user's approval action.
 
 1. **Proposal.** `bin/release.sh --propose vX.Y.Z` runs the full preflight
    (branch, tools, clean tree, `bash -n`, gitignore coverage, secret scan, valid
@@ -35,7 +35,7 @@ read-only modes; `--execute` is the owner's approval action.
    auto-generated; the script refuses to execute without it. `--propose` drafts
    the section if it is missing. The shape of that section is the template
    below.
-1. **Approval + execution (owner).** `bin/release.sh --execute vX.Y.Z` —
+1. **Approval + execution (user).** `bin/release.sh --execute vX.Y.Z` —
    running it IS the approval. It re-runs preflight, commits this file, pushes
    `dev`, pushes `main` to the same commit (created at the first release,
    fast-forwarded afterwards), creates the annotated tag `vX.Y.Z` (message
@@ -58,7 +58,7 @@ git ls-remote --tags origin vX.Y.Z && gh release view vX.Y.Z   # verify
 
 Done: the GitHub repo exists and is public (`gh api repos/mcduarte2000/mac-health-agent`), the local repo is initialised, `origin` is `https://github.com/mcduarte2000/mac-health-agent.git`, and the **first push went to `dev`** (commit `d8666e1`, 21 files, verified with `git ls-remote` and the GitHub branches API).
 
-Remaining, owner-gated: every further push, every tag, every `gh release
+Remaining, user-gated: every further push, every tag, every `gh release
 create`. The agent asks before each one.
 
 ## Branch strategy
@@ -67,7 +67,7 @@ create`. The agent asks before each one.
   (`d8666e1`, 2026-11-28) created it on `origin`.
 - `main` is created from `dev` when the first release is cut, so the released
   state is always a tagged commit.
-- Tags and GitHub releases are created **from `dev`, after owner approval of the
+- Tags and GitHub releases are created **from `dev`, after user approval of the
   release text** — the tag message and the release notes are identical.
 - Pre-flight before every push or tag (run, don't assume): `git status
   --porcelain` shows only intended files, and `git check-ignore local reports
@@ -110,7 +110,7 @@ machine-basis JSON are written per run; 28 regression tests guard it all.
   (model, thinking, tools, turns, tokens and time limits all configurable).
 - `run.command`: double-clickable menu (status/check/full/vibe/report/accept/
   theme/tests/install/…) that works without a TTY contract surprises.
-- `bin/status-report.sh` + `bin/report-html.sh`: owner-facing page — machine
+- `bin/status-report.sh` + `bin/report-html.sh`: user-facing page — machine
   basis, ACTIONS first (fails before warnings), per-section tables with
   Recommendation/Why/Links/Fix-by, health dashboard, delta since last run,
   accepted-risks register; HTML is one file, zero JavaScript, shadcn-style CSS
@@ -131,7 +131,7 @@ machine-basis JSON are written per run; 28 regression tests guard it all.
 ### Changed in v1.0.0
 
 - Reports are data, never instructions: every row says who can act (agent vs
-  owner); OK rows never carry a "fix by".
+  user); OK rows never carry a "fix by".
 
 ### Fixed in v1.0.0
 
@@ -147,7 +147,7 @@ Bugfix only: the release tooling. No check, CLI, schema or config change.
 ### Fixed in v1.0.1
 
 - `bin/release.sh` Phase 3 printed a false `FAIL commit — nothing to commit?`
-  when the owner had already committed the release entry in `docs/releases.md`;
+  when the user had already committed the release entry in `docs/releases.md`;
   it now only commits when the file actually changed and reports PASS
   "already committed" otherwise (seen live while cutting v1.0.0).
 - `bin/list-checks.sh`: the generated `docs/checks.md` footer no longer
@@ -226,8 +226,8 @@ organised by who is asking, and a theme that follows the hour.
 The release where the analysis started working, and where its cost became a
 measurement instead of a guess. Stage 2 had never once produced a report
 unattended; it now does, on a model chosen by numbers, inside a budget that
-holds. The security check stopped comparing this Mac against builds Apple ships
-to other Macs.
+holds. The security check stopped comparing the machine against builds Apple
+ships to other Macs.
 
 ### Added in v1.2.0
 
@@ -252,10 +252,10 @@ to other Macs.
   while emitting disk free; it now compares something.
 - `.vibe/skills/improve-mac-health/`: menu option 4 opens Vibe with the newest
   report and this skill loaded. The skill makes the session answer with an offer
-  — what it can do itself, what needs the owner — detail each action's why and
+  — what it can do itself, what needs the user — detail each action's why and
   how, and verify with the scripts before and after.
 - Report basis: `machine.board` (the platform code) and `machine.device_url`
-  (the AppleDB page for this model), alongside the model and identifier.
+  (the AppleDB page for the model), alongside the model and identifier.
 - Tests T-37…T-51: BKP-02's five cases, CFG-04's real diff, the two cadences and
   the generated plist, thinking/tool names, budget and artefact contract, the
   model catalogue, the scorer rubric, VUL-01's device scoping, the parity guard
@@ -265,8 +265,9 @@ to other Macs.
 
 - **`VUL-01` compares builds per hardware family.** Apple ships one build per
   Mac family for one version (27.2.1 is 26B131, 26B7131 and 26B8132 at once), so
-  SOFA's `.Latest.Build` is whichever posted last, not what this Mac receives.
-  The check now scopes the expected build to this Mac's platform code from
+  SOFA's `.Latest.Build` is whichever posted last, not what the machine
+  receives. The check now scopes the expected build to the machine's platform
+  code from
   `SecurityReleases[].Builds[].SupportedDevices`, and `board_code()` in
   `bin/lib-config.sh` is the single reader of that code.
 - **The stage-2 default is `deepseek-v4-1-flash-1017`** at thinking `off`, with

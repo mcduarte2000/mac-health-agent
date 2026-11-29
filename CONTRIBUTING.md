@@ -45,7 +45,7 @@ bin/
   models.sh          the build's model catalogue + a probe (stage-2 model choice)
   score-report.sh    grades a stage-2 report against its checks JSON
   run-tests.sh       regression suite, documented in docs/tests.md
-  release.sh         phased release: --preflight / --propose / --execute (owner-gated)
+  release.sh         phased release: --preflight / --propose / --execute (user-gated)
   notify.sh          one macOS notification
   lib-config.sh      config loader: env var > config.json > default
   effective-config.sh  print the resolved configuration
@@ -75,7 +75,7 @@ the test suite if the two drift.
 Rules for every check:
 
 - **Read-only, unprivileged, no sudo.** If a fact needs root, the check reports
-  `unverified` and the row's command says what the owner can run by hand.
+  `unverified` and the row's command says what you can run by hand.
 - **Never read secrets.** File *modes* (`stat -f %Lp`) are fine; contents are
   not. Never print key material, tokens, serials or UUIDs.
 - **Never guess.** If a command cannot run or its output cannot be parsed, emit
@@ -123,14 +123,14 @@ Run `./run.command tests` or `bin/run-tests.sh --quick` while iterating.
 
 ## Cutting a release
 
-Releases are owner-approved, never automatic (docs/releases.md). Versioning is
+Releases are user-approved, never automatic (docs/releases.md). Versioning is
 `vMAJOR.MINOR.BUGFIX — YYYY-MM-DD`.
 
 ```bash
 bin/release.sh --preflight          # read-only checks, fast tests
 bin/release.sh --propose v1.2.0     # full proposal text; nothing is changed
 
-# …owner reviews the text, edits docs/releases.md if needed…
+# …you review the text, edit docs/releases.md if needed…
 
 bin/release.sh --execute v1.2.0     # THE APPROVAL: commit, push dev, cut main on the
                                     # first release, tag, push tag, gh release create
@@ -143,7 +143,7 @@ before anything is pushed.
 
 ## Style guide
 
-- Files `lowercase-kebab.md`, headings Title Case; English everywhere.
+- Files `lowercase-kebab.md`, headings sentence case; English everywhere.
 - Shell: bash 3.2 only (see the gotchas above); `set -u`; exit codes `0/1/2/3`
   mean green/warn/fail/could-not-run, `64` means usage error — keep the
   contract.
@@ -159,5 +159,5 @@ before anything is pushed.
 1. Branch from `dev` (`git checkout -b feat-thing dev`), keep commits small.
 2. `bin/run-tests.sh` green; `bin/list-checks.sh` reports no drift.
 3. No machine data in the diff (`git diff` review + T-08).
-4. Update the docs that your change makes stale — in the same PR — and append to
-   `docs/bug-history.md` if you fixed a bug.
+4. Update the docs that your change makes stale — in the same PR — and append
+   to `docs/bug-history.md` if you fixed a bug.

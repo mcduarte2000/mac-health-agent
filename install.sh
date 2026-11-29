@@ -8,14 +8,14 @@
 #   optional  : gh (releases), vibe (stage 2 analysis), Homebrew (installs the rest)
 #
 # What it does by default (safe, repo-local only):
-#   - checks the tools above and prints the exact owner command for any missing one
+#   - checks the tools above and prints the exact command for you to run for any missing one
 #   - creates local/ from local.example/ and config.json from config.example.json
 #     if absent (both gitignored)
 #   - chmod +x run.command bin/*.sh
 #   - runs bin/run-tests.sh --quick as the final verification
 #
 # It NEVER installs packages by itself: `brew install` only runs with the explicit
-# --install-missing flag (owner approval per the repo's tier rules), and it never
+# --install-missing flag (your approval, per the repo's tier rules), and it never
 # pipes curl into bash — the Homebrew installer command is printed for you to run.
 #
 # Usage:

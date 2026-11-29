@@ -11,7 +11,7 @@ Four constraints drove every decision:
 1. **Facts must not depend on a model's mood.** A deterministic script measures;
    an LLM interprets. They never do the same job.
 1. **Silence means healthy.** The system speaks only when something needs the
-   owner.
+   user.
 1. **The repo is public, the machine is not.** Everything shareable is
    committed; everything that describes one Mac is gitignored.
 1. **Unattended runs must be cheap.** A daily analysis has a hard budget in
@@ -21,7 +21,7 @@ Four constraints drove every decision:
 
 ```bash
                  ┌────────────────────────────────────────────────────┐
-   owner ──────► │  run.command  (double-click menu / shell actions)   │
+   user  ──────► │  run.command  (double-click menu / shell actions)   │
                  └──────┬───────────────────────────────┬─────────────┘
                         │                               │
                         ▼                               ▼
@@ -39,7 +39,7 @@ Four constraints drove every decision:
               + html/latest.html, and html/ (index.html + one page per doc)
 
    network: softwareupdate (Apple), sofafeed.macadmins.io (SOFA), 127.0.0.1 (services)
-   scheduled by: launchd job (specified, NOT yet installed — docs/daily-agent.md §12)
+   scheduled by: optional launchd job (bin/schedule.sh, menu option 14 — installed per machine)
 ```
 
 ## 3. Components
@@ -61,14 +61,14 @@ Four constraints drove every decision:
 | Help | `bin/help.sh` | Builds `html/` and opens it (menu option 7); renders a single file on request | `bin/build-html.sh` |
 | Markdown renderer | `bin/render-md.sh` | .md → single-file .html: headings + nav, lists, code, tables, link map to the other pages, back-link to the index, palette (auto = hour of the render) with the top-right CSS-only toggle, no JavaScript | python3 |
 | Tests | `bin/run-tests.sh` | regression suite (see `docs/tests.md`), read-only or temp-clone only | bash 3.2, `jq`, `git`, python3 |
-| Release | `bin/release.sh` | phased, owner-gated release: --preflight / --propose / --execute | bash 3.2, `git`, `gh` |
+| Release | `bin/release.sh` | phased, user-gated release: --preflight / --propose / --execute | bash 3.2, `git`, `gh` |
 | Installer | `install.sh` | requirements check + local setup + quick tests; `--check` read-only | bash 3.2 |
 | Contributing | `CONTRIBUTING.md` | dev setup, the check contract, tests, releases, PR rules | — |
 | Attributions | `ATTRIBUTIONS.md` | external projects/data sources, what was taken, licenses | — |
 | Runner | `bin/daily-run.sh` | Stage 1 → stage 2, one log, budget enforcement | `vibe`, API key, network |
 | Analyst prompt | `prompts/daily-agent.md` | Stage 2 instructions: triage, diff, ≤2 searches, notify-or-silent | the JSON, state, previous report |
 | Notifier | `bin/notify.sh` | One macOS notification | `osascript` |
-| Vibe skill | `.vibe/skills/improve-mac-health/SKILL.md` | The runbook menu option 4 loads: triage order, agent-vs-owner split, verification, which repo files to update | Vibe skill loader |
+| Vibe skill | `.vibe/skills/improve-mac-health/SKILL.md` | The runbook menu option 4 loads: triage order, agent-vs-user split, verification, which repo files to update | Vibe skill loader |
 | Spec | `docs/daily-agent.md` | Contract: checks, thresholds, severity, evolution, scheduling | — |
 | Requirements | `docs/requirements.md` | User stories, EARS, Gherkin | — |
 | Prior art | `docs/prior-art.md` | What was borrowed, what was rejected and why | — |
@@ -211,12 +211,12 @@ in the repo with that report as the opening context (`vibe --workdir <repo>
 ## 9. Privacy boundary
 
 ```bash
- committed (public)                          gitignored (this Mac only)
+ committed (public)                          gitignored (the local machine only)
  ─────────────────                           ────────────────────────
  AGENTS.md, README.md                        local/
  bin/, prompts/, run.command                    ├─ machine.md          profile + open issues
  docs/ (spec, requirements,                     ├─ maintenance-log.md  history
-       architecture, prior-art)                 ├─ owner-preferences-and-decisions.md
+       architecture, prior-art)                 ├─ user-preferences-and-decisions.md
  local.example/ (templates)                    ├─ hardening-and-maintenance.md
  .gitignore                                   └─ archive/
                                              reports/, logs/, state/   run output + memory
@@ -233,8 +233,8 @@ bodies.
 - **Scheduled:** one hourly launchd job (`local.mymac.health`) whose tick asks
   `bin/schedule.sh due` what is owed — the free checks and the paid analysis run
   on independent cadences. The full design, with the generated plist, is
-  `docs/daily-agent.md` §12. Whether it is installed on this machine is the
-  owner's call; `./run.command` option 14 installs, reports or removes it.
+  `docs/daily-agent.md` §12. Whether it is installed on the machine is the
+  user's call; `./run.command` option 14 installs, reports or removes it.
 - **Verified by:** `bash -n` on every script, live runs of each action,
   stub-`vibe` argv checks, and a first-run test on a throwaway copy with no
   `local/` and no `reports/`.
@@ -265,7 +265,7 @@ reports/ logs/ state/     run output (gitignored)
 
 ## 12. Non-goals and known limitations
 
-- No auto-fix, ever: the agent proposes, the owner decides and runs (Tier 2/Tier
+- No auto-fix, ever: the agent proposes, the user decides and runs (Tier 2/Tier
   3).
 - No passwordless `sudoers`, no `curl | bash`, no interactive prompts in
   unattended runs.

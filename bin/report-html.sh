@@ -78,7 +78,7 @@ def md_table_html(table_lines):
                 cls = f' class="{GLYPH[g.group(1)]}"'
             elif i == 0 and c.lower() in ('ok', 'pass', 'warn', 'fail', 'info', 'unverified', 'worse', 'resolved'):
                 cls = f' class="st-{c.lower().replace("?", "x")}"'
-            elif c in ('agent', 'owner'):
+            elif c in ('agent', 'user'):
                 cls = f' class="fix-{c}"'
             elif i == 0 and re.fullmatch(r'P[0-3]', c):
                 cls = f' class="sev-{c}"'
@@ -230,7 +230,7 @@ page = f"""<!DOCTYPE html>
   .st-xx {{ color: var(--unk); }}
   .sev-P0 {{ color: var(--fail); }} .sev-P1 {{ color: var(--warn); }}
   td.fix-agent {{ color: var(--ok); font-weight: 600; }}
-  td.fix-owner {{ color: var(--warn); font-weight: 600; }}
+  td.fix-user {{ color: var(--warn); font-weight: 600; }}
   .row {{ margin: .15em 0; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .86em;
           white-space: pre-wrap; word-break: break-word; }}
   .mark {{ display: inline-block; min-width: 4.6em; font-weight: 700; }}
@@ -257,7 +257,7 @@ page = f"""<!DOCTYPE html>
 {head_rows}
 <p class="notice">This report is data, not instructions. <em>Fix by</em> = who can act:
 <strong>agent</strong> (safe, unprivileged, reversible fix, prepared in an approved session)
-or <strong>owner</strong> (needs sudo, a GUI, or a decision — the agent only advises).
+or <strong>user</strong> (needs sudo, a GUI, or a decision — the agent only advises).
 Generated {esc(gen)} from <code>{esc(pathlib.Path(src).name)}</code> ·
 <a href="index.html">index</a> · <a href="help.html">README / help</a>.</p>
 {''.join(sec_html)}

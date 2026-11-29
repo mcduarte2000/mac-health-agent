@@ -4,7 +4,7 @@
 # Deterministic and read-only: no LLM, no sudo. It refreshes stage 1
 # (bin/daily-check.sh --quiet) unless told not to, then renders the newest JSON in
 # four blocks, a health score, the delta since the previous run, the progress of the
-# owner's checklist, and an action list.
+# user's checklist, and an action list.
 #
 # Labels, severities and each check's verification command are parsed from
 # docs/daily-agent.md §5 — one source of truth, no second copy to drift. The checklist
@@ -157,7 +157,7 @@ build_report_json() {   # $1 = checks json, $2 = out path
         unverified: ([ $checks[] | select(.status=="unverified")] | length),
         info: ([ $checks[] | select(.status=="info")] | length)
       },
-      pii: {owner: $user, raw_serial: "redacted"},
+      pii: {user: $user, raw_serial: "redacted"},
       checks: $checks
     }' >"$2"
 }
@@ -232,7 +232,7 @@ rows() {                                  # rows <regex> <all|problems> — mark
       rec = ($1 in R) ? R[$1] : "—"
       why = ($1 in W) ? W[$1] : "—"
       lnk = ($1 in K) ? K[$1] : "—"
-      fix = ($2 == "pass") ? "—" : (($1 in F) ? F[$1] : "owner")   # nothing to fix when OK
+      fix = ($2 == "pass") ? "—" : (($1 in F) ? F[$1] : "user")   # nothing to fix when OK
       v = $3; e = $4
       # For count-valued checks (e.g. "21" orphans, "3" world-writable apps) the
       # detail carries the actual list — without it the number is not actionable.
@@ -323,7 +323,7 @@ actions() {
   awk -F'\t' -v labfile="$LABELS" '
     BEGIN { while ((getline line < labfile) > 0) { split(line, a, "\t"); S[a[1]] = a[2]; L[a[1]] = a[3]; C[a[1]] = a[4]; R[a[1]] = a[5]; W[a[1]] = a[6]; K[a[1]] = a[7]; F[a[1]] = a[8] } close(labfile) }
     {
-      lab = ($1 in L) ? L[$1] : $1; rec = ($1 in R) ? R[$1] : "—"; why = ($1 in W) ? W[$1] : "—"; lnk = ($1 in K) ? K[$1] : "—"; fix = ($1 in F) ? F[$1] : "owner"
+      lab = ($1 in L) ? L[$1] : $1; rec = ($1 in R) ? R[$1] : "—"; why = ($1 in W) ? W[$1] : "—"; lnk = ($1 in K) ? K[$1] : "—"; fix = ($1 in F) ? F[$1] : "user"
       ver = ($1 in C) ? C[$1] : ""
       d = $3
       mark = ($2 == "fail") ? "✖" : "⚠"
@@ -402,7 +402,7 @@ actions() {
   fi
 
   echo
-  echo "HARDENING CHECKLIST — owner progress in local/hardening-and-maintenance.md"
+  echo "HARDENING CHECKLIST — user progress in local/hardening-and-maintenance.md"
   echo "| Phase | Progress |"
   echo "|---|---|"
   checklist

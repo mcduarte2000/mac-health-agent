@@ -1,7 +1,7 @@
 # Maintenance Log
 
 **This file is the machine's memory.** Append-only register of what an agent
-did, learned or observed on this Mac. Read it before acting; extend it before
+did, learned or observed on the Mac. Read it before acting; extend it before
 finishing.
 
 ## Current baseline

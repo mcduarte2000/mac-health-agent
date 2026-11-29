@@ -20,7 +20,7 @@
 #   ./run.command checks    # regenerate docs/checks.md from the spec
 #   ./run.command config    # print the effective configuration (env > config.json > defaults)
 #   ./run.command vibe      # fresh report, then an interactive Vibe session primed with it
-#   ./run.command release   # release preflight (owner-gated; --propose / --execute are yours)
+#   ./run.command release   # release preflight (user-gated; --propose / --execute are yours)
 #   ./run.command menu      # force the menu even without a TTY
 #
 # Nothing here needs sudo. `status`, `fast`, `check`, `report` and `folder` only read the
@@ -185,7 +185,7 @@ run_schedule() {          # $1 = optional: status | remove
   printf '  Vibe analysis — (o)ff / (w)eekly / (m)onthly / (d)aily [keep]: '
   read -r _a || return 0
   if [ -z "$_c" ] && [ -z "$_a" ]; then
-    # nothing changed: still let the owner change the model, which is the one
+    # nothing changed: still let the user change the model, which is the one
     # knob that decides the cost of every future run
     if [ "$(cfg '.schedule.agent' off)" != "off" ]; then
       pick_model
@@ -302,7 +302,7 @@ run_vibe() {               # $1 = "open" → show the page before the session to
     return 3
   fi
 
-  echo "▶ Improving this Mac with Vibe"
+  echo "▶ Improving your Mac with Vibe"
   echo "  the report is rebuilt first (read-only, ~20 s), then Vibe opens here holding"
   echo "  two things: the report and the improve-mac-health skill."
   echo "  /exit or Ctrl+D comes back to this menu."
@@ -335,10 +335,10 @@ run_vibe() {               # $1 = "open" → show the page before the session to
   # though the repo path contains a space.
   if [ -n "$skill" ]; then
     vibe --workdir "$PWD" --trust \
-      "Current state of this machine is in @$md. Load the improve-mac-health skill ($skill) and follow it: read the report, give me a short ordered plan — what you can do now, what needs sudo from me, what to leave alone — then do the safe unprivileged parts with me. Change nothing without asking."
+      "Current state of your Mac is in @$md. Load the improve-mac-health skill ($skill) and follow it: read the report, give me a short ordered plan — what you can do now, what needs sudo from me, what to leave alone — then do the safe unprivileged parts with me. Change nothing without asking."
   else
     vibe --workdir "$PWD" --trust \
-      "Current state of this machine is in @$md. Read it and tell me: what is priority this week, what can I close in 10 minutes, and what needs sudo from me. Change nothing without asking."
+      "Current state of your Mac is in @$md. Read it and tell me: what is priority this week, what can I close in 10 minutes, and what needs sudo from me. Change nothing without asking."
   fi
   rc=$?
   hr
@@ -453,7 +453,7 @@ run_prune() {
 run_release() {
   local rc
   require "$BIN/release.sh" || return 3
-  echo "▶ Release preflight (read-only). The owner runs the release itself:"
+  echo "▶ Release preflight (read-only). You run the release itself:"
   echo "  bin/release.sh --propose vX.Y.Z   then   bin/release.sh --execute vX.Y.Z"
   hr
   "$BIN/release.sh" --preflight
@@ -538,7 +538,7 @@ main_menu() {
     echo "   1) Machine status — checks, then the report opens in your browser (~20 s)"
     echo "   2) Same report from the last run, opens in your browser (instant)"
     echo "   3) Latest agent report, opens in your browser (instant)"
-    echo "   4) Fix this Mac with Vibe — report + the improve-mac-health skill"
+    echo "   4) Fix your Mac with Vibe — report + the improve-mac-health skill"
     echo "   5) Accept a risk (recorded, leaves the action list)"
     echo "   6) Report theme: light / dark / auto"
     echo "   7) Open the HTML index — one page linking every report and doc"
@@ -546,7 +546,7 @@ main_menu() {
     echo
     echo "  ADMIN — machine maintenance"
     echo "   9) Raw health checks, every check printed (~30 s, free)"
-    echo "  10) Checks + Vibe analysis now (~5 min, costs tokens)"
+    echo "  10) Checks + Vibe analysis now (up to ~15 min, costs tokens)"
     echo "  11) Test notification"
     echo "  12) Requirements check — tools and first-run setup (install.sh, not the schedule)"
     echo "  13) Prune old reports now (GFS: daily/weekly/monthly, yearly kept forever)"
@@ -556,7 +556,7 @@ main_menu() {
     echo "  15) Regression tests (read-only / temp clones, ~30 s)"
     echo "  16) Regenerate docs/checks.md from the spec"
     echo "  17) Effective configuration (env > config.json > defaults)"
-    echo "  18) Release preflight (read-only; --propose/--execute are owner actions)"
+    echo "  18) Release preflight (read-only; --propose/--execute are user actions)"
     echo "   q) Quit"
     hr
     printf '  Choice: '

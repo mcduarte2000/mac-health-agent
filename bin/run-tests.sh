@@ -87,7 +87,7 @@ if [ -f reports/latest.md ] && [ -f html/latest.html ] && \
    grep -q 'data, not instructions' html/latest.html && \
    grep -q '| Status | ID | Check | Value | Expected | Recommendation | Why | Links | Fix by |' reports/latest.md && \
    grep -q '<table>' html/latest.html && grep -q 'class="fix-' html/latest.html && \
-   ! grep -qE '^\| ✓ ok \|.*\| (owner|agent) \|$' reports/latest.md && \
+   ! grep -qE '^\| ✓ ok \|.*\| (user|agent) \|$' reports/latest.md && \
    awk -F'|' '{line=$0; gsub(/\\\|/,"@P@",line); n=split(line,a,"|"); if (line ~ /^\|/) { if (a[2] ~ / Status| Sev| ID| Phase| Group /) {hdr=n; next} if (hdr && n != hdr) bad=1 } } END {exit bad?1:0}' reports/latest.md && \
    [ "$(grep -n '^ACTIONS' reports/latest.md | cut -d: -f1)" -lt "$(grep -n '^SECURITY' reports/latest.md | cut -d: -f1)" ] 2>/dev/null && \
    awk '/^ACTIONS/{f=1; next} /^SECURITY/{f=0} f && /^\| ⚠/ {seen_warn=1} f && /^\| ✖/ && seen_warn {bad=1} END{exit (bad?1:0)}' reports/latest.md && \
@@ -113,8 +113,8 @@ if [ -n "$json" ] && jq -e '
    ([.checks[] | select(.status=="info")] | length)) == (.checks | length)
 ' "$json" >/dev/null 2>&1; then ok "$t"; else bad "$t" "schema/count mismatch in $json"; fi
 
-# T-12 every spec row has a Recommendation and a Fix by of agent|owner
-t="T-12 spec rows complete (Recommendation + Fix by agent|owner)"
+# T-12 every spec row has a Recommendation and a Fix by of agent|user
+t="T-12 spec rows complete (Recommendation + Fix by agent|user)"
 out=$(bin/list-checks.sh --check-only 2>&1)
 if printf '%s' "$out" | grep -qE 'Fix by must be|metadata incomplete|cells, expected'; then
   bad "$t" "$(printf '%s' "$out" | grep -E 'Fix by|metadata|cells' | head -3)"
@@ -791,7 +791,7 @@ else
   printf '%s' "$got_same" | grep -q '^CFG-04 pass|stable' || o=0
   printf '%s' "$got_add" | grep -q '^CFG-04 warn|1 new' || o=0
   printf '%s' "$got_rem" | grep -q '^CFG-04 info|1 gone' || o=0
-  # the spec must name the tool the recommendation tells the owner to run
+  # the spec must name the tool the recommendation tells the user to run
   grep -q 'allowlist\.sh' docs/daily-agent.md || o=0
   [ -x bin/allowlist.sh ] || o=0
   rm -rf "$d38"

@@ -84,7 +84,7 @@ rc=$?
 echo "$(stamp) stage1 exit=$rc" >>"$LOG"
 
 if [ "$rc" -eq 3 ]; then
-  # The script itself could not run — that is a P1 for the owner.
+  # The script itself could not run — that is a P1 for the user.
   "$ROOT/bin/notify.sh" "Mac health agent" "P1: the base checks did not run today. See logs/daily-run.log." || true
   echo "$(stamp) stage1 FAILED, notified" >>"$LOG"
   exit 3
