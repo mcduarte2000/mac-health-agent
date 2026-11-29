@@ -211,9 +211,10 @@ Value, Expected, **Recommendation**, **Fix by** (`agent` = safe unprivileged
 reversible fix the agent can prepare; `owner` = needs sudo/GUI/decision) — plus
 a health score, a delta against the previous run, the owner's checklist
 progress, and an actions table (with severity, observed state, recommendation,
-fix-by and verification command). It saves `reports/status-<stamp>.md` plus
-`reports/status-<stamp>.html` (single file, no JavaScript) and the stable
-aliases `reports/latest.md` / `reports/latest.html`. `bin/daily-run.sh`
+fix-by and verification command). It saves `reports/status-<stamp>.md` and, in
+the `html/` site, `html/status-<stamp>.html` (single file, no JavaScript) with
+the stable aliases `reports/latest.md` / `html/latest.html`, plus
+`html/index.html` and one page per tracked doc. `bin/daily-run.sh`
 regenerates them after stage 1, so the latest status always has the same path.
 
 **Requirements (EARS)**
@@ -243,7 +244,9 @@ regenerates them after stage 1, so the latest status always has the same path.
 | REQ-RPT-08 | State-driven | WHILE `local/hardening-and-maintenance.md` exists, THE report SHALL print its checkbox progress per phase; otherwise it SHALL say the checklist is absent. |
 | REQ-RPT-09 | Ubiquitous | The report shall use the stage-1 exit-code contract, counting accepted risks as neither warn nor fail. |
 | REQ-RPT-22 | Ubiquitous | The report SHALL end by applying GFS retention to `reports/`: it SHALL keep the newest snapshot of each of the last 14 days, the last 8 ISO weeks and the last 12 months, and SHALL never delete the newest snapshot of any year present — so one report per year survives forever. Windows SHALL be counted back from the day of the run, not from the data, and selection SHALL be per family (`checks-*`, `report-*`, `status-*` md+html as one unit, `YYYY-MM-DD.md`). `latest.*` and `help.html` SHALL never be deleted. A retention failure SHALL NOT fail the report. |
-| REQ-RPT-23 | Ubiquitous | The agent SHALL render `README.md` to a single-file, JavaScript-free `reports/help.html` before writing the report, and the report SHALL link to it (`href="help.html"`) so the finding and its documentation are one click apart. |
+| REQ-RPT-23 | Ubiquitous | Every HTML page SHALL live in `html/`: the status report (`status-<stamp>.html` plus the alias `latest.html`), `help.html` (README), one page per tracked `.md`, and an `index.html` that links all of them. Each page SHALL be a single file with zero `<script>` tags, and each page other than the index SHALL carry a link back to `index.html`. |
+| REQ-RPT-25 | Ubiquitous | The status report SHALL link to `index.html` and `help.html`, and links between docs SHALL be rewritten to the rendered pages (a `.md` link in one doc becomes the matching `.html` page), so no link inside `html/` dead-ends. |
+| REQ-RPT-26 | Unwanted behaviour | The site builder SHALL NOT publish `local/` or `local.example/`: those hold this machine's private notes and their templates. |
 | REQ-RPT-24 | Optional feature | WHERE `config.json` sets `retention.daily`, `.weekly` or `.monthly`, THE rotation SHALL use those window sizes; WHERE `retention.enabled` is `false`, THE report SHALL delete nothing. The yearly tier SHALL NOT be configurable. |
 
 **Acceptance criteria (Gherkin)**
@@ -271,11 +274,12 @@ Feature: Status report
     When bin/status-report.sh --quiet runs
     Then stdout is exactly one line: the path of reports/status-<stamp>.md
 
-  Scenario: Latest aliases and HTML
+  Scenario: Latest aliases and the HTML site
     When bin/status-report.sh --no-refresh runs
-    Then reports/latest.md and reports/latest.html exist
-    And reports/latest.html contains no "<script"
-    And reports/latest.html contains "data, not instructions"
+    Then reports/latest.md and html/latest.html exist
+    And html/index.html links the report and every doc page
+    And html/latest.html contains no "<script"
+    And html/latest.html contains "data, not instructions" and href="index.html"
 
   Scenario: Every run refreshes the latest page
     When bin/daily-run.sh --no-agent runs
@@ -287,7 +291,7 @@ Feature: Status report
     When bin/retention.sh --now 2026-11-20-1200 --daily 14 --weekly 8 runs
     Then the newest file of 2024, of 2025 and of 2026 still exists
     And the daily window keeps one snapshot per day for the last 14 days
-    And reports/latest.* and reports/help.html are untouched
+    And html/latest.html, html/index.html and the doc pages are untouched
 
   Scenario: A dry run deletes nothing
     When bin/retention.sh --dry-run runs
@@ -296,8 +300,8 @@ Feature: Status report
 
   Scenario: The report is one click from its documentation
     When bin/status-report.sh writes reports/latest.html
-    Then reports/help.html exists and contains no "<script"
-    And reports/latest.html contains href="help.html"
+    Then html/help.html exists and contains no "<script"
+    And html/latest.html contains href="help.html"
 ```
 
 ---

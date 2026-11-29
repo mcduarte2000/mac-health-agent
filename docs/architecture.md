@@ -35,7 +35,8 @@ Four constraints drove every decision:
               bin/status-report.sh
                         │
                         ▼
-              reports/status-<stamp>.md + .html, and reports/latest.md + latest.html
+              reports/status-<stamp>.md + html/status-<stamp>.html, reports/latest.md
+              + html/latest.html, and html/ (index.html + one page per doc)
 
    network: softwareupdate (Apple), sofafeed.macadmins.io (SOFA), 127.0.0.1 (services)
    scheduled by: launchd job (specified, NOT yet installed — docs/daily-agent.md §12)
@@ -53,8 +54,9 @@ Four constraints drove every decision:
 | HTML renderer | `bin/report-html.sh` | status .md → single-file .html, zero JavaScript, full-width tables, dashboard, light/dark/auto theme (REPORT_THEME) | python3 |
 | Theme switch | `bin/theme.sh` | re-renders reports/latest.html with a forced theme (light|dark|auto) | bash 3.2 |
 | Retention | `bin/retention.sh` | GFS rotation of `reports/`: daily/weekly/monthly windows, every year kept forever; per family, wall-clock anchored | python3 |
-| Help book | `bin/help.sh` | Renders `README.md` to `reports/help.html` and opens it; prints the action list | `bin/render-md.sh` |
-| Markdown renderer | `bin/render-md.sh` | Generic .md → single-file .html (headings + nav, lists, code, tables, links), no JavaScript | python3 |
+| Site builder | `bin/build-html.sh` | Builds `html/`: `index.html`, one page per tracked doc, the stage-2 report pages; skips `local/` and `local.example/` | `bin/render-md.sh`, `git ls-files` |
+| Help | `bin/help.sh` | Builds `html/` and opens it (menu option 7); renders a single file on request | `bin/build-html.sh` |
+| Markdown renderer | `bin/render-md.sh` | .md → single-file .html: headings + nav, lists, code, tables, link map to the other pages, back-link to the index, light/dark/auto palette, no JavaScript | python3 |
 | Tests | `bin/run-tests.sh` | regression suite T-01…T-30, read-only or temp-clone only | bash 3.2, `jq`, `git`, python3 |
 | Release | `bin/release.sh` | phased, owner-gated release: --preflight / --propose / --execute | bash 3.2, `git`, `gh` |
 | Installer | `install.sh` | requirements check + local setup + quick tests; `--check` read-only | bash 3.2 |

@@ -404,20 +404,30 @@ actions() {
 } >"$TMP"
 
 # ---- write the configured formats + the stable latest.* aliases ----
+# reports/ keeps the .md (audit trail) and the .json (machine basis); every .html page
+# lives in html/ together with the docs, so the report can link to index.html.
 FORMATS=$(cfg '.report.formats | join(",")' 'md,html')
 stamp="status-$(date +%Y-%m-%d-%H%M)"
 mdfile="reports/$stamp.md"
 htmlfile=""
 cp "$TMP" "$mdfile" || exit 3          # md is the primary format, always written
 case ",$FORMATS," in
-  *,html,*) REPORT_THEME="$(cfg '.report.theme' auto)" bin/report-html.sh "$mdfile" "reports/$stamp.html" >/dev/null 2>&1 \
-              && htmlfile="reports/$stamp.html" || htmlfile="" ;;
+  *,html,*)
+    mkdir -p html || exit 3
+    if REPORT_THEME="$(cfg '.report.theme' auto)" bin/report-html.sh "$mdfile" "html/$stamp.html" >/dev/null 2>&1; then
+      htmlfile="html/$stamp.html"
+    else
+      htmlfile=""
+    fi ;;
 esac
 cp "$mdfile" reports/latest.md || exit 3
-[ -n "$htmlfile" ] && cp "$htmlfile" reports/latest.html
+[ -n "$htmlfile" ] && cp "$htmlfile" html/latest.html
 
-# the report links to the README: keep the rendered help page next to it (cheap)
-[ -x bin/help.sh ] && bin/help.sh --render-only --quiet >/dev/null 2>&1 || true
+# The site: index + one page per doc. The report links to it, so it must exist and be
+# current; a failure here never fails the report (housekeeping, not a check).
+if [ -x bin/build-html.sh ]; then
+  bin/build-html.sh --quiet >/dev/null 2>&1 || true   # index.html lists what is on disk
+fi
 
 # GFS rotation of the generated reports (docs: bin/retention.sh). Failure here must
 # never fail the report: it is housekeeping, not a check.
@@ -432,7 +442,8 @@ if [ "$quiet" -eq 1 ]; then
 else
   cat "$TMP"
   echo
-  echo "  saved to: $mdfile${htmlfile:+ and $htmlfile} (also reports/latest.md${htmlfile:+, reports/latest.html})"
+  echo "  saved to: $mdfile${htmlfile:+ and $htmlfile}"
+  echo "  site: html/index.html (every page)  ·  aliases: reports/latest.md${htmlfile:+, html/latest.html}"
 fi
 
 fails=$(jq -r --argjson acc "$acc_json" '[.checks[] | select(.status=="fail") | select((.id as $i | $acc | index($i)) == null)] | length' "$json" 2>/dev/null)

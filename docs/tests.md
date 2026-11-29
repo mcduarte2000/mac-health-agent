@@ -2,8 +2,8 @@
 
 `bin/run-tests.sh` is the automatic regression suite. It is **safe to run
 anytime**: every test is either read-only on the real machine or runs in a
-throwaway copy of the tree (`mktemp`), so no real `state/`, `reports/` or
-`config.json` is touched by a test.
+throwaway copy of the tree (`mktemp`), so no real `state/`, `reports/`, `html/`
+or `config.json` is touched by a test.
 
 ```bash
 bin/run-tests.sh           # full suite, ~30 s (includes one real stage-1 run in a temp clone)
@@ -25,11 +25,11 @@ to `bin/`, `run.command`, `docs/daily-agent.md` §5 or `config.example.json`.
 | T-04 | Launcher CLI contract | non-TTY → 64, `--help` → 0, bogus arg → 64 |
 | T-05 | `config.example.json` is valid JSON and self-commenting | `jq -e .` + at least one `_comment` key exists |
 | T-06 | Config precedence env > `config.json` > default | temp `MYMAC_CONFIG` file + env var through `bin/effective-config.sh`; value-agnostic, so changing the built-in default never breaks it |
-| T-07 | Private paths are gitignored | `git check-ignore` lists all 6 of `local reports logs state config.json .DS_Store` |
+| T-07 | Private paths are gitignored | `git check-ignore` lists all 7 of `local reports html logs state config.json .DS_Store` |
 | T-08 | No secrets in tracked files | `git grep` for private keys, `op://` vault paths, UUIDs → 0 hits |
-| T-09 | The status page exists, the HTML is script-free, ACTIONS comes first and is ordered fails-first | `reports/latest.md` + `latest.html` exist, no `<script`, data-not-instructions notice, ACTIONS before SECURITY, no ⚠ row above a ✖ row, uniform table columns |
+| T-09 | The status page exists, the HTML is script-free, ACTIONS comes first and is ordered fails-first | `reports/latest.md` + `html/latest.html` exist, no `<script`, data-not-instructions notice, ACTIONS before SECURITY, no ⚠ row above a ✖ row, uniform table columns, and the page links back to `index.html` |
 | T-10 | Stage-1 JSON schema and counts | newest `checks-*.json`: every row has `id/status/value/expected`, IDs match the ID grammar, status counts add up |
-| T-11 | Fresh clone works end to end (slow) | temp copy of the tree: `daily-check.sh` exits ≤3, `status-report.sh` writes `latest.md`+`latest.html`, `--accept` records once and refuses the second time (64), and the emitted JSON contains **no duplicate check IDs** (`sort \| uniq -d` must be empty — the CFG-02 double-emit class) |
+| T-11 | Fresh clone works end to end (slow) | temp copy of the tree: `daily-check.sh` exits ≤3, `status-report.sh` writes `reports/latest.md` + `html/latest.html` + `html/index.html`, `--accept` records once and refuses the second time (64), and the emitted JSON contains **no duplicate check IDs** (`sort \| uniq -d` must be empty — the CFG-02 double-emit class) |
 | T-12 | Every spec row is complete | `bin/list-checks.sh --check-only` must not report missing `Recommendation` / `Why` / `Links` / `Fix by` (`agent`\|`owner`) cells |
 | T-13 | The report JSON is complete and secret-free | `reports/latest.json` has the machine basis + schema keys, counts add up, `machine_key` is a sha256, `raw_serial` is `"redacted"`, no UUID/serial strings |
 | T-14 | `install.sh --check` is green and read-only | exit 0 and `git status --porcelain` identical before/after |
@@ -48,7 +48,9 @@ to `bin/`, `run.command`, `docs/daily-agent.md` §5 or `config.example.json`.
 | T-27 | Every tracked .md follows the documentation style (AGENTS.md; Google Markdown guide) | python lint over `git ls-files '*.md'`: exactly one H1, blank line before headings, prose ≤ 80 cols (links/tables/headings/code exempt), fenced code with language, no trailing whitespace, real ordered-list numbering |
 | T-28 | No machine-specific data in tracked files | python lint over `git ls-files`: account home paths (`/Users/<name>` except placeholders), the live hostname and account name, private LAN IPs, private-repo references (literals split so the test never matches itself) |
 | T-29 | GFS retention keeps one snapshot per year forever | 28-file fixture in a temp dir, `bin/retention.sh --now 2026-11-20-1200 --daily 14 --weekly 8 --monthly 12`: 6 files deleted (checks Nov 2–6, `report-2025-03-10`), the weekly/monthly/yearly representatives kept, `latest.*` and `help.html` untouched, `--dry-run` deletes nothing, a second run deletes 0 |
-| T-30 | The help book renders and the report links to it | `bin/help.sh --render-only --print-path` → one H1, ≥ 8 H2 sections, a `<table>`, `id="quick-start"`, no `<script`; a fixture markdown through `bin/report-html.sh` must contain `href="help.html"` (the link that makes the report self-documenting) |
+| T-29b | GFS rotates `html/` too, and never the doc pages | temp dir with three `status-*.html` pages plus `index/latest/help/requirements/version-notes.html` sentinels: the out-of-window page is deleted, every doc page survives (the real 12-month window would keep a September page, so the fixture passes `--monthly 1` to prove the pruning, not the arithmetic) |
+| T-30 | The site: one page per tracked doc, script-free, all back-linked | `bin/build-html.sh --dir <tmp>`: page count ≥ tracked `.md` count, zero `<script` in any page, every page except the index links `index.html`, `help.html` still has `id="quick-start"`, and the index links at least one page per doc |
+| T-31 | No dead links in `html/` | python lint over `html/*.html`: every relative `href`/`src` (fragment stripped) must resolve to a file in `html/` — catches a doc renamed without its link, a page the map forgot, or a hand-written `reports/x.md` link |
 
 ## Adding a test
 
@@ -86,8 +88,11 @@ its first and last line) and run it with stubbed commands (`csrutil`,
 - No network-offline test for VUL-01: simulating offline reliably is flaky; the
   code path (unreachable → `unverified`) is covered by review, not by this
   suite.
-- T-15 and T-26 write regenerable artifacts under `reports/` (latest.html, a
-  status pair); `reports/` is gitignored and rebuilt by every status run.
+- T-09, T-15, T-26 and T-31 read or write regenerable artifacts under `reports/`
+  and `html/`; both are gitignored and rebuilt by every status run.
+- T-31 only checks links *inside* `html/`; it deliberately does not follow the
+  `http(s)` links (that would need the network) and does not know whether an
+  anchor (`#section`) exists in the target page.
 - T-22 recounts the real `/Library` surfaces with `find` while the check itself
   uses `ls -1`; the two agree unless a filename contains a newline
   (pathological, ignored).

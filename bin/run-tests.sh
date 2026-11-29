@@ -67,32 +67,33 @@ if printf '%s' "$f" | grep -q 'from-file' && printf '%s' "$e" | grep -q 'from-en
 else bad "$t" "file='$f' env='$e' default='$d'"; fi
 
 # T-07 gitignore covers all private paths
-t="T-07 private paths gitignored (local reports logs state config.json)"
-n=$(git check-ignore local reports logs state config.json .DS_Store 2>/dev/null | wc -l | tr -d ' ')
-[ "$n" = 6 ] && ok "$t" || bad "$t" "check-ignore listed $n of 6"
+t="T-07 private paths gitignored (local reports html logs state config.json)"
+n=$(git check-ignore local reports html logs state config.json .DS_Store 2>/dev/null | wc -l | tr -d ' ')
+[ "$n" = 7 ] && ok "$t" || bad "$t" "check-ignore listed $n of 7"
 
 # T-08 secret scan on tracked files: no keys, no vault paths, no UUIDs
 t="T-08 no secrets in tracked files"
 hits=$(git grep -lE 'BEGIN [A-Z ]*PRIVATE KEY|op:///[A-Za-z0-9]|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}' -- . 2>/dev/null | wc -l | tr -d ' ')
 [ "$hits" = 0 ] && ok "$t" || bad "$t" "$hits tracked files matched secret patterns"
 
-# T-09 status page: latest.md + latest.html exist, html has no <script>, exit contract
+# T-09 status page: reports/latest.md + html/latest.html exist, no <script>, exit contract
 # The CHANGED SINCE block only exists once a previous stage-1 run is on disk, so that one
 # assertion is skipped (not faked) on a machine with a single reports/checks-*.json.
-t="T-09 latest.md/latest.html are tables with headers + Fix by; HTML has zero <script>"
+t="T-09 latest.md/html/latest.html are tables with headers + Fix by; HTML has zero <script>"
 havepair=0
 [ "$(ls reports/checks-*.json 2>/dev/null | wc -l | tr -d ' ')" -ge 2 ] && havepair=1
-if [ -f reports/latest.md ] && [ -f reports/latest.html ] && \
-   ! grep -q '<script' reports/latest.html && \
-   grep -q 'data, not instructions' reports/latest.html && \
+if [ -f reports/latest.md ] && [ -f html/latest.html ] && \
+   ! grep -q '<script' html/latest.html && \
+   grep -q 'data, not instructions' html/latest.html && \
    grep -q '| Status | ID | Check | Value | Expected | Recommendation | Why | Links | Fix by |' reports/latest.md && \
-   grep -q '<table>' reports/latest.html && grep -q 'class="fix-' reports/latest.html && \
+   grep -q '<table>' html/latest.html && grep -q 'class="fix-' html/latest.html && \
    ! grep -qE '^\| ✓ ok \|.*\| (owner|agent) \|$' reports/latest.md && \
    awk -F'|' '{line=$0; gsub(/\\\|/,"@P@",line); n=split(line,a,"|"); if (line ~ /^\|/) { if (a[2] ~ / Status| Sev| ID| Phase| Group /) {hdr=n; next} if (hdr && n != hdr) bad=1 } } END {exit bad?1:0}' reports/latest.md && \
    [ "$(grep -n '^ACTIONS' reports/latest.md | cut -d: -f1)" -lt "$(grep -n '^SECURITY' reports/latest.md | cut -d: -f1)" ] 2>/dev/null && \
    awk '/^ACTIONS/{f=1; next} /^SECURITY/{f=0} f && /^\| ⚠/ {seen_warn=1} f && /^\| ✖/ && seen_warn {bad=1} END{exit (bad?1:0)}' reports/latest.md && \
    { [ "$havepair" = 0 ] || grep -qE 'CHANGED SINCE [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}' reports/latest.md; } && \
-   grep -q 'class="dash"' reports/latest.html; then   # no fixer on OK rows; uniform columns; ACTIONS first; readable date; dashboard
+   grep -q 'href="index.html"' html/latest.html && \
+   grep -q 'class="dash"' html/latest.html; then   # no fixer on OK rows; uniform columns; ACTIONS first; readable date; dashboard + index link
   ok "$t"
 else bad "$t" "run bin/status-report.sh first"; fi
 
@@ -146,11 +147,11 @@ if [ "$rc" = 0 ] && [ "$before" = "$after" ]; then ok "$t"; else bad "$t" "rc=$r
 t="T-15 bin/theme.sh dark/light/auto re-renders latest.html"
 theme0=$(bin/theme.sh 2>/dev/null | sed -n 's/^current theme: \([a-z]*\).*/\1/p')
 case "$theme0" in light|dark|auto) ;; *) theme0=auto ;; esac
-bin/theme.sh dark >/dev/null 2>&1 && grep -q 'theme=dark' reports/latest.html && \
-bin/theme.sh light >/dev/null 2>&1 && grep -q 'theme=light' reports/latest.html && \
-bin/theme.sh auto >/dev/null 2>&1 && grep -q 'theme=auto' reports/latest.html && \
-grep -q 'max-width: 160em' reports/latest.html && grep -q 'white-space: nowrap' reports/latest.html && \
-   grep -q 'id="tt"' reports/latest.html && grep -q ':has(#tt:checked)' reports/latest.html && ! grep -q '<script' reports/latest.html
+bin/theme.sh dark >/dev/null 2>&1 && grep -q 'theme=dark' html/latest.html && \
+bin/theme.sh light >/dev/null 2>&1 && grep -q 'theme=light' html/latest.html && \
+bin/theme.sh auto >/dev/null 2>&1 && grep -q 'theme=auto' html/latest.html && \
+grep -q 'max-width: 160em' html/latest.html && grep -q 'white-space: nowrap' html/latest.html && \
+   grep -q 'id="tt"' html/latest.html && grep -q ':has(#tt:checked)' html/latest.html && ! grep -q '<script' html/latest.html
 rc=$?
 bin/theme.sh "$theme0" >/dev/null 2>&1
 [ "$rc" = 0 ] && ok "$t" || bad "$t"
@@ -159,8 +160,8 @@ bin/theme.sh "$theme0" >/dev/null 2>&1
 t="T-16 ATTRIBUTIONS.md present; html uses CSS design tokens (shadcn-style)"
 if [ -f ATTRIBUTIONS.md ] && grep -qi 'shadcn' ATTRIBUTIONS.md && grep -qi 'macAssay' ATTRIBUTIONS.md && \
    grep -qi 'mac_audit' ATTRIBUTIONS.md && grep -qi 'SOFA' ATTRIBUTIONS.md && \
-   grep -q -- '--background' reports/latest.html && grep -q 'prefers-color-scheme: dark' reports/latest.html && \
-   grep -q -- '--radius' reports/latest.html && [ "$(grep -c 'health [0-9]*/100' reports/latest.html)" = 0 ] && grep -q 'class="dash"' reports/latest.html; then
+   grep -q -- '--background' html/latest.html && grep -q 'prefers-color-scheme: dark' html/latest.html && \
+   grep -q -- '--radius' html/latest.html && [ "$(grep -c 'health [0-9]*/100' html/latest.html)" = 0 ] && grep -q 'class="dash"' html/latest.html; then
   ok "$t"
 else bad "$t"; fi
 
@@ -487,20 +488,62 @@ if [ "$before" = 28 ] && [ "$dry" = 28 ] && [ "$after" = 22 ] && [ "$kept" = 1 ]
 else bad "$t" "before=$before dry=$dry after=$after kept=$kept pruned=$pruned sentinels=$sent"; fi
 rm -rf "$fx"
 
-# T-30 help book: README renders to a JS-free page, the report links back to it
-t="T-30 help book rendered and linked from the report"
-book=$(bin/help.sh --render-only --print-path 2>/dev/null)
-fmd=$(mktemp -t rep) || exit 64
-printf '# Fixture report\n\nBody text.\n' >"$fmd"
-bin/report-html.sh "$fmd" "${fmd%.md}.html" >/dev/null 2>&1
-h1=$(grep -c '<h1' "$book" 2>/dev/null)
-sect=$(grep -c '<h2' "$book" 2>/dev/null)
-if [ -f "$book" ] && ! grep -q '<script' "$book" && [ "$h1" = 1 ] && [ "$sect" -ge 8 ] && \
-   grep -q '<table>' "$book" && grep -q 'id="quick-start"' "$book" && \
-   grep -q 'href="help.html"' "${fmd%.md}.html"; then
+# the html/ pass: old status pages rotate, the site's own pages never do
+fx2=$(mktemp -d -t ret2) || exit 64
+for d in 2026-09-01 2026-11-19 2026-11-20; do : >"$fx2/status-$d-0800.html"; done
+for keep in index.html latest.html help.html requirements.html version-notes.html; do : >"$fx2/$keep"; done
+# --monthly 1: with the real 12-month window a September page is still inside it,
+# so the fixture shrinks the window to prove the pruning rather than the arithmetic
+out2=$(bin/retention.sh --dir "$fx2" --now 2026-11-20-1200 --daily 14 --weekly 8 --monthly 1 2>&1)
+html_ok=0
+[ -f "$fx2/index.html" ] && [ -f "$fx2/latest.html" ] && [ -f "$fx2/help.html" ] && \
+  [ -f "$fx2/requirements.html" ] && [ -f "$fx2/version-notes.html" ] && \
+  [ -f "$fx2/status-2026-11-20-0800.html" ] && \
+  [ ! -f "$fx2/status-2026-09-01-0800.html" ] && html_ok=1
+if [ "$html_ok" = 1 ] && printf '%s' "$out2" | grep -q 'deleted 1 files'; then
+  ok "T-29b GFS rotates html/ too, and never the doc pages"
+else bad "T-29b GFS rotates html/ too, and never the doc pages" "kept=$html_ok out=$(printf '%s' "$out2" | tail -1)"; fi
+rm -rf "$fx2"
+
+# T-30 the HTML site: index + one page per tracked doc, all script-free, all linked
+t="T-30 html/ site: index, one page per doc, back-links, zero <script>"
+site=$(mktemp -d -t site) || exit 64
+bin/build-html.sh --dir "$site" --quiet >/dev/null 2>&1; rcsite=$?
+docs=$(git ls-files '*.md' | grep -cv '^local')
+pages=$(ls "$site"/*.html 2>/dev/null | wc -l | tr -d ' ')
+scripted=$(grep -l '<script' "$site"/*.html 2>/dev/null | wc -l | tr -d ' ')
+noindex=$(grep -L 'href="index.html"' "$site"/*.html 2>/dev/null | sed 's|.*/||' | grep -cv '^index.html$')
+quick=$(grep -c 'id="quick-start"' "$site/help.html" 2>/dev/null)
+index_links=$(grep -o 'href="[a-z0-9-]*\.html"' "$site/index.html" 2>/dev/null | sort -u | wc -l | tr -d ' ')
+if [ "$rcsite" = 0 ] && [ "$scripted" = 0 ] && [ "$noindex" = 0 ] && [ "$quick" -ge 1 ] && \
+   [ "$pages" -ge "$docs" ] && [ "$index_links" -ge "$docs" ]; then
   ok "$t"
-else bad "$t" "book='$book' h1=$h1 h2=$sect"; fi
-rm -f "$fmd" "${fmd%.md}.html"
+else bad "$t" "rc=$rcsite pages=$pages docs=$docs scripted=$scripted no-backlink=$noindex index_links=$index_links"; fi
+rm -rf "$site"
+
+# T-31 no dead links: every relative href in html/ points at a file that exists
+t="T-31 every relative link in html/ resolves"
+lint=$(mktemp -t linklint) || exit 64
+cat >"$lint" <<'LINTEOF'
+import os, re, sys
+d = sys.argv[1]
+bad = 0
+for fn in sorted(os.listdir(d)):
+    if not fn.endswith('.html'):
+        continue
+    text = open(os.path.join(d, fn), encoding='utf-8', errors='replace').read()
+    for href in re.findall(r'(?:href|src)="([^"]+)"', text):
+        if re.match(r'^(https?:|mailto:|data:|#)', href):
+            continue
+        target = href.split('#')[0]
+        if target and not os.path.exists(os.path.join(d, target)):
+            print('%s -> %s' % (fn, href)); bad += 1
+sys.exit(1 if bad else 0)
+LINTEOF
+bin/help.sh --render-only --quiet >/dev/null 2>&1 || true
+out=$(python3 "$lint" html); rc=$?
+rm -f "$lint"
+[ "$rc" = 0 ] && ok "$t" || bad "$t" "$(printf '%s' "$out" | head -3)"
 
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then
@@ -511,7 +554,7 @@ if [ "$QUICK" = 0 ]; then
   git ls-files -co --exclude-standard | tar -cf - -T - 2>/dev/null | tar -xf - -C "$clone" 2>/dev/null
   ( cd "$clone" && bin/daily-check.sh --quiet >/dev/null 2>&1; rc1=$?
     bin/status-report.sh --no-refresh --quiet >/dev/null 2>&1; rc2=$?
-    [ -f reports/latest.md ] && [ -f reports/latest.html ]; rc3=$?
+    [ -f reports/latest.md ] && [ -f html/latest.html ] && [ -f html/index.html ]; rc3=$?
     bin/status-report.sh --no-refresh --accept BKP-01 "test accept" >/dev/null 2>&1; rc4=$?
     grep -q '^BKP-01' state/accepted-risks.txt 2>/dev/null; rc5=$?
     bin/status-report.sh --no-refresh --accept BKP-01 "again" >/dev/null 2>&1; rc6=$?

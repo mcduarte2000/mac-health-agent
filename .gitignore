@@ -1,7 +1,9 @@
 # Machine data — never published. Everything below describes one physical Mac:
-# its baseline, its history, its measurements, its reports.
+# its baseline, its history, its measurements, its reports, and the HTML pages
+# rendered from them (html/ is disposable: rebuild it with ./run.command help).
 local/
 reports/
+html/
 logs/
 state/
 config.json

@@ -7,8 +7,9 @@
 #   ./run.command report    # newest agent report, runs nothing
 #   ./run.command accept    # record a risk as accepted (state/accepted-risks.txt)
 #   ./run.command theme     # report theme: light / dark / auto
-#   ./run.command folder    # open reports/ in Finder
-#   ./run.command help      # this README, rendered to HTML and opened
+#   ./run.command folder    # open reports/ (the .md and .json) in Finder
+#   ./run.command site      # open html/index.html — every page in one place
+#   ./run.command help      # rebuild html/ (docs + index) and open it
 #   ./run.command check     # raw stage 1, every check printed
 #   ./run.command full      # stage 1 + stage 2 (Vibe agent), unattended, token-bounded
 #   ./run.command notify    # one test notification
@@ -39,7 +40,7 @@ LOG="logs/daily-run.log"
 hr() { printf '%s\n' "────────────────────────────────────────────────────────────"; }
 
 usage() {
-  echo "usage: $(basename "$0") [status|fast|report|accept|theme|folder|help|check|full|notify|install|prune|tests|checks|config|vibe|release|menu]" >&2
+  echo "usage: $(basename "$0") [status|fast|report|accept|theme|folder|site|help|check|full|notify|install|prune|tests|checks|config|vibe|release|menu]" >&2
   echo "  with no argument, and a TTY, it opens the menu" >&2
 }
 
@@ -212,9 +213,24 @@ run_tests() {
   return "$rc"
 }
 
+run_site() {
+  if [ ! -f html/index.html ]; then
+    require "$BIN/build-html.sh" || return 3
+    "$BIN/build-html.sh" --quiet >/dev/null 2>&1 || true
+  fi
+  if [ -f html/index.html ]; then
+    echo "▶ Opening html/index.html — the README, the docs, the newest report"
+    open html/index.html 2>/dev/null || { echo "  open html/index.html yourself" >&2; return 3; }
+    return 0
+  fi
+  echo "  no html/ yet — run option 7 (help) or ./run.command status first" >&2
+  return 3
+}
+
 run_help() {
   local rc
   require "$BIN/help.sh" || return 3
+  echo "▶ Help — html/index.html: the README, every doc page, the newest status report"
   "$BIN/help.sh"
   rc=$?
   return "$rc"
@@ -223,8 +239,8 @@ run_help() {
 run_prune() {
   local rc
   require "$BIN/retention.sh" || return 3
-  echo "▶ GFS rotation of reports/ — daily 14 · weekly 8 · monthly 12 · every year kept forever"
-  echo "  latest.* and help.html are never touched."
+  echo "▶ GFS rotation of reports/ and html/ — daily 14 · weekly 8 · monthly 12 ·"
+  echo "  every year kept forever. latest.*, index.html and the doc pages are never touched."
   "$BIN/retention.sh"
   rc=$?
   return "$rc"
@@ -275,10 +291,10 @@ run_report() {
   if [ -z "$md" ]; then
     echo "  No agent report (stage 2) yet — only stage 1 has run."
   else
-    [ -f reports/latest.html ] && echo "  latest status page: reports/latest.html (also latest.md)"
+    [ -f html/latest.html ] && echo "  latest status page: html/latest.html (also reports/latest.md)"
     echo "  $md — first 30 lines:"
     sed -n '1,30p' "$md" | sed 's/^/  /'
-    echo "  …rest: less \"$md\"   ·   open reports/"
+    echo "  …rest: less \"$md\"   ·   open html/index.html for every page"
   fi
 }
 
@@ -296,8 +312,8 @@ main_menu() {
     echo "   3) Latest agent report"
     echo "   4) Accept a risk (recorded, leaves the action list)"
     echo "   5) Report theme: light / dark / auto"
-    echo "   6) Open reports folder"
-    echo "   7) Help — this README, rendered in your browser"
+    echo "   6) Open the HTML index — every page, report and doc, in your browser"
+    echo "   7) Rebuild the HTML site and open it (help)"
     echo
     echo "  ADMIN — machine maintenance"
     echo "   8) Raw health checks, every check printed (~20 s)"
@@ -322,7 +338,7 @@ main_menu() {
       3) run_report ;;
       4) run_accept ;;
       5) printf '  theme (light|dark|auto): '; read -r _t; run_theme "$_t" ;;
-      6) open reports 2>/dev/null || echo "  no reports/ yet" ;;
+      6) run_site ;;
       7) run_help ;;
       8) run_check ;;
       9) run_full ;;

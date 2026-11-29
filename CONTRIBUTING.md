@@ -33,12 +33,13 @@ bin/
   daily-run.sh       stage 1 + stage 2 (Vibe agent), the scheduled entry point
   status-report.sh   stage-1 JSON → reports/status-<stamp>.md/.html + latest.* aliases
   report-html.sh     status .md → single-file .html (no JavaScript)
-  render-md.sh       generic .md → single-file .html (the help book renderer)
-  help.sh            renders README.md to reports/help.html and opens it
-  retention.sh       GFS rotation of reports/: daily/weekly/monthly + every year kept
+  render-md.sh       .md → single-file .html (theme, link map, back-link to the index)
+  build-html.sh      builds html/: index.html + one page per tracked .md + report pages
+  help.sh            builds html/ and opens it (menu option 7)
+  retention.sh       GFS rotation of reports/ and html/: daily/weekly/monthly + every year
   theme.sh           re-renders latest.html with a forced theme (light|dark|auto)
   list-checks.sh     regenerates docs/checks.md from the spec + cross-checks IDs
-  run-tests.sh       regression suite T-01…T-30 (docs/tests.md)
+  run-tests.sh       regression suite T-01…T-31 + T-29b (docs/tests.md)
   release.sh         phased release: --preflight / --propose / --execute (owner-gated)
   notify.sh          one macOS notification
   lib-config.sh      config loader: env var > config.json > default

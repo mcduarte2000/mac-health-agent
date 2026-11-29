@@ -11,12 +11,16 @@
 # so every year keeps its representative forever (the yearly file is never deleted),
 # and everything older falls out of all windows and is removed.
 #
-# Never touched: latest.md / latest.html / latest.json (stable aliases) and
-# help.html (rendered README). Files that do not match a report name are ignored.
+# Two directories rotate with the same windows, so a report and its page age together:
+#   reports/  the .md / .json written by every run
+#   html/     the .html pages (status-<stamp>.html; docs and index are never touched)
+# Never touched: latest.md / latest.html / latest.json (stable aliases), index.html,
+# help.html and the doc pages. Files that do not match a report name are ignored.
 #
 # Usage: bin/retention.sh [--dry-run] [--quiet] [--print-keep]
 #                         [--dir DIR] [--now YYYY-MM-DD[-HHMM]]
 #                         [--daily N] [--weekly N] [--monthly N]
+#   --dir DIR   rotate only DIR (default: reports/ and html/), for tests and one-offs
 # Exit: 0 ok, 3 could not run (bad dir), 64 usage error.
 set -uo pipefail
 
@@ -24,7 +28,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 64
 source "$ROOT/bin/lib-config.sh" 2>/dev/null || true
 
-DIR="reports"; DRY=0; QUIET=0; PRINT_KEEP=0; NOW=""
+DIR=""; DRY=0; QUIET=0; PRINT_KEEP=0; NOW=""
 RET_DAILY=""; RET_WEEKLY=""; RET_MONTHLY=""
 
 while [ $# -gt 0 ]; do
@@ -42,7 +46,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-[ -d "$DIR" ] || { [ "$QUIET" -eq 1 ] || echo "retention: $DIR does not exist — nothing to do" >&2; exit 0; }
+[ -n "$DIR" ] || DIR="reports html"
 
 # Knobs from config.json unless a flag overrode them (env var wins inside cfg is not
 # needed here: retention is pure tuning, like the score weights).
@@ -50,12 +54,15 @@ done
 [ -n "$RET_WEEKLY" ]  || RET_WEEKLY="$(cfg '.retention.weekly' 8)"
 [ -n "$RET_MONTHLY" ] || RET_MONTHLY="$(cfg '.retention.monthly' 12)"
 
+rotate() {   # $1 = directory
 RET_DAILY="$RET_DAILY" RET_WEEKLY="$RET_WEEKLY" RET_MONTHLY="$RET_MONTHLY" \
-DIR="$DIR" DRY="$DRY" QUIET="$QUIET" PRINT_KEEP="$PRINT_KEEP" NOW="$NOW" \
+DIR="$1" DRY="$DRY" QUIET="$QUIET" PRINT_KEEP="$PRINT_KEEP" NOW="$NOW" \
 python3 - <<'PYEOF'
 import datetime, os, re, sys
 
 d = os.environ['DIR']
+if not os.path.isdir(d):
+    sys.exit(0)                 # nothing generated there yet
 dry = os.environ['DRY'] == '1'
 quiet = os.environ['QUIET'] == '1'
 print_keep = os.environ['PRINT_KEEP'] == '1'
@@ -161,9 +168,13 @@ for fn in files:
             sys.stderr.write('retention: cannot delete %s: %s\n' % (fn, e))
 if not quiet:
     verb = 'would delete' if dry else 'deleted'
-    print('retention: kept %d snapshots (daily %d / weekly %d / monthly %d / yearly %d), %s %d files%s'
-          % (len(keep), weights['day'], weights['week'], weights['month'], weights['year'],
+    print('retention[%s]: kept %d snapshots (daily %d / weekly %d / monthly %d / yearly %d), %s %d files%s'
+          % (os.path.basename(d.rstrip('/')), len(keep), weights['day'], weights['week'], weights['month'], weights['year'],
              verb, len(files), '' if dry else ' (%.0f KB freed)' % (freed / 1024.0)))
     if not files and not dry:
         print('retention: nothing to prune')
 PYEOF
+}
+
+for d in $DIR; do rotate "$d"; done
+exit 0
