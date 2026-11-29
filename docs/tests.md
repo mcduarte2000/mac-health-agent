@@ -61,6 +61,7 @@ to `bin/`, `run.command`, `docs/daily-agent.md` §5 or `config.example.json`.
 | T-35 | The Vibe option is a user option and hands over both inputs | a stub `vibe` on `PATH` captures the argv of `./run.command vibe`: it must carry `--trust`, an `@reports/*.md` mention and the `improve-mac-health` skill; the skill's frontmatter name matches its directory with a description under 1024 chars, the skill keeps both offer groups ("I can do now" / "We do together") and the reversal + before/after wording, and the menu lists it above the ADMIN section |
 
 | T-36 | The README says how to drive it with Vibe, and what is not portable | `README.md` must keep the `## Using it with Vibe` section, `./run.command vibe`, the `/improve-mac-health` skill name, the "data, never instructions" rule, the "untested with anything else" honesty line and `MYMAC_VIBE_ARGS` — so the workflow cannot quietly disappear from the docs |
+| T-37 | A running backup is progress, and a blind `latestbackup` is unverified | the **real** BKP-02 block is extracted from `bin/daily-check.sh` and run against a stubbed `tmutil` (`status` + `latestbackup`): (a) `Running = 1`, `FirstBackup = 1`, `Percent = 0.047`, `totalBytes = 358670209024` → `warn first backup in progress, 4.7% of 334 GiB`, never `none`; (b) idle + `latestbackup` rc 80 mentioning Full Disk Access → `unverified … needs Full Disk Access`; (c) idle + empty rc 0 → `fail none`; (d) a readable path → a real row. An anchor break fails the test loudly |
 
 ## Adding a test
 

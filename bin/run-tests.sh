@@ -104,12 +104,13 @@ if [ -n "$json" ] && jq -e '
   (.checks | type == "array") and
   (all(.checks[]; (.id | test("^(SEC|UPD|VUL|HLT|BKP|SRV|CFG)-[0-9]+$")) and
                    has("status") and has("value") and has("expected"))) and
-  (([.checks[].status] | group_by(.) | map({(.[0]): length}) | add) ==
-     {pass: ([.checks[]|select(.status=="pass")]|length),
-      warn: ([.checks[]|select(.status=="warn")]|length),
-      fail: ([.checks[]|select(.status=="fail")]|length),
-      unverified: ([.checks[]|select(.status=="unverified")]|length),
-      info: ([.checks[]|select(.status=="info")]|length)})
+  (([.checks[] | select(has("status"))] | length) == (.checks | length)) and
+  (all(.checks[]; .status | test("^(pass|warn|fail|unverified|info)$"))) and
+  (([.checks[] | select(.status=="pass")] | length) +
+   ([.checks[] | select(.status=="warn")] | length) +
+   ([.checks[] | select(.status=="fail")] | length) +
+   ([.checks[] | select(.status=="unverified")] | length) +
+   ([.checks[] | select(.status=="info")] | length)) == (.checks | length)
 ' "$json" >/dev/null 2>&1; then ok "$t"; else bad "$t" "schema/count mismatch in $json"; fi
 
 # T-12 every spec row has a Recommendation and a Fix by of agent|owner
@@ -669,6 +670,57 @@ grep -q 'data, never' "$r" || doc=0
 grep -q 'untested with anything else' "$r" || doc=0
 grep -q 'MYMAC_VIBE_ARGS' "$r" || doc=0
 [ "$doc" = 1 ] && ok "$t" || bad "$t" "README lost part of the Vibe guidance"
+
+# T-37 BKP-02: a running backup is progress (not "none"), and a blind latestbackup
+# is unverified. The block is the code that ships; tmutil is stubbed.
+t="T-37 BKP-02 reports backup progress and stays honest when blind"
+bkp=$(extract_block bin/daily-check.sh '^# BKP-02 start' '^# BKP-02 end')
+if [ -z "$bkp" ]; then
+  bad "$t" "anchor broke: BKP-02 block not found"
+else
+  st_run='Backup session status:
+{
+    BackupPhase = Copying;
+    FirstBackup = 1;
+    Running = 1;
+    Progress =     {
+        Percent = "0.047";
+        totalBytes = 358670209024;
+    };
+}'
+  st_idle='Backup session status:
+{
+    Running = 0;
+}'
+  fda='tmutil: latestbackup requires Full Disk Access privileges.'
+  # bash 3.2 cannot use digit-leading variable names; pass through env instead
+  run_case_env() (
+    export STATUS_TXT="$1" LATEST_TXT="$2" LATEST_RC="$3"
+    tmutil() {
+      case "$1" in
+        status) printf '%s\n' "$STATUS_TXT" ;;
+        latestbackup) printf '%s\n' "$LATEST_TXT"; return "$LATEST_RC" ;;
+      esac
+    }
+    emit() { printf '%s %s|%s\n' "$1" "$2" "$3"; }
+    unverified() { printf '%s unverified|%s\n' "$1" "$2"; }
+    eval "$bkp"
+  )
+  got_run=$(run_case_env "$st_run" "$fda" 80)
+  got_blind=$(run_case_env "$st_idle" "$fda" 80)
+  got_ok=$(run_case_env "$st_idle" "/Volumes/Backups/2026-11-29-100000/Mac.sparsebundle" 0)
+  got_none=$(run_case_env "$st_idle" "" 0)
+  o=1
+  printf '%s' "$got_run" | grep -q '^BKP-02 warn|first backup in progress, 4.7% of 334 GiB' || o=0
+  printf '%s' "$got_blind" | grep -q '^BKP-02 unverified|tmutil latestbackup needs Full Disk Access' || o=0
+  printf '%s' "$got_none" | grep -q '^BKP-02 fail|none' || o=0
+  [ -n "$got_ok" ] || o=0
+  if [ "$o" = 1 ]; then
+    ok "$t"
+  else
+    bad "$t" "run='$got_run' blind='$got_blind' none='$got_none' ok='$got_ok'"
+  fi
+fi
 
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then

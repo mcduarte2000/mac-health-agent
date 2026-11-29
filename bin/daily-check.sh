@@ -567,8 +567,36 @@ else
   emit BKP-01 fail "none" "external" "no Time Machine destination configured"
 fi
 
-latest=$(tmutil latestbackup 2>/dev/null || echo "")
-if [ -n "$latest" ]; then
+# BKP-02 start — T-37 extracts this block verbatim; keep the anchors
+# `tmutil latestbackup` needs Full Disk Access; `tmutil status` does not. So a first
+# backup that is running right now must be reported as progress (it was "no backups
+# found at all" before, a lie), and a blind latestbackup must say `unverified`
+# instead of failing on "none".
+latest=$(tmutil latestbackup 2>&1)
+latest_rc=$?
+st=$(tmutil status 2>/dev/null)
+running=$(printf '%s' "$st" | awk -F'= ' '/^[[:space:]]*Running =/ {gsub(/;/,"",$2); print $2; exit}')
+first=$(printf '%s' "$st" | awk -F'= ' '/^[[:space:]]*FirstBackup =/ {gsub(/;/,"",$2); print $2; exit}')
+if [ "$running" = 1 ]; then
+  pct_raw=$(printf '%s' "$st" | sed -n 's/.*[[:space:]]Percent = "\([0-9.]*\)".*/\1/p' | head -1)
+  total_b=$(printf '%s' "$st" | sed -n 's/^[[:space:]]*totalBytes = \([0-9][0-9]*\).*/\1/p' | head -1)
+  pct=$(printf '%s' "${pct_raw:-0}" | awk '{printf "%.1f", $1 * 100}')
+  gib=$(printf '%s' "${total_b:-0}" | awk '{printf "%d", $1 / 1073741824}')
+  if [ "$first" = 1 ]; then
+    emit BKP-02 warn "first backup in progress, ${pct}% of ${gib} GiB" "complete" \
+      "let it finish; a first backup of this size takes hours, and starting another would not help"
+  else
+    emit BKP-02 warn "backup in progress, ${pct}% of ${gib} GiB" "complete" \
+      "a backup is running now"
+  fi
+elif [ "$latest_rc" -ne 0 ]; then
+  if printf '%s' "$latest" | grep -qi "Full Disk Access"; then
+    unverified BKP-02 "tmutil latestbackup needs Full Disk Access" \
+      "System Settings → Privacy & Security → Full Disk Access → add your terminal, then rerun"
+  else
+    unverified BKP-02 "tmutil latestbackup failed (rc $latest_rc)" "tmutil latestbackup; tmutil destinationinfo"
+  fi
+elif [ -n "$latest" ]; then
   bdate=$(printf '%s' "$latest" | sed -nE 's/.*\/([0-9]{4}-[0-9]{2}-[0-9]{2})-([0-9]{6}).*/\1 \2/p')
   if [ -n "$bdate" ]; then
     bts=$(date -j -f "%Y-%m-%d %H%M%S" "$bdate" +%s 2>/dev/null || echo 0)
@@ -585,8 +613,9 @@ if [ -n "$latest" ]; then
     unverified BKP-02 "latest backuppath has no timestamp" "tmutil latestbackup"
   fi
 else
-  emit BKP-02 fail "none" "<=48" "no backups found at all"
+  emit BKP-02 fail "none" "<=48" "tmutil reports no backup and nothing is running"
 fi
+# BKP-02 end
 
 if tmutil isexcluded "$HOME/Pictures" 2>/dev/null | grep -q "\[Excluded\]"; then
   emit BKP-04 warn "excluded" "included" "Pictures is excluded from backup"

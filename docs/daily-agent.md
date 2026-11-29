@@ -304,7 +304,7 @@ owner stops reading.
 | ID | Sev if failing | Check | Command | Pass condition | Auto | Recommendation | Why | Links | Fix by |
 |---|---|---|---|---|---|---|---|---|---|
 | BKP-01 | P0 | Off-machine Time Machine destination exists | `tmutil destinationinfo` | a non-local destination | yes | Set an external/NAS destination: sudo tmutil setdestination <mount>. | Local-only backups die with the machine — theft, fire, disk failure. | [how-to](https://support.apple.com/en-us/HT201250) · [source](https://support.apple.com/en-us/HT204937) | owner |
-| BKP-02 | P0 >7d, P1 >48h | Last successful backup age | `tmutil latestbackup` | ≤ 48 h | yes | Run tmutil startbackup once a destination exists. | A stale backup is no backup at the moment you need it. | [how-to](https://ss64.com/mac/tmutil.html) · [source](https://support.apple.com/en-us/HT201250) | owner |
+| BKP-02 | P0 >7d, P1 >48h | Last successful backup age, or a backup visibly running | `tmutil status` + `tmutil latestbackup` | ≤ 48 h — or a backup in progress | yes | Run `tmutil startbackup` once a destination exists; if `latestbackup` refuses for lack of Full Disk Access, grant it to your terminal. A running first backup is progress, never "none". | A stale backup is no backup at the moment you need it — and a row that says "none" while a backup is copying is worse than an honest unknown. | [how-to](https://ss64.com/mac/tmutil.html) · [source](https://support.apple.com/en-us/HT201250) | owner |
 | BKP-03 | P2 | Restore test age | state only | ≤ 90 days since last verified restore | manual | Owner records the date of the last verified restore test in state. | An untested restore may turn out not to work. | [how-to](https://support.apple.com/en-us/HT201250) · [source](https://support.apple.com/en-us/HT203774) | owner |
 | BKP-04 | P1 | `~/Pictures` included in backup | `tmutil isexcluded ~/Pictures` | not excluded | yes | sudo tmutil removeexclusion ~/Pictures | Excluded Pictures means the photo originals are unprotected. | [how-to](https://ss64.com/mac/tmutil.html) · [source](https://support.apple.com/en-us/HT201250) | owner |
 | BKP-05 | P2 | Time Machine AutoBackup flag on | `defaults read /Library/Preferences/com.apple.TimeMachine AutoBackup` | `1` (absent = no destination) | yes | sudo tmutil enablebackup | AutoBackup off means backups only run when started by hand. | [how-to](https://ss64.com/mac/tmutil.html) · [source](https://support.apple.com/en-us/HT201250) | owner |
@@ -606,6 +606,15 @@ Still open:
    forever, they are small and they are the audit trail.)
 
 ### 14. Changelog of this checklist
+
+- 2026-11-29 — BKP-02 stops lying about backups. It reads `tmutil status`
+  first: a backup that is running (a first backup included) is reported as
+  `first backup in progress, N% of M GiB` with expected `complete`, instead of
+  the old `fail none` / "no backups found at all" while a copy was underway.
+  `tmutil latestbackup` needs Full Disk Access and exits 80 without it, so any
+  non-zero exit is now `unverified` with the fix named (grant Full Disk Access
+  to the terminal), and `fail none` is reserved for a readable
+  "no backup and nothing running".
 
 - 2026-11-29 — SEC-04/SEC-05/SEC-06: the Command and Recommendation cells now
   carry the full path `/usr/libexec/ApplicationFirewall/socketfilterfw`. No bare
