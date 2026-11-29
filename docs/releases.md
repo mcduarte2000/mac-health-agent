@@ -136,8 +136,23 @@ machine-basis JSON are written per run; 28 regression tests guard it all.
   reports, tmutil header as a snapshot, user-domain login-hook read) — each now
   locked by a dedicated regression test.
 
+## v1.0.1 — 2026-11-29
+
+Bugfix only: the release tooling. No check, CLI, schema or config change.
+
+### Fixed
+
+- `bin/release.sh` Phase 3 printed a false `FAIL commit — nothing to commit?`
+- `bin/list-checks.sh`: the generated `docs/checks.md` footer no longer
+  carries a date, so T-03 (generated file in sync with the spec) stops
+  failing every new day.
+  when the owner had already committed the release entry in `docs/releases.md`;
+  it now only commits when the file actually changed and reports PASS
+  "already committed" otherwise (seen live while cutting v1.0.0).
+
 ## Register
 
 | Version | Date | Highlights | Tag |
 |---|---|---|---|
 | v1.0.0 | 2026-11-28 | first public release: 63 checks, report page, 28 tests | v1.0.0 |
+| v1.0.1 | 2026-11-29 | release.sh Phase-3 false FAIL + checks.md date footer fixed | v1.0.1 |

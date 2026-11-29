@@ -102,7 +102,7 @@ for sec, title, cid, sev, chk, cmd, pas, rec, why, links, fix in rows:
 out.append('')
 out.append('---')
 out.append('')
-out.append(f'Count: {len(spec_ids)} checks in the spec, {len(emitted)} emitted by stage 1 on {today}.')
+out.append(f'Count: {len(spec_ids)} checks in the spec, {len(emitted)} emitted by stage 1.')
 pathlib.Path(out_path).write_text('\n'.join(out) + '\n', encoding='utf-8')
 print(f'list-checks: wrote {out_path} ({len(rows)} table rows)')
 PYEOF

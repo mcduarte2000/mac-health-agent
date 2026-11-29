@@ -120,4 +120,4 @@ completeness but are not emitted by stage 1.
 
 ---
 
-Count: 69 checks in the spec, 63 emitted by stage 1 on 2026-11-28.
+Count: 69 checks in the spec, 63 emitted by stage 1.
