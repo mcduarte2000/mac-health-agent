@@ -195,12 +195,12 @@ unprivileged fix; `owner` = needs sudo/GUI/a decision; `—` when OK) — and th
 ACTIONS table adds the observed state and the verify command. Tables use the
 full page width and the Links column keeps `how-to`/`source` on one line. The
 Every page — the report, the README and every doc — carries the same `◐ theme`
-control in the top left corner: a pure CSS checkbox, still zero JavaScript, that
-flips that page. The palette itself is decided when a page is rendered, so the
-durable switch is menu option 5 (`l`, `d` or `a`) or `bin/theme.sh d`: it saves
-`config.json` → `report.theme` and re-renders the whole of `html/`, which is
-what makes the choice hold across pages and across later runs. `auto` — the
-default — is light from 07:00 to 18:59 and dark otherwise, decided from the
+control in the top right corner: a pure CSS checkbox, still zero JavaScript,
+that flips that page. The palette itself is decided when a page is rendered, so
+the durable switch is menu option 5 (`l`, `d` or `a`) or `bin/theme.sh d`: it
+saves `config.json` → `report.theme` and re-renders the whole of `html/`,
+which is what makes the choice hold across pages and across later runs. `auto`
+— the default — is light from 07:00 to 18:59 and dark otherwise, decided by the
 hour at render time, so a daily run keeps the site in step with the day. The
 look uses shadcn/ui-style CSS design tokens (light/dark palettes, radius, muted
 surfaces — MIT, see ATTRIBUTIONS.md). Every section lists all its checks, one

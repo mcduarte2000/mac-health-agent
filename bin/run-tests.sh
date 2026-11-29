@@ -519,13 +519,13 @@ scripted=$(grep -l '<script' "$site"/*.html 2>/dev/null | wc -l | tr -d ' ')
 noindex=$(grep -L 'href="index.html"' "$site"/*.html 2>/dev/null | sed 's|.*/||' | grep -cv '^index.html$')
 quick=$(grep -c 'id="quick-start"' "$site/help.html" 2>/dev/null)
 notoggle=$(grep -L 'class="ttbtn"' "$site"/*.html 2>/dev/null | wc -l | tr -d ' ')
-left=$(grep -l 'top: .8em; left: 1em' "$site"/*.html 2>/dev/null | wc -l | tr -d ' ')
+right=$(grep -l 'top: .8em; right: 1em' "$site"/*.html 2>/dev/null | wc -l | tr -d ' ')
 index_links=$(grep -o 'href="[a-z0-9-]*\.html"' "$site/index.html" 2>/dev/null | sort -u | wc -l | tr -d ' ')
 if [ "$rcsite" = 0 ] && [ "$scripted" = 0 ] && [ "$noindex" = 0 ] && [ "$quick" -ge 1 ] && \
-   [ "$notoggle" = 0 ] && [ "$left" = "$pages" ] && \
+   [ "$notoggle" = 0 ] && [ "$right" = "$pages" ] && \
    [ "$pages" -ge "$docs" ] && [ "$index_links" -ge "$docs" ]; then
   ok "$t"
-else bad "$t" "rc=$rcsite pages=$pages docs=$docs scripted=$scripted no-backlink=$noindex notoggle=$notoggle left=$left index_links=$index_links"; fi
+else bad "$t" "rc=$rcsite pages=$pages docs=$docs scripted=$scripted no-backlink=$noindex notoggle=$notoggle right=$right index_links=$index_links"; fi
 rm -rf "$site"
 
 # T-31 no dead links: every relative href in html/ points at a file that exists

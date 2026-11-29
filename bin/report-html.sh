@@ -219,7 +219,7 @@ page = f"""<!DOCTYPE html>
   a {{ color: var(--info); }}
   footer {{ color: var(--muted-foreground); }}
   .tt {{ position: absolute; opacity: 0; width: 0; height: 0; }}
-  .ttbtn {{ position: fixed; top: .8em; left: 1em; z-index: 9; cursor: pointer;
+  .ttbtn {{ position: fixed; top: .8em; right: 1em; z-index: 9; cursor: pointer;
             border: 1px solid var(--border); border-radius: 999px; padding: .25em .8em;
             background: var(--muted); color: var(--foreground); font-size: .9em; user-select: none; }}
   footer {{ margin-top: 2em; font-size: .8em; opacity: .6; }}
