@@ -44,7 +44,7 @@ bin/
   scheduled-run.sh   the job entry point: runs daily-run.sh only when due
   models.sh          the build's model catalogue + a probe (stage-2 model choice)
   score-report.sh    grades a stage-2 report against its checks JSON
-  run-tests.sh       regression suite T-01…T-44 + T-29b (docs/tests.md)
+  run-tests.sh       regression suite, documented in docs/tests.md
   release.sh         phased release: --preflight / --propose / --execute (owner-gated)
   notify.sh          one macOS notification
   lib-config.sh      config loader: env var > config.json > default

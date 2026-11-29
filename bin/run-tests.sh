@@ -1175,6 +1175,37 @@ else
   bad "$t" "bin/status-report.sh --no-refresh did not produce $rj and $rm"
 fi
 
+# T-50 the suite and its documentation use the same numbers. They drifted once:
+# the scorer was documented as T-44 and labelled T-45 in the code, and four docs
+# advertised the suite as "T-01…T-44" long after it had grown past that, so a
+# reader could not tell a missing test from a mis-numbered one. Ranges are gone
+# from the docs; this keeps the two lists identical.
+t="T-50 every test number in run-tests.sh has one docs/tests.md row, and back"
+parity=$(mktemp -t t50) || exit 64
+cat >"$parity" <<'PYEOF'
+import re, sys, pathlib
+run = pathlib.Path('bin/run-tests.sh').read_text(encoding='utf-8')
+doc = pathlib.Path('docs/tests.md').read_text(encoding='utf-8')
+tl = re.findall(r'^\s*t=["\'](T-\d+[a-z]?)', run, re.M)
+# a sub-assertion can report its own label straight to ok/bad (T-29b)
+sub = re.findall(r'(?:ok|bad) "(T-\d+[a-z]?)', run)
+code = sorted(set(tl) | set(sub))
+rows = re.findall(r'^\| (T-\d+[a-z]?) \|', doc, re.M)
+bad = []
+dup_c = sorted({t for t in tl if tl.count(t) > 1})
+dup_d = sorted({t for t in rows if rows.count(t) > 1})
+undocumented = [t for t in code if t not in rows]
+phantom = [t for t in rows if t not in code]
+if dup_c: bad.append(f'labelled twice in code: {dup_c}')
+if dup_d: bad.append(f'documented twice: {dup_d}')
+if undocumented: bad.append(f'in code, not in docs/tests.md: {undocumented}')
+if phantom: bad.append(f'in docs/tests.md, no such test: {phantom}')
+print(f'code={len(code)} documented={len(rows)}; ' + ('; '.join(bad) if bad else 'parity'))
+sys.exit(1 if bad else 0)
+PYEOF
+if python3 "$parity"; then ok "$t"; else bad "$t" "$(python3 "$parity" 2>&1 | tail -1)"; fi
+rm -f "$parity"
+
 echo
 echo "run-tests: $pass passed, $fail failed$( [ $fail -gt 0 ] && printf ' — %s' "${failed_names[*]}" )"
 [ "$fail" = 0 ]
