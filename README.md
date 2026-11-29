@@ -72,6 +72,7 @@ Prefer the shell:
 | `bin/help.sh` | Builds `html/` and opens it (menu option 7); renders a single file on request |
 | `bin/render-md.sh` | The Markdown → single-file HTML renderer behind every doc page: theme, link map, back-link to the index |
 | `bin/theme.sh` | Palette for every page: `l`/`d`/`a`, saved in `config.json` and re-rendered across `html/` |
+| `.vibe/skills/improve-mac-health/SKILL.md` | The Vibe skill menu option 4 loads: how to turn the report into a plan, split safe fixes from `sudo` ones, verify, and record what changed |
 | `bin/release.sh` | Release preflight (read-only) plus the owner-gated `--propose` / `--execute` steps |
 | `docs/prior-art.md` | What other Mac audit projects do, what is taken, what is rejected and why |
 | `local.example/` | Templates for `local/`: machine profile, maintenance log, preferences, hardening checklist |
@@ -93,26 +94,32 @@ the help and the documentation are the same file.
 | 1 | Machine status — checks, then the report opens in your browser | ~20 s, read-only |
 | 2 | Same report from the last run, opens in your browser | instant |
 | 3 | Latest agent report, opens in your browser | instant |
-| 4 | Accept a risk — recorded in `state/accepted-risks.txt` with a reason | instant |
-| 5 | Palette for every page — type `l`, `d` or `a` (auto is the default) | instant |
-| 6 | Open the HTML index — one page linking every report and doc | instant |
-| 7 | Help — read the README: install, menu, configuration, retention | instant |
+| 4 | Fix this Mac with Vibe — the report plus the `improve-mac-health` skill | one session |
+| 5 | Accept a risk — recorded in `state/accepted-risks.txt` with a reason | instant |
+| 6 | Palette for every page — type `l`, `d` or `a` (auto is the default) | instant |
+| 7 | Open the HTML index — one page linking every report and doc | instant |
+| 8 | Help — read the README: install, menu, configuration, retention | instant |
 
 | # | Admin | Cost |
 |---|---|---|
-| 8 | Raw health checks, every check printed | ~20 s |
-| 9 | Full daily run — checks + AI analysis | ~15 min, tokens |
-| 10 | Test notification | instant |
-| 11 | Requirements check / first-run setup (`install.sh`) | instant |
-| 12 | Prune old reports now (GFS rotation) | instant |
+| 9 | Raw health checks, every check printed | ~20 s |
+| 10 | Full daily run — checks + AI analysis | ~15 min, tokens |
+| 11 | Test notification | instant |
+| 12 | Requirements check / first-run setup (`install.sh`) | instant |
+| 13 | Prune old reports now (GFS rotation) | instant |
 
 | # | Developer | Cost |
 |---|---|---|
-| 13 | Regression tests (`docs/tests.md`) | ~30 s, read-only |
-| 14 | Regenerate `docs/checks.md` from the spec | instant |
-| 15 | Effective configuration (env > `config.json` > defaults) | instant |
-| 16 | Open Vibe here, primed with the status report | one session |
+| 14 | Regression tests (`docs/tests.md`) | ~30 s, read-only |
+| 15 | Regenerate `docs/checks.md` from the spec | instant |
+| 16 | Effective configuration (env > `config.json` > defaults) | instant |
 | 17 | Release preflight (read-only; `--propose`/`--execute` are owner actions) | instant |
+
+Option 4 is not a shell script: it opens Vibe in this folder with the newest
+report `@`-mentioned and the project skill `.vibe/skills/improve-mac-health/`
+loaded, so the session starts from the measured state instead of guessing. The
+skill is the runbook (what to fix first, what only you can run, how to verify,
+which repo files to update); `./run.command vibe` does the same from the shell.
 
 Every option also exists as an action, so the menu never hides a script:
 

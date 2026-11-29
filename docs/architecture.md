@@ -57,7 +57,7 @@ Four constraints drove every decision:
 | Site builder | `bin/build-html.sh` | Builds `html/`: `index.html`, one page per tracked doc, the stage-2 report pages; skips `local/` and `local.example/` | `bin/render-md.sh`, `git ls-files` |
 | Help | `bin/help.sh` | Builds `html/` and opens it (menu option 7); renders a single file on request | `bin/build-html.sh` |
 | Markdown renderer | `bin/render-md.sh` | .md → single-file .html: headings + nav, lists, code, tables, link map to the other pages, back-link to the index, palette (auto = hour of the render) with the top-right CSS-only toggle, no JavaScript | python3 |
-| Tests | `bin/run-tests.sh` | regression suite T-01…T-34 (+ T-29b), read-only or temp-clone only | bash 3.2, `jq`, `git`, python3 |
+| Tests | `bin/run-tests.sh` | regression suite T-01…T-35 (+ T-29b), read-only or temp-clone only | bash 3.2, `jq`, `git`, python3 |
 | Release | `bin/release.sh` | phased, owner-gated release: --preflight / --propose / --execute | bash 3.2, `git`, `gh` |
 | Installer | `install.sh` | requirements check + local setup + quick tests; `--check` read-only | bash 3.2 |
 | Contributing | `CONTRIBUTING.md` | dev setup, the check contract, tests, releases, PR rules | — |
@@ -65,6 +65,7 @@ Four constraints drove every decision:
 | Runner | `bin/daily-run.sh` | Stage 1 → stage 2, one log, budget enforcement | `vibe`, API key, network |
 | Analyst prompt | `prompts/daily-agent.md` | Stage 2 instructions: triage, diff, ≤2 searches, notify-or-silent | the JSON, state, previous report |
 | Notifier | `bin/notify.sh` | One macOS notification | `osascript` |
+| Vibe skill | `.vibe/skills/improve-mac-health/SKILL.md` | The runbook menu option 4 loads: triage order, agent-vs-owner split, verification, which repo files to update | Vibe skill loader |
 | Spec | `docs/daily-agent.md` | Contract: checks, thresholds, severity, evolution, scheduling | — |
 | Requirements | `docs/requirements.md` | User stories, EARS, Gherkin | — |
 | Prior art | `docs/prior-art.md` | What was borrowed, what was rejected and why | — |

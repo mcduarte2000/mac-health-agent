@@ -463,10 +463,12 @@ Feature: Notifications
 a menu of everything the agent can do, so that I never have to remember a
 command.
 
-**Summary:** `run.command` is a bash 3.2 script with a fourteen-option menu:
+**Summary:** `run.command` is a bash 3.2 script with a seventeen-option menu in
+three sections — everyday, admin, developer:
 
 ```text
-status|fast|check|full|vibe|accept|notify|report|folder|config|checks|tests|install|theme|menu
+status|fast|report|vibe|accept|theme|folder|site|help|check|full|notify|install
+prune|tests|checks|config|release|menu
 ```
 
 It needs no `sudo` and no dependencies, refuses to open the menu without a TTY,
@@ -484,6 +486,7 @@ and passes the child's exit code through.
 | REQ-LCH-06 | Unwanted behaviour | IF a required script is missing or not executable, THEN THE launcher SHALL exit 3 with the `chmod +x` hint. |
 | REQ-LCH-07 | Ubiquitous | The menu options that produce a report (machine status, cached status, latest agent report) SHALL show the rendered HTML page in the browser when they finish — `html/latest.html` for the two status options, `html/agent-<date>.html` for the agent report — so the user reads the page, not the raw Markdown. |
 | REQ-LCH-08 | State-driven | WHILE no terminal is attached, or WHILE `MYMAC_NO_OPEN=1`, THE launcher SHALL print the page path instead of launching a browser. |
+| REQ-LCH-09 | Ubiquitous | The Vibe option SHALL sit in the everyday section, because Vibe is how a user acts on the report: the session SHALL receive the newest report as an `@`-mention and the project skill `.vibe/skills/improve-mac-health/` SHALL be named in the opening prompt, so the advice starts from measured facts and the repo runbook. |
 
 **Acceptance criteria (Gherkin)**
 
@@ -582,7 +585,7 @@ Feature: Single language
 **User story:** As the owner, I want one command that proves the agent still
 works after any change, so that a fix never silently regresses.
 
-**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-34):
+**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-35):
 syntax of every script, spec↔stage-1 drift, `docs/checks.md` freshness, launcher
 CLI contract, config precedence, gitignore coverage, secret scan, report
 artifacts, stage-1 JSON schema, and a fresh-clone end-to-end run in a temp copy,

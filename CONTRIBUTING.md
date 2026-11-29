@@ -39,12 +39,13 @@ bin/
   retention.sh       GFS rotation of reports/ and html/: daily/weekly/monthly + every year
   theme.sh           re-renders latest.html with a forced theme (light|dark|auto)
   list-checks.sh     regenerates docs/checks.md from the spec + cross-checks IDs
-  run-tests.sh       regression suite T-01…T-34 + T-29b (docs/tests.md)
+  run-tests.sh       regression suite T-01…T-35 + T-29b (docs/tests.md)
   release.sh         phased release: --preflight / --propose / --execute (owner-gated)
   notify.sh          one macOS notification
   lib-config.sh      config loader: env var > config.json > default
   effective-config.sh  print the resolved configuration
 prompts/daily-agent.md  the stage-2 prompt (the agent's contract)
+.vibe/skills/improve-mac-health/SKILL.md  the skill menu option 4 hands to Vibe
 docs/
   daily-agent.md     the spec: architecture, §5 check tables, thresholds, changelog §14
   checks.md          GENERATED from the spec by bin/list-checks.sh — never edit by hand

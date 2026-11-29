@@ -5,6 +5,7 @@
 #   ./run.command status    # security, backup, performance + health score (~20 s)
 #   ./run.command fast      # same report from the last JSON, nothing is measured
 #   ./run.command report    # newest agent report, runs nothing
+#   ./run.command vibe      # Vibe session: the fresh report + the improve-mac-health skill
 #   ./run.command accept    # record a risk as accepted (state/accepted-risks.txt)
 #   ./run.command theme     # palette for every page: l (light) / d (dark) / a (auto)
 #   ./run.command folder    # open reports/ (the .md and .json) in Finder
@@ -131,32 +132,52 @@ run_full() {
   return "$rc"
 }
 
-run_vibe() {
-  local md rc
+run_vibe() {               # $1 = "open" → show the page before the session too
+  local md rc skill
   require "$BIN/status-report.sh" || return 3
   if ! command -v vibe >/dev/null 2>&1; then
     echo "ERROR: vibe is not on PATH." >&2
     return 3
   fi
 
-  echo "▶ Vibe in this folder, primed with the current state"
-  echo "  building the report first (read-only, ~20 s), then opening the session."
+  echo "▶ Improving this Mac with Vibe"
+  echo "  the report is rebuilt first (read-only, ~20 s), then Vibe opens here holding"
+  echo "  two things: the report and the improve-mac-health skill."
   echo "  /exit or Ctrl+D comes back to this menu."
   hr
-  md=$("$BIN/status-report.sh" --quiet) || true
+  # MYMAC_VIBE_NO_REFRESH=1 reuses the last run's JSON (tests and quick replays)
+  if [ "${MYMAC_VIBE_NO_REFRESH:-0}" = 1 ]; then
+    md=$("$BIN/status-report.sh" --quiet --no-refresh) || true
+  else
+    md=$("$BIN/status-report.sh" --quiet) || true
+  fi
   md=${md%% *}
   if [ -z "$md" ] || [ ! -f "$md" ]; then
     echo "ERROR: could not generate the status report." >&2
     return 3
   fi
   echo "  state: $md"
+  skill=".vibe/skills/improve-mac-health/SKILL.md"
+  if [ -f "$skill" ]; then
+    echo "  skill: $skill"
+  else
+    echo "  skill: missing — the session will work from the report alone."
+    skill=""
+  fi
+  [ "${1:-}" = open ] && open_page html/latest.html
   echo
 
-  # --workdir pins the session to this repo; --trust skips the per-folder trust prompt
-  # for this run only. The report path is relative and space-free, so the @-mention
-  # parses as one token even though the repo path contains a space.
-  vibe --workdir "$PWD" --trust \
-    "Current state of this machine is in @$md. Read it and tell me: what is priority this week, what can I close in 10 minutes, and what needs sudo from me. Change nothing without asking."
+  # --workdir pins the session to this repo (its .vibe/skills/ is where the skill
+  # lives); --trust skips the per-folder trust prompt for this run only. The report
+  # path is relative and space-free, so the @-mention parses as one token even
+  # though the repo path contains a space.
+  if [ -n "$skill" ]; then
+    vibe --workdir "$PWD" --trust \
+      "Current state of this machine is in @$md. Load the improve-mac-health skill ($skill) and follow it: read the report, give me a short ordered plan — what you can do now, what needs sudo from me, what to leave alone — then do the safe unprivileged parts with me. Change nothing without asking."
+  else
+    vibe --workdir "$PWD" --trust \
+      "Current state of this machine is in @$md. Read it and tell me: what is priority this week, what can I close in 10 minutes, and what needs sudo from me. Change nothing without asking."
+  fi
   rc=$?
   hr
   echo "  Vibe exited ($rc)."
@@ -337,23 +358,23 @@ main_menu() {
     echo "   1) Machine status — checks, then the report opens in your browser (~20 s)"
     echo "   2) Same report from the last run, opens in your browser (instant)"
     echo "   3) Latest agent report, opens in your browser (instant)"
-    echo "   4) Accept a risk (recorded, leaves the action list)"
-    echo "   5) Report theme: light / dark / auto"
-    echo "   6) Open the HTML index — one page linking every report and doc"
-    echo "   7) Help — read the README: install, menu, configuration, retention"
+    echo "   4) Fix this Mac with Vibe — report + the improve-mac-health skill"
+    echo "   5) Accept a risk (recorded, leaves the action list)"
+    echo "   6) Report theme: light / dark / auto"
+    echo "   7) Open the HTML index — one page linking every report and doc"
+    echo "   8) Help — read the README: install, menu, configuration, retention"
     echo
     echo "  ADMIN — machine maintenance"
-    echo "   8) Raw health checks, every check printed (~20 s)"
-    echo "   9) Full daily run — checks + Vibe analysis (~15 min, token-bounded)"
-    echo "  10) Test notification"
-    echo "  11) Requirements check / first-run setup (install.sh)"
-    echo "  12) Prune old reports now (GFS: daily/weekly/monthly, yearly kept forever)"
+    echo "   9) Raw health checks, every check printed (~20 s)"
+    echo "  10) Full daily run — checks + Vibe analysis (~15 min, token-bounded)"
+    echo "  11) Test notification"
+    echo "  12) Requirements check / first-run setup (install.sh)"
+    echo "  13) Prune old reports now (GFS: daily/weekly/monthly, yearly kept forever)"
     echo
     echo "  DEVELOPER — working on the agent itself"
-    echo "  13) Regression tests (read-only / temp clones, ~30 s)"
-    echo "  14) Regenerate docs/checks.md from the spec"
-    echo "  15) Effective configuration (env > config.json > defaults)"
-    echo "  16) Open Vibe here, primed with the status report"
+    echo "  14) Regression tests (read-only / temp clones, ~30 s)"
+    echo "  15) Regenerate docs/checks.md from the spec"
+    echo "  16) Effective configuration (env > config.json > defaults)"
     echo "  17) Release preflight (read-only; --propose/--execute are owner actions)"
     echo "   q) Quit"
     hr
@@ -363,19 +384,19 @@ main_menu() {
       1) run_status open ;;
       2) run_fast open ;;
       3) run_report open ;;
-      4) run_accept ;;
-      5) printf '  theme (l=light, d=dark, a=auto) [auto]: '; read -r _t; run_theme "$_t" ;;
-      6) run_site ;;
-      7) run_help ;;
-      8) run_check ;;
-      9) run_full ;;
-      10) run_notify ;;
-      11) run_install ;;
-      12) run_prune ;;
-      13) run_tests ;;
-      14) run_checks ;;
-      15) run_config ;;
-      16) run_vibe ;;
+      4) run_vibe open ;;
+      5) run_accept ;;
+      6) printf '  theme (l=light, d=dark, a=auto) [auto]: '; read -r _t; run_theme "$_t" ;;
+      7) run_site ;;
+      8) run_help ;;
+      9) run_check ;;
+      10) run_full ;;
+      11) run_notify ;;
+      12) run_install ;;
+      13) run_prune ;;
+      14) run_tests ;;
+      15) run_checks ;;
+      16) run_config ;;
       17) run_release ;;
       q|Q|"") break ;;
       *) echo "  Invalid option." ;;
@@ -394,7 +415,7 @@ case "${1:-}" in
   fast)           shift; run_fast   "${1:-}"; exit $? ;;
   check)          run_check;  exit $? ;;
   full)           run_full;   exit $? ;;
-  vibe)           run_vibe;   exit $? ;;
+  vibe)           shift; run_vibe "${1:-}"; exit $? ;;
   accept)         run_accept; exit $? ;;
   notify)         run_notify; exit $? ;;
   report)         shift; run_report "${1:-}"; exit 0 ;;

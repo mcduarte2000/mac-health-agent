@@ -619,6 +619,29 @@ if [ "$counts" = 4 ] && [ "$cells" = 3 ] && [ "$cells2" = 3 ] && [ "$kept" = 1 ]
   ok "$t"
 else bad "$t" "rows=$counts render-md=$cells report-html=$cells2 pipes-kept=$kept"; fi
 
+# T-35 the Vibe option is a user option, and the session gets the report + the skill
+t="T-35 Vibe session receives the report and the improve-mac-health skill"
+sk=".vibe/skills/improve-mac-health/SKILL.md"
+fname=$(sed -n 's/^name: *//p' "$sk" 2>/dev/null | head -1)
+fdesc=$(sed -n 's/^description: *//p' "$sk" 2>/dev/null | head -1)
+vb=$(mktemp -d -t vibestub) || exit 64
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" > "%s/args"\n' "$vb" >"$vb/vibe"
+chmod +x "$vb/vibe"
+PATH="$vb:$PATH" MYMAC_VIBE_NO_REFRESH=1 MYMAC_NO_OPEN=1 ./run.command vibe >/dev/null 2>&1
+args=$(cat "$vb/args" 2>/dev/null)
+rm -rf "$vb"
+vibe_menu=$(sed -n '/EVERYDAY/,/ADMIN/p' run.command | grep -c 'run_vibe\|Vibe —')
+ok35=1
+[ "$fname" = "improve-mac-health" ] || ok35=0
+[ -n "$fdesc" ] && [ "${#fdesc}" -le 1024 ] || ok35=0
+printf '%s' "$args" | grep -q '@reports/.*\.md' || ok35=0
+printf '%s' "$args" | grep -q 'improve-mac-health' || ok35=0
+printf '%s' "$args" | grep -q -- '--trust' || ok35=0
+[ "$vibe_menu" -ge 1 ] || ok35=0
+if [ "$ok35" = 1 ]; then
+  ok "$t"
+else bad "$t" "name='$fname' desc-len=${#fdesc} menu=$vibe_menu args='$(printf '%s' "$args" | cut -c1-90)'"; fi
+
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then
   t="T-11 fresh clone: daily-check + status-report + --accept all work"
