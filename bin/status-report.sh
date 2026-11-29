@@ -89,11 +89,19 @@ REPORT_ID="RPT-$(date +%Y%m%d-%H%M)-$(git rev-parse --short HEAD 2>/dev/null || 
 GEN_ISO=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
 build_report_json() {   # $1 = checks json, $2 = out path
-  local hw model_name model_id chip cores_line gpu mem_bytes disk_gb arch serial uuid mkey
+  local hw model_name model_id board device_url chip cores_line gpu mem_bytes disk_gb arch
+  local serial uuid mkey
   hw=$(system_profiler SPHardwareDataType 2>/dev/null)
   model_name=$(printf '%s\n' "$hw" | awk -F': *' '/Model Name/{print $2; exit}')
   model_id=$(printf '%s\n' "$hw" | awk -F': *' '/Model Identifier/{print $2; exit}')
   chip=$(printf '%s\n' "$hw" | awk -F': *' '/^ *Chip/{print $2; exit}')
+  # Platform code (board) and the public device database page for this model. The
+  # link is built from the model identifier, so it follows the machine it runs on.
+  board=$(board_code)
+  device_url=""
+  if [ -n "$model_id" ]; then
+    device_url="https://appledb.dev/device/$model_id.html?filter=release"
+  fi
   cores_line=$(printf '%s\n' "$hw" | awk -F': *' '/Total Number of Cores/{print $2; exit}')
   gpu=$(system_profiler SPDisplaysDataType 2>/dev/null | awk -F': *' '/Total Number of Cores/{gsub(/[^0-9]/,"",$2); print $2; exit}')
   mem_bytes=$(sysctl -n hw.memsize 2>/dev/null)
@@ -114,6 +122,7 @@ build_report_json() {   # $1 = checks json, $2 = out path
   jq -n --argjson checks "$(jq -c '.checks' "$1")" \
     --arg report_id "$REPORT_ID" --arg gen "$GEN_ISO" --arg schema "$SCHEMA_VERSION" --arg collector "$COLLECTOR" \
     --arg model_name "$model_name" --arg model_id "$model_id" --arg chip "$chip" \
+    --arg board "$board" --arg device_url "$device_url" \
     --argjson p "${p_cores:-0}" --argjson e "${e_cores:-0}" --argjson gpu "${gpu:-0}" \
     --argjson mem_gib "$(( (mem_bytes + 1073741823) / 1073741824 ))" \
     --argjson storage_gb "${disk_gb:-0}" --arg arch "$arch" --arg mkey "$mkey" \
@@ -131,6 +140,7 @@ build_report_json() {   # $1 = checks json, $2 = out path
       report_id: $report_id, generated_at: $gen, schema_version: $schema, collector_version: $collector,
       machine: {
         machine_name: $user, machine_key: $mkey, model_name: $model_name, model_identifier: $model_id,
+        board: $board, device_url: $device_url,
         soc: $chip, cores: {p: $p, e: $e, gpu: $gpu}, memory_gib: $mem_gib, storage_gb: $storage_gb, arch: $arch
       },
       os: {version: $os_ver, build: $os_build, kernel: $kernel},
@@ -340,6 +350,9 @@ actions() {
      ["report","schema_version",.schema_version], ["report","collector_version",.collector_version],
      ["machine","machine_name",.machine.machine_name], ["machine","machine_key",.machine.machine_key],
      ["machine","model",.machine.model_name + " (" + .machine.model_identifier + ")"],
+     ["machine","board",(if (.machine.board // "") == "" then "unknown (ioreg unreadable)" else .machine.board end)],
+     ["machine","device",(if (.machine.device_url // "") == "" then "unknown"
+                           else "[AppleDB — " + .machine.model_identifier + " ↗](" + .machine.device_url + ") — specs and the software it is offered" end)],
      ["machine","soc",.machine.soc],
      ["machine","cores",("\(.machine.cores.p)p+\(.machine.cores.e)e, gpu \(.machine.cores.gpu)")],
      ["machine","memory_gib",(.machine.memory_gib | tostring)], ["machine","storage_gb",(.machine.storage_gb | tostring)],

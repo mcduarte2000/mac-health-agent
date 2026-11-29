@@ -131,6 +131,9 @@ refreshed by every `daily-run.sh`), `reports/report-<stamp>.json` +
 `reports/latest.json` (machine-basis record the next AI run reads — schema keys:
 `report_id` · `generated_at` · `schema_version` · `collector_version` ·
 `machine` · `os` · `posture` · `patch` · `result` · `pii(redacted)` · `checks`),
+where `machine` carries `model_identifier` (MacBookPro17,1), `board` (platform
+code from `board_code()` in `bin/lib-config.sh`, shared with `VUL-01`) and
+`device_url` (the AppleDB page built from the model identifier),
 `reports/YYYY-MM-DD.md` (stage 2 report), `logs/*.log`, `state/daily-agent.json`
 (dedupe memory, disposable), `state/accepted-risks.txt` (`ID  # reason —
 accepted <date>`).

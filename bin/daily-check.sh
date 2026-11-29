@@ -429,12 +429,9 @@ fi
 # VUL-01 start
 SOFA_URL="${MYMAC_SOFA_URL:-$(cfg '.sofa.url' 'https://sofafeed.macadmins.io/v2/macos_data_feed.json')}"
 SOFA_TIMEOUT="$(cfg '.sofa.timeoutSec' 12)"
-# MYMAC_PLATFORM_CODE is a test seam; otherwise read it from IOPlatformExpertDevice.
+# MYMAC_PLATFORM_CODE is a test seam; otherwise ask the shared helper.
 vul_platform="${MYMAC_PLATFORM_CODE-}"
-if [ -z "${MYMAC_PLATFORM_CODE+set}" ]; then
-  vul_platform=$(ioreg -rd2 -c IOPlatformExpertDevice 2>/dev/null \
-    | sed -n 's/^+-o \([A-Za-z][0-9A-Za-z]*AP\) .*/\1/p' | head -1)
-fi
+if [ -z "${MYMAC_PLATFORM_CODE+set}" ]; then vul_platform=$(board_code); fi
 if have curl && have jq; then
   inst_v=$(sw_vers -productVersion)
   inst_b=$(sw_vers -buildVersion)

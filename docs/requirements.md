@@ -256,6 +256,7 @@ regenerates them after stage 1, so the latest status always has the same path.
 | REQ-RPT-11 | Optional feature | WHERE `config.json` sets `report.formats` to a list not containing `html`, THE report SHALL NOT write the HTML file. |
 | REQ-RPT-12 | Ubiquitous | The report SHALL also write `reports/report-<stamp>.json` and the alias `reports/latest.json`: a machine-basis record (report_id, generated_at, schema_version, collector_version, machine, os, posture, patch, result, redacted pii, and the full checks array) that the next AI run reads. |
 | REQ-RPT-13 | Unwanted behaviour | The report JSON and the reports SHALL NOT contain the raw serial or hardware UUID; the machine SHALL be identified only by `machine_key` = sha256(serial+UUID). |
+| REQ-RPT-30 | Ubiquitous | The machine basis SHALL name the hardware: the marketing model with its identifier, the board (platform code from `board_code()`), and a link to the public device database page for this model (`https://appledb.dev/device/<model>.html?filter=release`), built from the identifier so it follows the machine it runs on. Both the report JSON (`machine.board`, `machine.device_url`) and the md and html basis SHALL carry them. |
 | REQ-RPT-14 | Ubiquitous | Report tables (md and html) SHALL carry status icons: ✓ green for pass, ⚠ yellow for warn, ✖ red for fail, ? for unverified, ℹ for info; the HTML SHALL render the machine basis as a header card above the sections. |
 | REQ-RPT-15 | Unwanted behaviour | WHERE a check's status is pass, THE report's Fix by cell SHALL be `—` (nothing to fix). |
 | REQ-RPT-16 | Ubiquitous | Every spec row and the report tables SHALL carry a **Why** (why the check matters) and **Links** — a how-to and a verifiable source URL; the HTML SHALL render them as anchors. |
@@ -338,6 +339,13 @@ Feature: Status report
     Given the page is rendered at 03:00
     Then the palette is dark
     And rendering the same page at 12:00 gives light
+
+  Scenario: The basis says which Mac this is
+    When bin/status-report.sh writes the report
+    Then the machine basis names the model and its identifier
+    And it names the board (platform code)
+    And it links the AppleDB page for that identifier
+    And the report JSON carries the same board and link
 
   Scenario: The report is one click from its documentation
     When bin/status-report.sh writes reports/latest.html

@@ -1087,12 +1087,9 @@ else
     curl() { cat "$FEED"; }
     emit() { printf '%s %s|%s|%s|%s\n' "$1" "$2" "$3" "$4" "$5"; }
     unverified() { printf '%s unverified|%s|%s\n' "$1" "$2" "$3"; }
-    if [ "$PLAT" = "-" ]; then
-      unset MYMAC_PLATFORM_CODE
-      ioreg() { printf '+-o K777AP  <class IOPlatformExpertDevice, id 0x100000236>\n'; }
-    else
-      MYMAC_PLATFORM_CODE="$PLAT"
-    fi
+    # "-" means the seam is unset and the block must fall back to board_code().
+    board_code() { if [ "$PLAT" = "-" ]; then printf 'K777AP\n'; else printf '%s\n' "$PLAT"; fi; }
+    if [ "$PLAT" = "-" ]; then unset MYMAC_PLATFORM_CODE; else MYMAC_PLATFORM_CODE="$PLAT"; fi
     eval "$vul"
   )
   f1="$dv46/feed.1.json"; f0="$dv46/feed.0.json"
@@ -1128,6 +1125,54 @@ if [ "${spec:-0}" -ge 1 ] && [ "${reqs:-0}" -ge 1 ] && [ "${stale:-1}" = 0 ]; th
   ok "$t"
 else
   bad "$t" "spec mentions platform code $spec time(s), requirements $reqs; stale 'build differs' claims: ${stale:-?} (want 0)"
+fi
+
+# T-48 board_code is the one place that reads this Mac's platform code. It is a
+# model-family identifier (shared by every unit of this model), and it must come
+# back empty rather than invented when ioreg cannot answer.
+t="T-48 board_code reads the platform code from ioreg, empty when unreadable"
+bc=$(sed -n '/^board_code() {/,/^}/p' bin/lib-config.sh)
+if [ -z "$bc" ]; then
+  bad "$t" "board_code not found in bin/lib-config.sh"
+else
+  got=$( ( eval "$bc"
+            ioreg() { printf '+-o J999AP  <class IOPlatformExpertDevice, id 0x100000236, registered>\n'; }
+            board_code ) )
+  none=$( ( eval "$bc"
+             ioreg() { printf 'no platform node here\n'; }
+             board_code ) )
+  real=$( ( eval "$bc"; board_code ) )
+  if [ "$got" = "J999AP" ] && [ -z "$none" ] && \
+     printf '%s' "$real" | grep -qE '^[A-Za-z][0-9A-Za-z]*AP$'; then
+    ok "$t"
+  else
+    bad "$t" "parsed='$got' (want J999AP), unreadable='$none' (want empty), this machine='$real'"
+  fi
+fi
+
+# T-49 the report names the model AND the board, and links the public device
+# database page built from the model identifier — the page that also lists the
+# software Apple still offers this model. Values come from the machine; the tests
+# only assert the shape, so they hold on any Mac.
+t="T-49 report carries model, board and the AppleDB device link"
+bin/status-report.sh --no-refresh --quiet >/dev/null 2>&1
+rj=reports/latest.json; rm=reports/latest.md; rh=html/latest.html
+if [ -f "$rj" ] && [ -f "$rm" ]; then
+  okw=1
+  jq -e '(.machine.model_identifier | test("^[A-Za-z]+[0-9]+,[0-9]+$"))
+         and (.machine.board | test("^[A-Za-z][0-9A-Za-z]*AP$"))
+         and (.machine.device_url | test("^https://appledb\\.dev/device/.+\\.html\\?filter=release$"))
+         and (. as $m | $m.machine.device_url | test($m.machine.model_identifier))' "$rj" >/dev/null 2>&1 || okw=0
+  grep -q '| machine | board |' "$rm" || okw=0
+  grep -qE '^\| machine \| device \| \[AppleDB — [^]]+ ↗\]\(https://appledb\.dev/device/' "$rm" || okw=0
+  if [ -f "$rh" ]; then grep -q 'href="https://appledb.dev/device/' "$rh" || okw=0; fi
+  if [ "$okw" = 1 ]; then
+    ok "$t"
+  else
+    bad "$t" "JSON machine.board/device_url missing or malformed, or the basis table lost the board/device rows"
+  fi
+else
+  bad "$t" "bin/status-report.sh --no-refresh did not produce $rj and $rm"
 fi
 
 echo

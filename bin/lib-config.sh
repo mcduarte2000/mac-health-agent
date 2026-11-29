@@ -53,3 +53,13 @@ cfg_valid() {
     return 0
   fi
 }
+
+# board_code — this Mac's platform code (J293AP, K114cAP, VMA2MACOSAP…): the
+# identifier Apple's asset catalog and the SOFA feed use to scope a build, and the
+# supported software, to a hardware family. Shared by every unit of the model —
+# not a serial, not a UUID. Prints nothing when it cannot be read, and callers
+# must treat that as unknown rather than guess.
+board_code() {
+  ioreg -rd2 -c IOPlatformExpertDevice 2>/dev/null \
+    | sed -n 's/^+-o \([A-Za-z][0-9A-Za-z]*AP\) .*/\1/p' | head -1
+}
