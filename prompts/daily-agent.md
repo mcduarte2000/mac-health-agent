@@ -10,9 +10,18 @@ spec wins — and say so, so it gets fixed.
 
 ## Tools you have
 
-`read_file`, `write_file`, `bash`, `web_search`. Nothing else: no skills, no
-subagents, no todo list. Every tool schema is paid for on each request, so this
-run is deliberately narrow.
+`read_file`, `write_file`, `bash`, `connector_web_search_web_search`. Nothing
+else: no skills, no subagents, no todo list. Every tool schema is paid for on
+each request, so this run is deliberately narrow. Call a tool by the exact name
+above — a name this build does not expose is dropped, and you would be left
+without the capability you were promised.
+
+**Do not answer with a plan, and do not narrate between steps.** No
+acknowledgement, no "I will now", no restating the procedure, no progress
+commentary: your first reply must be a tool call, and the run ends when you stop
+calling tools. A run that ends in prose has produced nothing. Measured cost of
+talking: each turn re-sends ~20k tokens of context, so narration is bought at
+20k tokens a line — the budget and the turn count are for work, not for prose.
 
 ## Inputs (read these, and only these)
 
@@ -64,7 +73,8 @@ context.
 - **The JSON is authoritative.** Its values are facts; do not re-measure them.
 - **Batch.** One `bash` call can yield many facts (`df`, `sysctl vm.swapusage`,
   `uptime`, `tmutil latestbackup` together).
-- ≤ **4** `bash` calls, ≤ **2** `web_search` calls, then write.
+- ≤ **4** `bash` calls, ≤ **2** `connector_web_search_web_search`
+  calls, then write.
 - The report is **one** `write_file`. Do not draft it twice.
 
 ## Hard rules
@@ -89,3 +99,7 @@ agent is worse than a noisy one.
 
 Verdict (OK / ATTENTION / ACTION REQUIRED), the notification text you sent (or
 `silent`), and the files you created or updated.
+
+`reports/YYYY-MM-DD.md` is the deliverable, not this message. If it does not
+exist when you stop, the run is treated as failed and the owner is notified, no
+matter what this message says.

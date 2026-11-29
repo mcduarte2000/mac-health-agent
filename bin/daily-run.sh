@@ -22,8 +22,10 @@
 #                         Tool schemas are sent on every request, so a short list is a
 #                         direct input-token saving; it also keeps skills, subagents,
 #                         cron and ask-user-question out of an unattended run.
-#   MYMAC_AGENT_MAX_TURNS   default 12
-#   MYMAC_AGENT_MAX_TOKENS  cumulative budget for the whole run, default 60000
+#   MYMAC_AGENT_MAX_TURNS   default 15
+#   MYMAC_AGENT_MAX_TOKENS  cumulative budget for the whole run, default 400000.
+#                         Measured: ~20k tokens per request (context + tool schemas
+#                         are resent every turn), so 60k died at the second turn
 #   MYMAC_VIBE_ARGS         full override of the stage-2 arguments
 #   MYMAC_SKIP_AGENT=1      same as --no-agent
 #
@@ -46,8 +48,8 @@ skip_agent=0
 AGENT_MODEL="${MYMAC_AGENT_MODEL:-$(cfg '.agent.model' 'mistral-medium-3.5')}"
 AGENT_THINKING="${MYMAC_AGENT_THINKING:-$(cfg '.agent.thinking' 'off')}"
 AGENT_TOOLS_DEFAULT="$(cfg '.agent.tools | join(" ")' 'read_file write_file bash connector_web_search_web_search')"
-AGENT_MAX_TURNS="${MYMAC_AGENT_MAX_TURNS:-$(cfg '.agent.maxTurns' 12)}"
-AGENT_MAX_TOKENS="${MYMAC_AGENT_MAX_TOKENS:-$(cfg '.agent.maxTokens' 60000)}"
+AGENT_MAX_TURNS="${MYMAC_AGENT_MAX_TURNS:-$(cfg '.agent.maxTurns' 15)}"
+AGENT_MAX_TOKENS="${MYMAC_AGENT_MAX_TOKENS:-$(cfg '.agent.maxTokens' 400000)}"
 AGENT_TIME_LIMIT="$(cfg '.agent.timeLimitSec' 900)"
 
 echo "=== run $(stamp) ===" >>"$LOG"
@@ -121,9 +123,27 @@ done
 args=(${MYMAC_VIBE_ARGS:-"${default_args[@]}"})
 echo "$(stamp) stage2 start model=$AGENT_MODEL thinking=$AGENT_THINKING config=$CFG_FILE" >>"$LOG"
 
+stage2_start=$(date +%s)
 vibe "${args[@]}" >>"$LOG" 2>&1
 rc2=$?
 echo "$(stamp) stage2 exit=$rc2" >>"$LOG"
+
+# Exit 0 is not proof of work. An agent that answers with a plan, or that calls a
+# tool this build does not have, exits 0 having written nothing — and a run that
+# silently produced no report is worse than one that failed, because the schedule
+# then considers the day covered. The contract is the file (§10).
+if [ "$rc2" -eq 0 ]; then
+  today_report="$ROOT/reports/$(date +%Y-%m-%d).md"
+  wrote=0
+  if [ -f "$today_report" ]; then
+    mtime=$(stat -f %m "$today_report" 2>/dev/null || echo 0)
+    [ "$mtime" -ge "$stage2_start" ] && wrote=1
+  fi
+  if [ "$wrote" -ne 1 ]; then
+    echo "$(stamp) stage2 exit 0 but wrote no report: $today_report" >>"$LOG"
+    rc2=2
+  fi
+fi
 
 if [ "$rc2" -ne 0 ]; then
   # Budget exhausted or the run broke. One message, not a stream.

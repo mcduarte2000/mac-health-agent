@@ -862,6 +862,31 @@ else
   bad "$t" "thinking='$dr_th'/'$cfg_th' tools='$(printf '%s' "$tools" | tr '\n' ' ')'"
 fi
 
+# T-42 a stage-2 budget that can actually finish, and an artefact that must exist.
+# Measured 2026-11-29: ~20k tokens are re-sent per turn, so tokens/turns is the
+# real per-turn allowance — 60k over 12 turns died at the second request.
+t="T-42 stage-2 budget funds the turns, and an empty run is a failure"
+o=1
+_cfg_turns=$(jq -r '.agent.maxTurns // 0' config.example.json 2>/dev/null)
+_cfg_tokens=$(jq -r '.agent.maxTokens // 0' config.example.json 2>/dev/null)
+_dr_turns=$(grep -o "agent.maxTurns' [0-9]*" bin/daily-run.sh | awk '{print $2}' | head -1)
+_dr_tokens=$(grep -o "agent.maxTokens' [0-9]*" bin/daily-run.sh | awk '{print $2}' | head -1)
+[ -n "$_cfg_turns" ] && [ -n "$_cfg_tokens" ] || o=0
+[ "$_cfg_turns" = "$_dr_turns" ] || o=0
+[ "$_cfg_tokens" = "$_dr_tokens" ] || o=0
+# at least 20k tokens per allowed turn, or the run cannot use the turns it is given
+if [ "$_cfg_turns" -gt 0 ] && [ $(( _cfg_tokens / _cfg_turns )) -ge 20000 ]; then :; else o=0; fi
+# exit 0 with no report is a failure, not a green day
+grep -q 'wrote no report' bin/daily-run.sh || o=0
+grep -q 'reports/$(date +%Y-%m-%d).md' bin/daily-run.sh || o=0
+# and the prompt must price narration, since each turn costs ~20k
+grep -q 'do not narrate between steps' prompts/daily-agent.md || o=0
+if [ "$o" = 1 ]; then
+  ok "$t"
+else
+  bad "$t" "turns=$_cfg_turns/$_dr_turns tokens=$_cfg_tokens/$_dr_tokens"
+fi
+
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then
   t="T-11 fresh clone: daily-check + status-report + --accept all work"

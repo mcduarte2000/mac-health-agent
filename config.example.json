@@ -40,9 +40,10 @@
       "connector_web_search_web_search"
     ],
     "_comment_tools": "Tool allowlist passed as repeated --enabled-tools flags. Fewer tool schemas in the prompt means fewer input tokens on every request. Names must be ones this Vibe build exposes: web_search was silently dropped (it is connector_web_search_web_search here), so the agent believed it could search and could not.",
-    "maxTurns": 12,
-    "_comment_maxTurns": "Hard stop on agent turns; the first attempt died at the limit while still triaging.",
-    "maxTokens": 60000,
+    "maxTurns": 15,
+    "_comment_maxTurns": "Hard stop on agent turns. Measured 2026-11-29: a real run needs ~12 turns and stops mid-step at 10.",
+    "maxTokens": 400000,
+    "_comment_maxTokens": "Cumulative input+output tokens. Measured on a real run: 213,737 input over 10 turns — about 20k per request, because every turn re-sends the project context and the tool schemas. A 60,000 default stopped every run at the second turn.",
     "timeLimitSec": 900,
     "skipAgent": false,
     "_comment_skipAgent": "true runs stage 1 only, like --no-agent / MYMAC_SKIP_AGENT=1."

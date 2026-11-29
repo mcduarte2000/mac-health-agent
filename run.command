@@ -27,7 +27,7 @@
 # machine and write under reports/ and logs/. `accept` writes one line of state. `vibe`
 # opens an interactive session in this folder (trusted for this invocation) seeded with
 # the fresh report. `full` is unattended: stage 2 spends network and tokens, bounded by
-# bin/daily-run.sh (12 turns, 60k tokens, 900 s, four tools). See docs/daily-agent.md §12.
+# bin/daily-run.sh (15 turns, 400k tokens, 900 s, four tools). See docs/daily-agent.md §12.
 #
 # bash 3.2 compatible on purpose — /bin/bash is 3.2.57 on macOS.
 
@@ -37,6 +37,10 @@ cd "$(dirname "$0")" || exit 1
 
 BIN="bin"
 LOG="logs/daily-run.log"
+
+# One config loader for the whole repo: the menu must print the values a run will
+# actually use (env > config.json > default), not its own copies of them.
+source "$BIN/lib-config.sh"
 
 hr() { printf '%s\n' "────────────────────────────────────────────────────────────"; }
 
@@ -165,18 +169,39 @@ run_full() {
   echo "▶ Stage 1 + stage 2 — bin/daily-run.sh"
   echo "  Stage 2 is the Vibe agent: network, API credits, up to ~15 min, no output on"
   echo "  screen — everything goes to $LOG and is shown at the end."
-  echo "  Budget: ${MYMAC_AGENT_MAX_TURNS:-12} turns · ${MYMAC_AGENT_MAX_TOKENS:-60000} tokens · model ${MYMAC_AGENT_MODEL:-default} · thinking ${MYMAC_AGENT_THINKING:-low}"
+  echo "  Budget: $(cfg '.agent.maxTurns' 15) turns · $(cfg '.agent.maxTokens' 400000) tokens · model $(cfg '.agent.model' 'mistral-medium-3.5') · thinking $(cfg '.agent.thinking' 'off')"
   hr
   "$BIN/daily-run.sh"
   rc=$?
   hr
-  explain_rc "$rc"
+  explain_full "$rc"
   if [ -f "$LOG" ]; then
     echo "  last lines of $LOG:"
     tail -n 12 "$LOG" | sed 's/^/    /'
   fi
   [ "$rc" -eq 0 ] && ask_schedule
   return "$rc"
+}
+
+# What a `full` exit code actually means: state/last-run.json is written by
+# bin/daily-run.sh and says whether the run completed, so the machine's health and
+# the agent's health are never confused again.
+explain_full() {
+  local st
+  st=$(jq -r '.status // "unknown"' state/last-run.json 2>/dev/null || echo unknown)
+  case "$1" in
+    0) echo "  → exit 0: checks green and the analysis finished." ;;
+    1) echo "  → exit 1: warnings (P2) in the checks — the analysis still ran." ;;
+    2)
+      if [ "$st" = "failed" ]; then
+        echo "  → exit 2: the analysis did NOT finish (see the log lines below)."
+        echo "    The checks themselves ran; this is the agent, not your Mac."
+      else
+        echo "  → exit 2: failures (P0/P1) in the checks, see above."
+      fi ;;
+    3) echo "  → exit 3: the checks themselves could not run." ;;
+    *) echo "  → exit $1." ;;
+  esac
 }
 
 run_vibe() {               # $1 = "open" → show the page before the session too

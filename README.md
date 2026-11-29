@@ -16,7 +16,7 @@ agent layer is optional and costs a bounded number of tokens.
               │         └─► html/         every page in one site: index, the report, the docs
               │
  stage 2  bin/daily-run.sh → vibe -p prompts/daily-agent.md
-              judgement · ≤2 searches · ≤4 bash calls · 12 turns · 60k tokens
+              judgement · ≤2 searches · ≤4 bash calls · 15 turns · 400k tokens
               └─► reports/YYYY-MM-DD.md · state/daily-agent.json · one notification
 ```
 
@@ -419,7 +419,7 @@ variable, so you can tune it without editing code:
 | `MYMAC_AGENT_THINKING` | `low` | reasoning tokens are the biggest lever on a bounded task |
 | `MYMAC_AGENT_TOOLS` | `read_file write_file bash web_search` | tool schemas are sent on every request; a short list is a direct input saving, and it keeps skills, subagents and interactive questions out of an unattended run |
 | `MYMAC_AGENT_MAX_TURNS` | `12` | a first attempt died at the turn limit while still triaging |
-| `MYMAC_AGENT_MAX_TOKENS` | `60000` | cumulative budget for the whole run |
+| `MYMAC_AGENT_MAX_TOKENS` | `400000` | cumulative budget for the whole run — ~20k tokens are re-sent per turn, measured |
 | `MYMAC_SKIP_AGENT` | unset | set to `1` for stage 1 only |
 
 The prompt itself is part of the budget: it names the three files to read, forbids exploring, caps research at two searches, and tells the model not to re-measure facts the JSON already holds — including the newest Apple release, which `VUL-01` takes from the [SOFA](https://github.com/macadmins/sofa) feed instead of a web search.

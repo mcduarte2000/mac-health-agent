@@ -373,7 +373,7 @@ something needs doing, so that the analysis is useful and cheap.
 
 **Summary:** `bin/daily-run.sh` runs stage 1, then `vibe --prompt-file
 prompts/daily-agent.md` headless with `--approval-policy auto-approve`, a pinned
-cheap model, `low` thinking, a four-tool allowlist, and hard budgets (12 turns,
+cheap model, `off` thinking, a four-tool allowlist, and hard budgets (15 turns,
 60 000 tokens, 900 s). Writes are confined to `reports/`, `state/`, `logs/` and
 at most one `local/maintenance-log.md` entry. Green days are silent.
 
@@ -382,7 +382,7 @@ at most one `local/maintenance-log.md` entry. Green days are silent.
 | ID | Type | Requirement |
 |---|---|---|
 | REQ-AGT-01 | Ubiquitous | The daily runner shall execute stage 1 and then stage 2, logging both exit codes to `logs/daily-run.log`. |
-| REQ-AGT-02 | Ubiquitous | Stage 2 shall run with `--max-turns 12`, `--max-tokens 60000` and `--time-limit 900`, each overridable by an environment variable. |
+| REQ-AGT-02 | Ubiquitous | Stage 2 shall run with `--max-turns 15`, `--max-tokens 400000` and `--time-limit 900`, each overridable by an environment variable. |
 | REQ-AGT-03 | Ubiquitous | Stage 2 shall run with `--thinking low`, `--model mistral-medium-3.5`, and `--enabled-tools` limited to `read_file`, `write_file`, `bash`, `web_search`. |
 | REQ-AGT-04 | Ubiquitous | Stage 2 shall write only to `reports/`, `state/`, `logs/` and at most one entry in `local/maintenance-log.md`. |
 | REQ-AGT-05 | Unwanted behaviour | IF stage 2 attempts `sudo` or changes system state, THEN THE prompt shall forbid it and the run shall treat it as a failure. |
@@ -403,7 +403,7 @@ Feature: Stage 2 bounded analysis
   Scenario: Budget in the invocation
     When the runner starts stage 2
     Then the vibe arguments include --model mistral-medium-3.5, --thinking low,
-      --max-turns 12, --max-tokens 60000, --time-limit 900 and four --enabled-tools flags
+      --max-turns 15, --max-tokens 400000, --time-limit 900 and four --enabled-tools flags
 
   Scenario: Stage 1 cannot run
     Given bin/daily-check.sh exits 3
@@ -585,7 +585,7 @@ Feature: Single language
 **User story:** As the owner, I want one command that proves the agent still
 works after any change, so that a fix never silently regresses.
 
-**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-41):
+**Summary:** `bin/run-tests.sh` runs the suite in `docs/tests.md` (T-01…T-42):
 syntax of every script, spec↔stage-1 drift, `docs/checks.md` freshness, launcher
 CLI contract, config precedence, gitignore coverage, secret scan, report
 artifacts, stage-1 JSON schema, and a fresh-clone end-to-end run in a temp copy,

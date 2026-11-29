@@ -566,8 +566,8 @@ single run needs no file edit:
 | `MYMAC_AGENT_MODEL` | `mistral-medium-3.5` (verified to resolve here) | the daily analysis must not inherit the interactive default — that is `mistral-large-4-0` since 2026-11-28; list aliases with `/model` inside a session |
 | `MYMAC_AGENT_THINKING` | `off` | reasoning tokens dominate a cheap run — and `mistral-medium-3.5` only accepts `off` or `high`: `low` is refused with HTTP 400 before any work starts, which broke every unattended run |
 | `MYMAC_AGENT_TOOLS` | `read_file write_file bash connector_web_search_web_search` | tool schemas are resent on every request, so the allowlist is a direct input-token saving — and it keeps skills, subagents, cron and `ask_user_question` out of an unattended run. A name the build does not expose is dropped with a warning, so the agent believed it had a search tool it did not have |
-| `MYMAC_AGENT_MAX_TURNS` | `12` | the first attempt died at the turn limit while still triaging |
-| `MYMAC_AGENT_MAX_TOKENS` | `60000` | cumulative run budget; exhaustion exits non-zero and the wrapper sends one P1 |
+| `MYMAC_AGENT_MAX_TURNS` | `15` | a real run reached step 6 of 6 at turn 10 and was cut off; narration costs a turn each time |
+| `MYMAC_AGENT_MAX_TOKENS` | `400000` | cumulative run budget; exhaustion exits non-zero and the wrapper sends one P1. Measured 2026-11-29 on a real run: 213,737 input tokens over 10 turns — every request re-sends the project context and the tool schemas, so ~20k per turn is the floor and a 60,000 budget stopped every run at the second request |
 
 The stage-2 prompt is part of the budget too: it names the three files to read,
 forbids exploration, and forbids re-measuring facts stage 1 just produced.
