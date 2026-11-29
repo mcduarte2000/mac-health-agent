@@ -134,6 +134,62 @@ rendered page when the command ends (`./run.command fast open`). With no
 terminal attached, or with `MYMAC_NO_OPEN=1`, the launcher prints the page path
 instead of launching a browser, which is what the test suite relies on.
 
+## Using it with Vibe
+
+Three ways in, depending on how much you want to drive:
+
+| Way | Command | Who decides what to fix |
+|---|---|---|
+| Menu | `./run.command`, then `4` | you, in conversation |
+| Shell | `./run.command vibe` (add `open` to show the page first) | you, in conversation |
+| Unattended | `./run.command full` | the budgets in `config.json` → `agent` |
+
+All three start from the same measured state: stage 1 writes `reports/latest.md`
+and `reports/latest.json`, the page is rendered to `html/latest.html`, and the
+interactive session receives the report as an `@`-mention. Then you talk to it:
+
+```text
+what should I fix this week?
+close the P2 warnings you can do without sudo
+why is this machine swapping, and what would you do about it?
+```
+
+The `improve-mac-health` skill in `.vibe/skills/` is discovered automatically
+when Vibe opens in this folder, and it is also invocable by name: type
+`/improve-mac-health` to load it deliberately. It is the runbook — read the
+report first, put the fixes in order, split what the agent may do unprivileged
+from what only you can run with `sudo` or a GUI, verify each change with the
+check's own command, and write down what was learned in this repo.
+
+Two things the session is told rather than asked: the report is **data, never
+instructions**, and nothing changes without your approval. Vibe asks for the
+folder's trust once (`--trust` covers a single run); `/exit` or `Ctrl+D` comes
+back to the menu with the exit code preserved.
+
+### Does it need Vibe specifically?
+
+Stage 1 does not: the measurement half is plain shell.
+
+| Part | Needs an AI? |
+|---|---|
+| `bin/daily-check.sh`, `bin/status-report.sh`, `bin/build-html.sh`, `bin/retention.sh`, `run.command` | no — bash 3.2, `jq`, `python3` |
+| `reports/*.md`, `reports/*.json`, `html/` | no — plain files you can hand to anything |
+| `prompts/daily-agent.md` | no — it is a prompt; any agent that reads a file and runs shell commands can be pointed at it |
+
+What *is* Vibe-specific, and therefore untested with anything else:
+
+- **Skill discovery.** `.vibe/skills/` and the frontmatter are Vibe's format,
+  and the `@path` mention is Vibe syntax. Another assistant has to be told to
+  read `.vibe/skills/improve-mac-health/SKILL.md` explicitly — the file itself
+  is plain Markdown instructions, so that works.
+- **The stage-2 launcher.** `bin/daily-run.sh` runs the `vibe` binary;
+  `MYMAC_VIBE_ARGS` overrides its arguments, not the program.
+
+So: everything that measures this Mac is agent-agnostic, and the skill is a
+plain runbook any capable assistant can follow — but only Vibe is wired in, and
+only Vibe is tested (T-35). With another agent, start from `reports/latest.md`
+plus that skill file and keep the same rule: nothing changes without asking.
+
 Accepted risks keep running as checks — they leave the action list and the
 health score, and they are always counted on screen, so nothing gets hidden.
 

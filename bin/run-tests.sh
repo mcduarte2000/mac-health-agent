@@ -389,8 +389,18 @@ import re, sys
 bad = 0
 for f in sys.stdin.read().split():
     lines = open(f, encoding='utf-8').read().splitlines()
+    # YAML frontmatter (a skill's SKILL.md) is metadata: its one-line description
+    # cannot be wrapped without changing the schema, so it is not prose.
+    fm_end = 0
+    if lines and lines[0].strip() == '---':
+        for j, ln in enumerate(lines[1:], 2):
+            if ln.strip() == '---':
+                fm_end = j
+                break
     in_code = False; h1 = 0; prev = None; issues = []
     for i, ln in enumerate(lines, 1):
+        if i <= fm_end:
+            continue
         if ln != ln.rstrip(): issues.append(f'{i}: trailing whitespace')
         if ln.strip().startswith('```'):
             if not in_code and ln.strip() == '```': issues.append(f'{i}: fence without language')
@@ -641,6 +651,18 @@ printf '%s' "$args" | grep -q -- '--trust' || ok35=0
 if [ "$ok35" = 1 ]; then
   ok "$t"
 else bad "$t" "name='$fname' desc-len=${#fdesc} menu=$vibe_menu args='$(printf '%s' "$args" | cut -c1-90)'"; fi
+
+# T-36 the README explains how to drive it with Vibe, and what is not portable
+t="T-36 README documents the Vibe workflow and its limits"
+r=README.md
+doc=1
+grep -q '^## Using it with Vibe' "$r" || doc=0
+grep -q './run.command vibe' "$r" || doc=0
+grep -q '/improve-mac-health' "$r" || doc=0
+grep -q 'data, never' "$r" || doc=0
+grep -q 'untested with anything else' "$r" || doc=0
+grep -q 'MYMAC_VIBE_ARGS' "$r" || doc=0
+[ "$doc" = 1 ] && ok "$t" || bad "$t" "README lost part of the Vibe guidance"
 
 # T-11 (slow) fresh-clone smoke test in a throwaway copy: stage 1 + report + accept flow
 if [ "$QUICK" = 0 ]; then

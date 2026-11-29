@@ -60,6 +60,8 @@ to `bin/`, `run.command`, `docs/daily-agent.md` §5 or `config.example.json`.
 
 | T-35 | The Vibe option is a user option and hands over both inputs | a stub `vibe` on `PATH` captures the argv of `./run.command vibe`: it must carry `--trust`, an `@reports/*.md` mention and the `improve-mac-health` skill; the skill's frontmatter name matches its directory with a description under 1024 chars, and the menu lists it above the ADMIN section |
 
+| T-36 | The README says how to drive it with Vibe, and what is not portable | `README.md` must keep the `## Using it with Vibe` section, `./run.command vibe`, the `/improve-mac-health` skill name, the "data, never instructions" rule, the "untested with anything else" honesty line and `MYMAC_VIBE_ARGS` — so the workflow cannot quietly disappear from the docs |
+
 ## Adding a test
 
 1. Add a row to the table above (ID, what it proves, how).

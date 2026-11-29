@@ -39,7 +39,7 @@ bin/
   retention.sh       GFS rotation of reports/ and html/: daily/weekly/monthly + every year
   theme.sh           re-renders latest.html with a forced theme (light|dark|auto)
   list-checks.sh     regenerates docs/checks.md from the spec + cross-checks IDs
-  run-tests.sh       regression suite T-01…T-35 + T-29b (docs/tests.md)
+  run-tests.sh       regression suite T-01…T-36 + T-29b (docs/tests.md)
   release.sh         phased release: --preflight / --propose / --execute (owner-gated)
   notify.sh          one macOS notification
   lib-config.sh      config loader: env var > config.json > default
