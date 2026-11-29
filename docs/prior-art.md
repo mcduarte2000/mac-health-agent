@@ -45,11 +45,20 @@ jq -r '.OSVersions[0].Latest | "\(.ProductVersion) \(.Build) \(.ReleaseDate)"' /
 sw_vers -buildVersion        # → 26B131
 ```
 
-Version **matches** the latest release, build **does not** — exactly the kind of
-thing a check must report as `verify`, not as pass. CVE data comes from the same
-call: `[.OSVersions[0].SecurityReleases[0].CVEs[] |
-select(.ActivelyExploited==true)] | length` → **8 CVEs, 1 actively exploited**
-for 27.2.1.
+Version **matches** the latest release, build **does not**. That reading was
+wrong (learned 2026-11-29): Apple ships one build per hardware family, so
+`.Latest.Build` is whichever asset posted last, not the build this Mac receives.
+`VUL-01` therefore scopes the comparison to this Mac's platform code through
+`SecurityReleases[].Builds[].SupportedDevices` — what the snippet above shows is
+two different families for one version, not drift. CVE data comes from the same
+call:
+
+```sh
+jq -r '[.OSVersions[0].SecurityReleases[0].CVEs[]
+        | select(.ActivelyExploited==true)] | length' /tmp/sofa.json
+```
+
+That returned **8 CVEs, 1 actively exploited** for 27.2.1.
 
 **Cost:** ~25 lines in `bin/daily-check.sh`, one row in `docs/daily-agent.md`
 §5, one §14 changelog line. One `curl` replaces most of stage 2's vulnerability

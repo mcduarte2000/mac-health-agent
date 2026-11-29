@@ -1044,29 +1044,38 @@ else
 fi
 
 
-# T-46 VUL-01 judges versions, not builds across Mac families. A same-version
-# /different-build result was a `warn` and read as a P0 pointing at a full OS
-# reinstall, because Apple ships one build per hardware family and SOFA's
-# Latest.Build is whichever posted last. The real block runs with stubbed
-# sw_vers/curl/cfg, so it is offline, deterministic and machine-agnostic.
-t="T-46 VUL-01 same version + other build is info, a newer version still fails"
+# T-46 VUL-01 scopes the build to THIS Mac's platform code. Apple ships one build
+# per Mac family for one version (27.2.1 exists as 26B131, 26B7131 and 26B8132 at
+# once), so SOFA's .Latest.Build — whichever posted last — is not the build a given
+# Mac receives. The old check compared against it and demanded a full OS reinstall
+# from a machine that System Settings correctly called up to date. The fixture feed
+# holds two releases of one major and three hardware families; the real block runs
+# with stubbed sw_vers/curl/cfg/ioreg, so it stays offline and machine-agnostic.
+t="T-46 VUL-01 scopes builds to the Mac's platform code"
 vul=$(extract_block bin/daily-check.sh '^# VUL-01 start' '^# VUL-01 end')
 if [ -z "$vul" ]; then
   bad "$t" "anchor broke: VUL-01 block not found in bin/daily-check.sh"
 else
   dv46=$(mktemp -d -t vul01) || exit 64
-  mkfeed46() {  # $1 version, $2 build, $3 = 1 when a CVE is exploited
-    jq -n --arg v "$1" --arg b "$2" --argjson x "$3" '
+  mkfeed46() {  # $1 = 1 when the newest release carries an exploited CVE
+    jq -n --argjson x "$1" '
       {OSVersions:[{OSVersion:"Golden Gate 99",
-        Latest:{ProductVersion:$v,Build:$b,ReleaseDate:"2026-11-09T00:00:00Z"},
-        SecurityReleases:[{ProductVersion:$v,Build:$b,CVEs:
-          ((if $x == 1 then [{ActivelyExploited:true}] else [] end)
-           + [{ActivelyExploited:false},{ActivelyExploited:false}])}]}]}' >"$dv46/$2.$3.json"
+        Latest:{ProductVersion:"9.9.9",Build:"99Z9999",ReleaseDate:"2026-11-09T00:00:00Z"},
+        SecurityReleases:[
+          {ProductVersion:"9.9.9",Build:"99Z9999",
+           Builds:[{Build:"99Z9999",SupportedDevices:["AAA1AP"]},
+                   {Build:"99Z8888",SupportedDevices:["BBB2AP"]},
+                   {Build:"99Z7777",SupportedDevices:["K777AP"]}],
+           CVEs:((if $x == 1 then {"CVE-9000-0001":{ActivelyExploited:true}} else {} end)
+                 + {"CVE-9000-0002":{}} + {"CVE-9000-0003":{}})},
+          {ProductVersion:"9.8.0",Build:"98Z0000",
+           Builds:[{Build:"98Z0000",SupportedDevices:["AAA1AP","BBB2AP"]}],
+           CVEs:{}}]}]}' >"$dv46/feed.$1.json"
   }
-  mkfeed46 9.9.9 99Z9999 1
-  mkfeed46 9.9.9 99Z9999 0
-  run_vul46() (   # $1 installed version, $2 installed build, $3 feed file
-    IV="$1"; IB="$2"; FEED="$3"
+  mkfeed46 1
+  mkfeed46 0
+  run_vul46() (   # $1 installed version, $2 installed build, $3 platform code ("-" = read ioreg), $4 feed
+    IV="$1"; IB="$2"; PLAT="$3"; FEED="$4"
     have() { return 0; }
     cfg() { printf '%s\n' "$2"; }
     sw_vers() {
@@ -1078,23 +1087,47 @@ else
     curl() { cat "$FEED"; }
     emit() { printf '%s %s|%s|%s|%s\n' "$1" "$2" "$3" "$4" "$5"; }
     unverified() { printf '%s unverified|%s|%s\n' "$1" "$2" "$3"; }
+    if [ "$PLAT" = "-" ]; then
+      unset MYMAC_PLATFORM_CODE
+      ioreg() { printf '+-o K777AP  <class IOPlatformExpertDevice, id 0x100000236>\n'; }
+    else
+      MYMAC_PLATFORM_CODE="$PLAT"
+    fi
     eval "$vul"
   )
-  r_same=$(run_vul46 9.9.9 99Z9999 "$dv46/99Z9999.1.json")
-  r_bldr=$(run_vul46 9.9.9 88A0001 "$dv46/99Z9999.1.json")
-  r_old=$(run_vul46 9.8.0 98A1000 "$dv46/99Z9999.1.json")
-  r_calm=$(run_vul46 9.8.0 98A1000 "$dv46/99Z9999.0.json")
-  s_same=${r_same%%|*}; s_bldr=${r_bldr%%|*}
-  s_old=${r_old%%|*}; s_calm=${r_calm%%|*}
-  case "$s_old" in *" fail") o=1 ;; *) o=0 ;; esac     # exploited CVE -> fail
-  case "$s_calm" in *" warn") c=1 ;; *) c=0 ;; esac    # plain drift -> warn
+  f1="$dv46/feed.1.json"; f0="$dv46/feed.0.json"
+  r_own=$(run_vul46 9.9.9 99Z9999 AAA1AP "$f1")      # our family's build -> pass
+  r_oth=$(run_vul46 9.9.9 99Z8888 BBB2AP "$f1")      # another family, its own build -> pass
+  r_mix=$(run_vul46 9.9.9 99Z8888 AAA1AP "$f1")      # same version, not our build -> info
+  r_ior=$(run_vul46 9.9.9 99Z7777 - "$f1")           # platform code parsed from ioreg -> pass
+  r_old=$(run_vul46 9.8.0 98Z0000 AAA1AP "$f1")      # behind, exploited CVE -> fail
+  r_cal=$(run_vul46 9.8.0 98Z0000 AAA1AP "$f0")      # behind, no exploited -> warn
+  r_non=$(run_vul46 9.8.0 97Z7777 AAA1AP "$f1")      # build unknown to the feed -> unverified
+  s_own=${r_own%%|*}; s_oth=${r_oth%%|*}; s_mix=${r_mix%%|*}
+  s_ior=${r_ior%%|*}; s_old=${r_old%%|*}; s_cal=${r_cal%%|*}; s_non=${r_non%%|*}
+  case "$r_old" in *"9.8.0's"*) o46=1 ;; *) o46=0 ;; esac   # names the release we are stuck on
   rm -rf "$dv46"
-  if [ "$s_same" = "VUL-01 pass" ] && [ "$s_bldr" = "VUL-01 info" ] && \
-     [ "$o" = 1 ] && [ "$c" = 1 ]; then
+  if [ "$s_own" = "VUL-01 pass" ] && [ "$s_oth" = "VUL-01 pass" ] && \
+     [ "$s_mix" = "VUL-01 info" ] && [ "$s_ior" = "VUL-01 pass" ] && \
+     [ "$s_old" = "VUL-01 fail" ] && [ "$s_cal" = "VUL-01 warn" ] && \
+     [ "$s_non" = "VUL-01 unverified" ] && [ "$o46" = 1 ]; then
     ok "$t"
   else
-    bad "$t" "match='$s_same' build-drift='$s_bldr' (want pass/info); newer-version: exploited=$o calm=$c (want 1/1); raw='$r_bldr'"
+    bad "$t" "own='$s_own' other-family='$s_oth' (want pass/pass), ioreg='$s_ior', mixed='$s_mix' (want info), behind: exploited='$s_old' calm='$s_cal' (want fail/warn), unknown='$s_non' (want unverified), names-old-release=$o46; raw='$r_oth'"
   fi
+fi
+
+# T-47 the VUL-01 contract cannot drift back to cross-family builds: the spec row
+# and the user story both have to say "scoped to this Mac's platform code", and
+# neither may advertise the old "same version, different build -> warn".
+t="T-47 VUL-01 spec + requirements state device-scoped builds"
+spec=$(grep -c "platform code" docs/daily-agent.md || true)
+reqs=$(grep -c "platform code" docs/requirements.md || true)
+stale=$(grep -c "build differs" docs/requirements.md docs/daily-agent.md 2>/dev/null | awk -F: '{s+=$2} END{print s+0}')
+if [ "${spec:-0}" -ge 1 ] && [ "${reqs:-0}" -ge 1 ] && [ "${stale:-1}" = 0 ]; then
+  ok "$t"
+else
+  bad "$t" "spec mentions platform code $spec time(s), requirements $reqs; stale 'build differs' claims: ${stale:-?} (want 0)"
 fi
 
 echo

@@ -150,21 +150,27 @@ Feature: Stage 1 health checks
 ## US-02 — Apple release currency as a measured fact (`VUL-01`)
 
 **User story:** As the owner, I want to know whether my macOS version *and
-build* are the newest Apple security release, so that build-level drift is
-caught without a web search.
+build* are the newest Apple ships **for this model of Mac**, so that real
+build-level drift is caught without a web search — and so that a build belonging
+to a different hardware family is never reported as something I am missing.
 
 **Summary:** one request to the SOFA feed
 (`sofafeed.macadmins.io/v2/macos_data_feed.json`) is compared against `sw_vers`,
 producing a deterministic `VUL-01` row with the CVE count and the
-actively-exploited count of the newest release. Offline degrades to
-`unverified`, never to a guess.
+actively-exploited count of the newest release. Apple ships a separate build per
+Mac family for one version, so the comparison is scoped to the platform code of
+*this* Mac: SOFA's `SecurityReleases[].Builds[]` maps each build to its
+`SupportedDevices`, and only the build carrying this Mac's code can be expected
+here. Offline degrades to `unverified`, never to a guess.
 
 **Requirements (EARS)**
 
 | ID | Type | Requirement |
 |---|---|---|
 | REQ-VUL-01 | Ubiquitous | The stage-1 script shall request the SOFA feed at most once per run with a timeout of 12 seconds. |
-| REQ-VUL-02 | Ubiquitous | The stage-1 script shall compare the installed `ProductVersion` and `Build` against the newest release for the installed major version. |
+| REQ-VUL-02 | Ubiquitous | The stage-1 script shall compare the installed `ProductVersion` and `Build` against the newest release for the installed major version, and shall compare the build only against the build SOFA scopes to this Mac's platform code. |
+| REQ-VUL-06 | Ubiquitous | The stage-1 script shall read this Mac's platform code from `ioreg -rd2 -c IOPlatformExpertDevice` (overridable with `MYMAC_PLATFORM_CODE`) and shall never treat a build scoped to another platform code as drift. |
+| REQ-VUL-07 | Unwanted behaviour | IF the installed build is not listed for this Mac's platform code in any release of the installed major, THEN THE stage-1 script SHALL emit `VUL-01` as `unverified` naming the build and the platform code, instead of guessing either way. |
 | REQ-VUL-03 | Unwanted behaviour | IF the feed is unreachable or returns invalid JSON, THEN THE stage-1 script SHALL emit `VUL-01` as `unverified` with the owner's command. |
 | REQ-VUL-04 | Optional feature | WHERE `MYMAC_SOFA_URL` is set, THE stage-1 script SHALL use it as the feed URL. |
 | REQ-VUL-05 | Ubiquitous | The `VUL-01` row shall state the CVE count and the actively-exploited count of the newest release, and the release date. |
@@ -173,30 +179,51 @@ actively-exploited count of the newest release. Offline degrades to
 
 ```gherkin
 Feature: Apple release currency (VUL-01)
+
   Scenario: Fully current
     Given the installed version and build equal the newest SOFA release
     When bin/daily-check.sh runs
     Then VUL-01 has status "pass"
 
-  Scenario: Same version, different build (the reference machine's case: 27.2.1/26B131 vs 27.2.1/26B8132)
-    Given the installed version equals the newest release but the build differs
+  Scenario: On this Mac's build for the newest release
+    Given the newest release spans several builds, one per hardware family
+    And the installed build is the one SOFA scopes to this Mac's platform code
     When bin/daily-check.sh runs
-    Then VUL-01 has status "warn"
-    And the detail names the newest build, its date, and "8 CVEs ... 1 actively exploited"
+    Then VUL-01 has status "pass"
+    And the expected column names that same build
+    And the detail says the release's CVEs are already fixed
 
-  Scenario: Behind a release with exploited CVEs
-    Given the installed version is older than the newest release and that release has exploited CVEs
+  Scenario: Same version, a build of another hardware family
+    Given the installed version equals the newest release
+    And the installed build is scoped to a different platform code
+    When bin/daily-check.sh runs
+    Then VUL-01 has status "info"
+    And the detail names the build this Mac would receive
+    And VUL-01 never has status "warn" for a same-version build
+
+  Scenario: Behind for this Mac's family
+    Given the installed build is the newest build for this Mac in an older release
+    And the newest release carries an exploited CVE
     When bin/daily-check.sh runs
     Then VUL-01 has status "fail"
+
+  Scenario: Behind for this Mac's family, no exploited CVE
+    Given the installed build is the newest build for this Mac in an older release
+    And the newest release carries no exploited CVE
+    When bin/daily-check.sh runs
+    Then VUL-01 has status "warn"
+
+  Scenario: Installed build unknown to the feed
+    Given the installed build appears in no release for this Mac's platform code
+    When bin/daily-check.sh runs
+    Then VUL-01 has status "unverified"
 
   Scenario: Feed unreachable
     Given MYMAC_SOFA_URL points at an unreachable address
     When bin/daily-check.sh runs
     Then VUL-01 has status "unverified"
-    And the detail says the feed was unreachable
-```
 
----
+```
 
 ## US-03 — Owner-facing status report
 

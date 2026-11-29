@@ -412,13 +412,29 @@ else
 fi
 
 # ---------------------------------------------------------------- VUL
-# SOFA (macadmins/sofa) mirrors Apple's security releases as JSON: one request gives the
-# newest release for our macOS major, its build, and the CVE list with the
-# actively-exploited flag. That makes VUL-01 a fact instead of a web search. Being
-# offline is a valid outcome — it degrades to `unverified`, never to a guess.
+# SOFA (macadmins/sofa) mirrors Apple's security releases as JSON: one request gives
+# the newest release for our macOS major, its CVE list with the actively-exploited
+# flag, and — crucially — the per-build device lists. Apple ships a separate build
+# per Mac family for one version (27.2.1 exists as 26B131, 26B7131 and 26B8132 at
+# once, each scoped to its own SupportedDevices), so a build is only meaningful
+# scoped to a platform code. SOFA's `.Latest.Build` is whichever posted last, not
+# the one this Mac receives: comparing against it compares across device classes and
+# manufactures drift that no install can clear.
+#
+# The platform code (J293AP, K114cAP, VMA2MACOSAP…) identifies this Mac's model
+# family. Every Mac of this model reports the same code — it is not a serial, not a
+# UUID, and not unique to this machine.
+#
+# Being offline is a valid outcome — it degrades to `unverified`, never to a guess.
 # VUL-01 start
 SOFA_URL="${MYMAC_SOFA_URL:-$(cfg '.sofa.url' 'https://sofafeed.macadmins.io/v2/macos_data_feed.json')}"
 SOFA_TIMEOUT="$(cfg '.sofa.timeoutSec' 12)"
+# MYMAC_PLATFORM_CODE is a test seam; otherwise read it from IOPlatformExpertDevice.
+vul_platform="${MYMAC_PLATFORM_CODE-}"
+if [ -z "${MYMAC_PLATFORM_CODE+set}" ]; then
+  vul_platform=$(ioreg -rd2 -c IOPlatformExpertDevice 2>/dev/null \
+    | sed -n 's/^+-o \([A-Za-z][0-9A-Za-z]*AP\) .*/\1/p' | head -1)
+fi
 if have curl && have jq; then
   inst_v=$(sw_vers -productVersion)
   inst_b=$(sw_vers -buildVersion)
@@ -426,13 +442,27 @@ if have curl && have jq; then
   feed=$(curl -s -m "$SOFA_TIMEOUT" "$SOFA_URL" 2>/dev/null)
   sofa=""
   if [ -n "$feed" ] && printf '%s' "$feed" | jq -e '.OSVersions' >/dev/null 2>&1; then
-    sofa=$(printf '%s' "$feed" | jq -r --arg major "$major" '
+    # Fields: latest version, newest build overall, release date, CVE count,
+    # exploited count, the build THIS Mac's platform code receives, the version of
+    # the newest release whose builds include the installed build for this Mac, and
+    # how many builds the release spans.
+    sofa=$(printf '%s' "$feed" | jq -r --arg major "$major" --arg dev "$vul_platform" --arg ib "$inst_b" '
       [ .OSVersions[] | select(.Latest.ProductVersion | startswith($major + ".")) ] | first
       | if . == null then "none" else
-          .Latest as $l | (.SecurityReleases[0]) as $r
-          | [ $l.ProductVersion, $l.Build, ($l.ReleaseDate[0:10]),
-              (($r.CVEs // []) | length),
-              ([($r.CVEs // [])[] | select(.ActivelyExploited == true)] | length) ]
+          . as $o
+          | ($o.SecurityReleases // []) as $rels
+          | ($rels[0] // {}) as $r
+          | ([ ($r.Builds // [])[]
+               | select($dev != "" and ((.SupportedDevices // []) | index($dev)) != null)
+               | .Build ] | first // "") as $db
+          | ([ $rels[]
+               | select(any((.Builds // [])[];
+                   (.Build == $ib) and (((.SupportedDevices // []) | index($dev)) != null)))
+               | .ProductVersion ] | first // "") as $ibv
+          | [ $o.Latest.ProductVersion, $o.Latest.Build, ($o.Latest.ReleaseDate[0:10]),
+              (($r.CVEs // {}) | length),
+              ([ ($r.CVEs // {})[] | select(.ActivelyExploited == true) ] | length),
+              $db, $ibv, (($r.Builds // []) | length) ]
           | @tsv
         end' 2>/dev/null)
   fi
@@ -443,28 +473,42 @@ if have curl && have jq; then
   elif [ -z "$sofa" ] || [ "$sofa" = "none" ]; then
     unverified VUL-01 "no SOFA entry for macOS $major" "curl -s $SOFA_URL | jq '.OSVersions[].Latest.ProductVersion'"
   else
-    latest_v=$(printf '%s' "$sofa" | cut -f1)
-    latest_b=$(printf '%s' "$sofa" | cut -f2)
+    newest_v=$(printf '%s' "$sofa" | cut -f1)
+    newest_b=$(printf '%s' "$sofa" | cut -f2)
     released=$(printf '%s' "$sofa" | cut -f3)
     cves=$(printf '%s' "$sofa" | cut -f4)
     expl=$(printf '%s' "$sofa" | cut -f5)
+    device_b=$(printf '%s' "$sofa" | cut -f6)
+    ib_rel_v=$(printf '%s' "$sofa" | cut -f7)
+    n_builds=$(printf '%s' "$sofa" | cut -f8)
     case "$expl" in ''|*[!0-9]*) expl=0 ;; esac
-    summary="newest $latest_v/$latest_b ($released) · $cves CVEs in it, $expl actively exploited"
-    if [ "$inst_v" = "$latest_v" ] && [ "$inst_b" = "$latest_b" ]; then
-      emit VUL-01 pass "$inst_v/$inst_b" "newest" "$summary"
-    elif [ "$inst_v" = "$latest_v" ]; then
-      # Apple ships a *separate build per Mac family* for the same version:
-      # 27.2.1 exists as 26B131, 26B7131 and 26B8132 at once, each scoped to
-      # its own SupportedDevices in gdmf.apple.com/v2/pmv. SOFA's
-      # Latest.Build is whichever posted last, not this Mac's build, so a
-      # differing build here says nothing about this machine. It used to be
-      # a `warn` and read as a P0 pointing at a full OS reinstall; it is
-      # `info` now. Version-level drift below still fails.
-      emit VUL-01 info "$inst_v/$inst_b" "$latest_v/$latest_b" "same version, different build — Apple ships one build per Mac family, so this is not necessarily yours; confirm in System Settings first: $summary"
-    elif [ "$expl" -gt 0 ]; then
-      emit VUL-01 fail "$inst_v/$inst_b" "$latest_v/$latest_b" "behind a release with exploited CVEs — $summary"
+    case "$n_builds" in ''|*[!0-9]*) n_builds=1 ;; esac
+    summary="release $newest_v/$newest_b ($released) spans $n_builds builds and fixes $cves CVEs, $expl exploited"
+    if [ -n "$device_b" ] && [ "$inst_b" = "$device_b" ]; then
+      # The build this Mac runs is the one Apple scopes to its family in the newest
+      # release: the release's fixes are already installed.
+      emit VUL-01 pass "$inst_v/$inst_b" "$newest_v/$device_b" \
+        "newest for this Mac (platform $vul_platform is on build $device_b) — the $cves CVEs of this release are already fixed"
+    elif [ "$inst_v" = "$newest_v" ]; then
+      # Same version: a Mac only ever receives its own family's build, so a build
+      # that differs from the feed's pick is not a gap to act on. This branch used
+      # to be `warn`, which read as a P0 pointing at a full OS reinstall.
+      if [ -n "$device_b" ]; then detail="same version as the newest release, whose build for this Mac is $device_b — nothing to install ($summary)"; else detail="same version as the newest release; platform code unreadable so the build cannot be scoped to this Mac ($summary)"; fi
+      emit VUL-01 info "$inst_v/$inst_b" "$newest_v/${device_b:-$newest_b}" "$detail"
+    elif [ -n "$ib_rel_v" ]; then
+      # Genuinely behind: the installed build belongs to an older release *for this
+      # same Mac family*, so the newer release's fixes are missing here.
+      if [ "$expl" -gt 0 ]; then
+        emit VUL-01 fail "$inst_v/$inst_b" "$newest_v/$device_b" \
+          "behind for this Mac: its build is still $ib_rel_v's; newest is $newest_v/$device_b — $summary"
+      else
+        emit VUL-01 warn "$inst_v/$inst_b" "$newest_v/$device_b" \
+          "newer release available for this Mac — $summary"
+      fi
     else
-      emit VUL-01 warn "$inst_v/$inst_b" "$latest_v/$latest_b" "newer release available — $summary"
+      # Neither up to date nor provably behind: the installed build is not listed
+      # for this Mac in the newest release entry. Say so instead of guessing.
+      unverified VUL-01 "installed build $inst_b is not listed for platform ${vul_platform:-<unreadable>} in the $newest_v entry — SOFA may lag; System Settings is authoritative" "sw_vers -productVersion; sw_vers -buildVersion"
     fi
   fi
 else
