@@ -60,6 +60,8 @@ machine data.
 
 | 2026-11-29 | tests | the first T-29b asserted that a status page from 2026-09-01 would be pruned, but with the real 12-month window it is correctly *kept* — the test would have passed only if the code were wrong | the fixture picked a date inside a window instead of outside all of them | the fixture now passes `--monthly 1` so the page is genuinely out of every window, and the assertion states the intent ("proves the pruning, not the arithmetic") | T-29b red on the first draft (kept=0, "nothing to prune"), green after shrinking the window |
 
+| 2026-11-29 | html migration | after moving the pages to `html/`, a stale `reports/help.html` stayed behind, so the menu appeared to open the old page — with the pre-migration wording ("Help — this README, rendered in your browser"), which reads as nonsense | the first migration rule only *moved* a leftover into `html/` when the target was missing, and `html/help.html` already existed, so the old copy survived | `bin/build-html.sh` migrates on every build: `latest.html`/`help.html`/`index.html` leftovers are dropped (rebuilt every run), `status-*`/`agent-*` pages are moved into the archive or dropped when the site already has them | `find reports -name '*.html'` → 0; the rendered `html/help.html` now shows "7) Help — read the README: install, menu, configuration, retention" |
+
 Every fix above was found by **running the thing**, not by reading it. The
 regression suite (`docs/tests.md`) exists so each of these stays fixed: if a fix
 regresses, a test fails, not a user.
