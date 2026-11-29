@@ -150,9 +150,77 @@ Bugfix only: the release tooling. No check, CLI, schema or config change.
   carries a date, so T-03 (generated file in sync with the spec) stops
   failing every new day.
 
+## v1.1.0 — 2026-11-29
+
+One site for everything you read: every page — the report, the README, every
+doc — is single-file HTML in `html/`, with an index, and `reports/` keeps the
+sources. Plus GFS retention so the archive cannot grow forever, a menu
+organised by who is asking, and a theme that follows the hour.
+
+### Added
+
+- `bin/build-html.sh`: builds the whole site under `html/` — `index.html`,
+  `latest.html`, the archived `status-*.html` and `agent-*.html` pages,
+  `help.html` and one page per tracked `.md`. Skips `local/` and
+  `local.example/`.
+- `bin/retention.sh`: GFS rotation of `reports/` and `html/` — the newest
+  snapshot of each of the last 14 days, 8 ISO weeks and 12 months, and the
+  newest snapshot of **every year, kept forever**. Windows counted back from
+  the run, per family, never touching `latest.*`, `index.html`, `help.html` or
+  a doc page. Tunable in `config.json` → `retention.*`; the yearly tier is
+  deliberately not configurable.
+- `bin/render-md.sh`: generic `.md` → single-file `.html` with the palette, a
+  link map so docs link to each other's pages, plain text instead of dead
+  links, and a back-link to the index on every page.
+- Menu: 17 options in three labelled sections — EVERYDAY (1–7), ADMIN (8–12),
+  DEVELOPER (13–17) — with the new `site`, `prune` and `release` actions.
+- Theme: one CSS-only `◐ theme` control in the top-right corner of **every**
+  page; `auto` is light 07:00–18:59 and dark otherwise, decided when the page
+  is rendered. `bin/theme.sh` accepts `l`, `d` or `a`, saves `config.json` →
+  `report.theme` and re-renders all of `html/`, so the choice holds across
+  pages and later runs.
+- Report options hand the page over: menu 1, 2 and 3 (and `./run.command status
+  open`, `fast open`, `report open`) open `html/latest.html` /
+  `html/agent-<date>.html`. Without a terminal — or with `MYMAC_NO_OPEN=1` —
+  the path is printed instead.
+- Tests T-29 (GFS rotation), T-29b (html/ rotation keeps the doc pages), T-30
+  (the site), T-31 (no dead links), T-32 (auto follows the hour), T-33 (the
+  report options hand over the page), T-34 (table cells keep their pipes).
+
+### Changed
+
+- **Output layout:** every `.html` moved from `reports/` to `html/`; `reports/`
+  keeps the `.md` and `.json`. `bin/build-html.sh` migrates or drops any page
+  left in `reports/`, so an upgraded install cannot end up with a stale copy.
+- `install.sh`: a user needs macOS, `jq` and `python3`; `git` is a developer
+  requirement behind `--dev` and is only ever reported as information
+  otherwise.
+- `bin/status-report.sh`: writes `html/status-<stamp>.html` +
+  `html/latest.html`, rebuilds the site after every run and prints the site
+  path.
+- `bin/help.sh`: builds the site and opens the index (`--page` for one page).
+- Docs: README rewritten around the two folders, plus `docs/tests.md`,
+  `docs/architecture.md`, `docs/requirements.md` (REQ-RPT-22…29, REQ-
+  INS-01/06, REQ-LCH-07/08) and `docs/prior-art.md` (markdown renderers
+  considered).
+
+### Fixed
+
+- `bin/status-report.sh` could exit 0 — "all green" — when jq failed while
+  counting findings, because an empty string was compared as a number. It now
+  exits 3.
+- A table cell holding a shell command with pipes (`\|`, the SEC-13 row of the
+  agent report) was split into extra columns and tore the table apart; both
+  renderers now split on unescaped pipes only, never inside `code`, and pad
+  short rows.
+- `bin/run-tests.sh` T-09 no longer fails on a machine with a single `reports/`
+  run (the delta assertion needs two), and the theme switch re-renders the doc
+  pages too.
+
 ## Register
 
 | Version | Date | Highlights | Tag |
 |---|---|---|---|
 | v1.0.0 | 2026-11-28 | first public release: 63 checks, report page, 28 tests | v1.0.0 |
 | v1.0.1 | 2026-11-29 | release.sh Phase-3 false FAIL + checks.md date footer fixed | v1.0.1 |
+| v1.1.0 | 2026-11-29 | html/ site with an index, GFS retention, 17-option menu, hour-based theme | v1.1.0 |
