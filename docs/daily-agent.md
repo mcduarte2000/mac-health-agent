@@ -726,6 +726,14 @@ Still open:
 
 ### 14. Changelog of this checklist
 
+- 2026-11-29 — **Every provider row now carries its protection address.** The
+  standalone DoH table merged into the main filtering table as a *DoH
+  endpoint* column: one row = the plain-DNS IPs *and* the encrypted endpoint
+  to configure, with `—` where the endpoint was not verified. CERT Estonia
+  and CIRA Protected gained their endpoint links in the not-yet-classified
+  note, so a reader can act on them today. T-53 unaffected: endpoint URLs are
+  links, not classifier addresses.
+
 - 2026-11-29 — **DoH endpoints documented; the curl DoH wiki reviewed.** The
   curl wiki is a directory of encrypted endpoints, not plain-DNS resolvers,
   so it adds nothing SEC-14 could classify — but `docs/dns-providers.md` now
