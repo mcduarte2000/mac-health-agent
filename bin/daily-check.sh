@@ -257,9 +257,9 @@ else
   elif [ -z "$dns_meh" ]; then
     emit SEC-14 pass "$dns_ips" "filtering resolvers" "every resolver filters malware/phishing:$dns_ok"
   elif [ -n "$dns_ok" ]; then
-    emit SEC-14 info "$dns_ips" "filtering resolvers" "filtering resolvers:$dns_ok — but unclassifiable:$dns_meh (private or unrecognized; a router or a DoH profile can hide its upstream)"
+    emit SEC-14 info "$dns_ips" "filtering resolvers" "filtering:$dns_ok — but not on the known-providers list:$dns_meh (a router or a DoH profile can hide its upstream; see docs/dns-providers.md)"
   else
-    emit SEC-14 info "$dns_ips" "filtering resolvers" "resolvers private or unrecognized:$dns_meh — the machine cannot verify what they filter; a router or a DoH profile hides its upstream from scutil"
+    emit SEC-14 info "$dns_ips" "filtering resolvers" "resolvers not on the known-providers list:$dns_meh — verify they filter malware/phishing (docs/dns-providers.md · https://adguard-dns.io/kb/general/dns-providers/); a router or a DoH profile hides its upstream from scutil"
   fi
 fi
 # SEC-14 end

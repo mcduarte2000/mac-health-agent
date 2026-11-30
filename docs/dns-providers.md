@@ -60,6 +60,29 @@ means the machine resolves through a resolver that does not filter.
 | ControlD | Non-filtering (p0) | `76.76.2.0`, `76.76.10.0` | `2606:1a40::`, `2606:1a40:1::` | [controld.com](https://controld.com) |
 | Yandex | Basic | `77.88.8.8`, `77.88.8.1` | `2a02:6b8::feed:0ff`, `2a02:6b8:0:1::feed:0ff` | [dns.yandex.com](https://dns.yandex.com) |
 
+## If your resolver is not on this list
+
+SEC-14 says `info` and names the resolver when it classifies nothing — that
+is the honest answer, not a pass. This list is curatorial, not
+authoritative: providers change addresses, and no list can prove what a
+router or a DoH profile forwards to. To verify a resolver yourself:
+
+1. Look it up in the reference directories — the
+   [AdGuard DNS providers KB](https://adguard-dns.io/kb/general/dns-providers/),
+   the [curl DNS-over-HTTPS wiki](https://github.com/curl/curl/wiki/DNS-over-HTTPS)
+   and [dnsprivacy.org's public resolvers](https://dnsprivacy.org/public_resolvers/)
+   state what each service filters and how it is reached.
+2. Ask whoever runs it — ISP, employer, hotel — whether it blocks malware and
+   phishing domains, and remember the upstream can differ from what the
+   machine sees.
+3. Or switch to a known filtering address from the table above — two IPs in
+   Network settings or on the router is the whole change.
+
+If a resolver turns out to filter malware/phishing reliably, propose adding
+it: an entry needs plain port-53 addresses, a statement of what it blocks
+and a source link. `dns_class` and this page then grow together, and T-53
+keeps them in sync.
+
 ## What the check cannot verify
 
 - **Local proxy** — `127.0.0.1` and `::1` count as `pass`: the proxy (the
