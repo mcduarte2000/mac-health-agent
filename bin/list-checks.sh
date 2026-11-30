@@ -95,8 +95,11 @@ for sec, title, cid, sev, chk, cmd, pas, rec, why, links, fix in rows:
         if last is not None: out.append('')
         out.append(f'## {sec} — {title}')
         out.append('')
-        out.append('| ID | Sev if failing | Check | Reads / runs | Pass condition | Recommendation | Why | Links | Fix by |')
-        out.append('|---|---|---|---|---|---|---|---|---|---|')
+        hdr = '| ID | Sev if failing | Check | Reads / runs | Pass condition | Recommendation | Why | Links | Fix by |'
+        out.append(hdr)
+        # separator cell count derived from the header — a mismatch renders
+        # the whole table as plain text (bug-history 2026-11-30)
+        out.append('|' + '---|' * (hdr.count('|') - 1))
         last = sec
     out.append(f'| {cid} | {sev} | {md(chk)} | `{md(cmd)}` | {md(pas)} | {md(rec)} | {md(why)} | {links} | {fix} |')
 out.append('')

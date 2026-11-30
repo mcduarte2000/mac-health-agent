@@ -854,7 +854,7 @@ curl into bash.
 | REQ-INS-06 | Optional feature | WHERE `--dev` is given, THE installer SHALL additionally require `git` (needed only to develop the agent). Without `--dev` the absence of `git` SHALL be reported as information, never as a failure. |
 | REQ-INS-02 | State-driven | WHILE `local/` or `config.json` are absent, THE installer SHALL create them from `local.example/` / `config.example.json` (unless `--check`). |
 | REQ-INS-03 | Optional feature | WHERE `--install-missing` is given AND Homebrew is present, THE installer SHALL `brew install` the missing required tools; otherwise it SHALL print the exact commands for the user. |
-| REQ-INS-04 | Unwanted behaviour | The installer SHALL NOT execute `curl … | bash`; it SHALL print the Homebrew installer command for the user to run. |
+| REQ-INS-04 | Unwanted behaviour | The installer SHALL NOT execute `curl … \| bash`; it SHALL print the Homebrew installer command for the user to run. |
 | REQ-INS-05 | Ubiquitous | The installer SHALL end by running the quick regression suite and SHALL report pass/fail counts. |
 
 **Acceptance criteria (Gherkin)**

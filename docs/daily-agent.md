@@ -48,7 +48,7 @@ transcript.
 **The contract between them:**
 
 | | Stage 1 (script) | Stage 2 (agent) |
-|---|---|------|---|
+|---|---|------|
 | Identity | Facts only | Judgement only |
 | Input | the machine, via read-only commands | stage 1 JSON + state + previous reports |
 | Output | `reports/checks-<stamp>.json` (schema §11), `logs/daily-check.log` | `reports/YYYY-MM-DD.md`, updated state, optional notification |
@@ -79,7 +79,7 @@ user's time.
 ### 2. Hard contract
 
 | Rule | Why |
-|---|------|---|
+|---|------|
 | **Read-only.** Only commands from the checklist, all of which are non-mutating. | A wrong daily agent that writes is worse than no agent. |
 | **No `sudo`, no password prompts.** | It runs unattended; a prompt means a hung job. |
 | **No state-changing tools enabled.** Run with `--enabled-tools` limited to the file system and search tools it needs. | Least privilege. |
@@ -351,7 +351,7 @@ user stops reading.
 Centralised so a change is one edit, not a hunt.
 
 | Threshold | Warn | Critical |
-|---|---|------|---|
+|---|---|------|
 | Disk free | < 15% | < 5% |
 | Swap used | > 80% | > 95% |
 | Backup age | > 48 h | > 7 days |
@@ -369,7 +369,7 @@ so the number has a history.
 **Severity to delivery:**
 
 | Severity | Meaning | Delivery |
-|---|---|------|---|
+|---|---|------|
 | **P0** | Security or data-loss exposure right now | Notify immediately, any hour, one message per issue |
 | **P1** | Should be fixed this week | One daily digest, 08:00–09:00 |
 | **P2** | Housekeeping | Weekly digest (Mondays), or folded into the daily one if short |
@@ -477,7 +477,7 @@ automatic regression check the same week, otherwise the setting will drift back
 ### Watch (P2)
 
 | ID | Finding | Since | Recommendation |
-|---|---|------|---|
+|---|---|------|
 
 ### Changed since yesterday
 
@@ -590,7 +590,7 @@ The primary place for these values is now `config.json` (copy
 single run needs no file edit:
 
 | Variable | Default | Why |
-|---|---|------|---|
+|---|---|------|
 | `MYMAC_AGENT_MODEL` | `mistral-large-4-0` | measured, not guessed — see the comparison below. The analysis must not inherit your interactive model; change it with `./run.command models`, which lists what this build offers |
 | `MYMAC_AGENT_THINKING` | `low` | must be a level the model accepts, or the API refuses the run with HTTP 400: `mistral-large-4-0` takes low/medium/high, `mistral-medium-3.5` takes off/high, GLM Flash takes low/high/max |
 | `MYMAC_AGENT_TOOLS` | `read_file write_file bash connector_web_search_web_search` | tool schemas are resent on every request, so the allowlist is a direct input-token saving — and it keeps skills, subagents, cron and `ask_user_question` out of an unattended run. A name the build does not expose is dropped with a warning, so the agent believed it had a search tool it did not have |
@@ -935,7 +935,7 @@ Still open:
   on" and `--getstealthmode off` still matches neither pattern.
 
 | Date | Change | Provenance |
-|---|---|------|---|
+|---|---|------|
 | 2026-11-28 | v1 created: **48 checks** (SEC 16 · UPD 6 · VUL 5 · HLT 8 · BKP 4 · SRV 5 · CFG 4), thresholds, severity model, evolution protocol | user request |
 | 2026-11-28 | **v2: two-stage architecture.** Stage 1 built as `bin/daily-check.sh` (41 machine checks, JSON + log, exit 0/1/2/3, ~2 min); stage 2 specified in `prompts/daily-agent.md`; `bin/daily-run.sh` sequences both; `bin/notify.sh` proven to deliver | user: "script that logs, then an agent that validates and researches" |
 | 2026-11-28 | SEC-13 counts `^subject=` only — it was double-counting each root as subject+issuer (4 instead of 2) | first stage-1 run |

@@ -52,7 +52,7 @@ Four constraints drove every decision:
 | Stage 1 | `bin/daily-check.sh` | 63 read-only checks → JSON + log, exit 0/1/2/3 | bash 3.2, `jq`, `curl`, system tools |
 | Report | `bin/status-report.sh` | JSON → human page: blocks, score, delta, actions → `status-<stamp>.md` + `.html` + `latest.*` | stage 1 output, the spec, `local/` checklist |
 | HTML renderer | `bin/report-html.sh` | status .md → single-file .html, zero JavaScript, full-width tables, dashboard, light/dark/auto theme (REPORT_THEME) | python3 |
-| Models | `bin/models.sh`, `bin/bench-models.sh` | What the CLI offers (from its catalogue), a one-call probe, and an identical-input run per model → the cost/quality table in `docs/daily-agent.md` §12 |
+| Models | `bin/models.sh`, `bin/bench-models.sh` | What the CLI offers (from its catalogue), a one-call probe, and an identical-input run per model → the cost/quality table in `docs/daily-agent.md` §12 | `vibe`, python3 |
 | Scheduling | `bin/schedule.sh`, `bin/scheduled-run.sh` | launchd job `local.mymac.health` ticks hourly; `schedule.sh due` decides from `config.json` + `state/last-run.json` whether the period (daily / weekly / monthly) is covered, so a Mac that was off catches up within the hour | bash 3.2, `jq`, `launchctl` |
 | Allowlists | `bin/allowlist.sh` | Builds the listener / launch-agent / brew-doctor sets, diffs them against the blessed baseline in `state/allowlists.json`, and blesses a new one; CFG-04 is the check, this is the tool | bash 3.2, `jq`, `lsof`, `brew` |
 | Theme switch | `bin/theme.sh` | `l`/`d`/`a` → writes `config.json` → `report.theme` and re-renders every page in `html/`; `--no-save` for a one-off | bash 3.2, `jq` |

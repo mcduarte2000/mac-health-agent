@@ -17,7 +17,7 @@ completeness but are not emitted by stage 1.
 ## SEC — security posture
 
 | ID | Sev if failing | Check | Reads / runs | Pass condition | Recommendation | Why | Links | Fix by |
-|---|---|---|---|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|---|---|
 | SEC-01 | P0 | FileVault on | `'fdesetup status'` | 'FileVault is On.' | Enable FileVault in System Settings → Privacy & Security. | Without FileVault, physical access means full access to the disk. | [how-to](https://support.apple.com/en-us/HT204837) · [source](https://developer.apple.com/documentation/security) | user |
 | SEC-02 | P0 | SIP enabled | `'csrutil status'` | 'enabled' | Never disable; re-enable from Recovery: csrutil enable. | SIP stops even root from modifying protected system files. | [how-to](https://developer.apple.com/library/archive/documentation/Security/Conceptual/System_Integrity_Protection_Guide/Introduction/Introduction.html) · [source](https://support.apple.com/en-us/HT204899) | user |
 | SEC-03 | P1 | Gatekeeper on | `'spctl --status'` | 'assessments enabled' | sudo spctl --master-enable | Gatekeeper blocks unsigned or unnotarized software from running. | [how-to](https://support.apple.com/en-us/HT202491) · [source](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/AboutCS/AboutCS.html) | user |
@@ -53,7 +53,7 @@ completeness but are not emitted by stage 1.
 ## UPD — software currency
 
 | ID | Sev if failing | Check | Reads / runs | Pass condition | Recommendation | Why | Links | Fix by |
-|---|---|---|---|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|---|---|
 | UPD-01 | P1 | macOS security updates installed | `'softwareupdate --list'` | no 'Recommended: YES' security items older than 14 days | Install pending security updates (user: softwareupdate, needs sudo + restart). | Security updates fix known — often actively exploited — vulnerabilities. | [how-to](https://support.apple.com/en-us/HT201222) · [source](https://support.apple.com/en-us/HT201222) | user |
 | UPD-02 | P2 | Any update at all pending > 30 days | `same` | none older than 30 days | Install or schedule pending updates. | Long-pending updates accumulate into a large attack surface. | [how-to](https://support.apple.com/en-us/HT201222) · [source](https://support.apple.com/en-us/HT201541) | user |
 | UPD-03 | P2 | Homebrew formulae drift | `'brew outdated --quiet \| wc -l'` | ≤ 10 (excludes pinned 'openssl@3') | brew upgrade the listed formulae (user approves first). | Outdated formulae miss their security fixes. | [how-to](https://docs.brew.sh/Manpage#upgrade-options) · [source](https://docs.brew.sh/) | user |
@@ -66,7 +66,7 @@ completeness but are not emitted by stage 1.
 ## VUL — vulnerability watch (see §8)
 
 | ID | Sev if failing | Check | Reads / runs | Pass condition | Recommendation | Why | Links | Fix by |
-|---|---|---|---|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|---|---|
 | VUL-01 | P0/P1 | New macOS security release affecting the installed major | `'curl -s https://sofafeed.macadmins.io/v2/macos_data_feed.json' (SOFA)` | the installed build is the one SOFA scopes to the machine's platform code ('ioreg -rd2 -c IOPlatformExpertDevice'); a build that belongs to another Mac family is never drift | Install the newest macOS release (user: softwareupdate — agent never installs). | An older build for the machine's family leaves known CVEs — including exploited ones — open. | [how-to](https://sofafeed.macadmins.io) · [source](https://support.apple.com/en-us/HT201222) | user |
 | VUL-02 | P0/P1 | CISA KEV addition for software installed on the machine | `KEV catalogue + local inventory` | no match | Update the matched software from the KEV entry (stage 2 researches, user applies). | KEV-listed vulnerabilities are being exploited in the wild right now. | [how-to](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) · [source](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | user |
 | VUL-03 | P1 | Known-exploited advisory for an installed Homebrew formula | `Homebrew/GitHub advisories` | none | Upgrade the matched Homebrew formula. | A known-exploited advisory in an installed formula is an open door. | [how-to](https://docs.brew.sh/FAQ) · [source](https://github.com/Homebrew/brew/security/advisories) | user |
@@ -76,7 +76,7 @@ completeness but are not emitted by stage 1.
 ## HLT — hardware and capacity
 
 | ID | Sev if failing | Check | Reads / runs | Pass condition | Recommendation | Why | Links | Fix by |
-|---|---|---|---|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|---|---|
 | HLT-01 | P0 <5%, P1 <15% | Disk free | `'df -h /System/Volumes/Data'` | ≥ 15% free | Free space: Trash, Downloads, brew cleanup, local snapshots — see the runbook. | Low free space breaks APFS, swap and Time Machine snapshots. | [how-to](https://support.apple.com/en-us/HT201250) · [source](https://ss64.com/mac/diskutil.html) | user |
 | HLT-02 | P1 | Swap pressure | `'sysctl vm.swapusage'` | used < 80% of total | Quit the heaviest apps (ps -Ao %cpu,%mem,rss,comm -m); restart if swap stays >80%. | Swap saturation means the machine is thrashing, not merely busy. | [how-to](https://developer.apple.com/documentation/os) · [source](https://developer.apple.com/documentation/os) | user |
 | HLT-03 | P2 | Uptime | `'uptime'` | < 30 days | Restart to clear uptime and swap. | Long uptimes hide pending updates and slowly leak memory. | [how-to](https://ss64.com/mac/uptime.html) · [source](https://developer.apple.com/documentation/kernel/) | user |
@@ -91,7 +91,7 @@ completeness but are not emitted by stage 1.
 ## BKP — backup
 
 | ID | Sev if failing | Check | Reads / runs | Pass condition | Recommendation | Why | Links | Fix by |
-|---|---|---|---|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|---|---|
 | BKP-01 | P0 | Off-machine Time Machine destination exists | `'tmutil destinationinfo'` | a non-local destination | Set an external/NAS destination: sudo tmutil setdestination <mount>. | Local-only backups die with the machine — theft, fire, disk failure. | [how-to](https://support.apple.com/en-us/HT201250) · [source](https://support.apple.com/en-us/HT204937) | user |
 | BKP-02 | P0 >7d, P1 >48h | Last successful backup age, or a backup visibly running | `'tmutil status' + 'tmutil latestbackup'` | ≤ 48 h — or a backup in progress | Run 'tmutil startbackup' once a destination exists; if 'latestbackup' refuses for lack of Full Disk Access, grant it to your terminal. A running first backup is progress, never "none". | A stale backup is no backup at the moment you need it — and a row that says "none" while a backup is copying is worse than an honest unknown. | [how-to](https://ss64.com/mac/tmutil.html) · [source](https://support.apple.com/en-us/HT201250) | user |
 | BKP-03 | P2 | Restore test age | `state only` | ≤ 90 days since last verified restore | User records the date of the last verified restore test in state. | An untested restore may turn out not to work. | [how-to](https://support.apple.com/en-us/HT201250) · [source](https://support.apple.com/en-us/HT203774) | user |
@@ -102,7 +102,7 @@ completeness but are not emitted by stage 1.
 ## SRV — services and expected state
 
 | ID | Sev if failing | Check | Reads / runs | Pass condition | Recommendation | Why | Links | Fix by |
-|---|---|---|---|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|---|---|
 | SRV-01 | P1 | Syncthing healthy if expected started | `'curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8384/'` | '200' | brew services restart syncthing | Syncthing is expected to run; down means syncing has stopped. | [how-to](https://docs.syncthing.net/) · [source](https://www.launchd.info) | user |
 | SRV-02 | P2 | Started services match the expected set | `'brew services list'` | no unexpected 'started' | brew services stop the unexpected services. | Unexpected running services widen the attack surface. | [how-to](https://docs.brew.sh/Manpage#services) · [source](https://www.launchd.info) | user |
 | SRV-03 | P3 | Launch agent census across all three surfaces | `count of '~/Library/LaunchAgents' + '/Library/LaunchAgents' + '/Library/LaunchDaemons'` | count is reported (a census, not a gate — CFG-04 owns the diff) | Nothing to fix here; when CFG-04 warns, 'launchctl bootout' the agent you do not recognise. | Unknown launch agents run at every login — classic persistence spot, so the count is always visible even when nothing changed. | [how-to](https://www.launchd.info) · [source](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/Introduction.html) | user |
@@ -112,7 +112,7 @@ completeness but are not emitted by stage 1.
 ## CFG — configuration drift
 
 | ID | Sev if failing | Check | Reads / runs | Pass condition | Recommendation | Why | Links | Fix by |
-|---|---|---|---|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|---|---|
 | CFG-01 | P2 | 'python3' resolution unchanged | `'readlink -f $(command -v python3)'` | matches recorded baseline | Restore the recorded python3 baseline or update the baseline in state. | A changed python3 resolution usually means a brew upgrade stole the bare name. | [how-to](https://docs.brew.sh/FAQ) · [source](https://docs.brew.sh/) | user |
 | CFG-02 | P2 | 'node', 'git', 'brew' versions as recorded | `'--version' each` | baseline or newer | Update the recorded tool versions in state. | Version drift from the recorded baseline is worth a conscious decision. | [how-to](https://docs.brew.sh/FAQ) · [source](https://docs.brew.sh/) | user |
 | CFG-03 | P1 | 'openssl@3' decision still unresolved | `'brew outdated --quiet \| grep -x openssl@3'` | consistent with state ('pinned'/'accepted'/'open') | Decide the openssl@3 pin question and record it in state. | The openssl@3 pin question must stay a recorded decision, not an accident. | [how-to](https://docs.brew.sh/FAQ) · [source](https://docs.brew.sh/FAQ) | user |

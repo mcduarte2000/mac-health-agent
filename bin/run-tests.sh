@@ -382,7 +382,9 @@ else bad "$t" "got '$out' (want one existing reports/status-<stamp>.md line)"; f
 # T-27 documentation style (AGENTS.md "Documentation style", Google Markdown guide):
 # every tracked .md — one H1, blank lines around headings, prose <= 80 cols (links,
 # tables, headings, code exempt), fenced code with a language, no trailing
-# whitespace, real numbering in ordered lists
+# whitespace, real numbering in ordered lists, and every table's header,
+# separator and rows sharing one cell count (a mismatch renders the table
+# as plain text — found in docs/checks.md 2026-11-30)
 t="T-27 markdown style lint on all tracked .md"
 lintprog=$(mktemp -t mdlint) || exit 64
 cat >"$lintprog" <<'PYEOF'
@@ -398,7 +400,7 @@ for f in sys.stdin.read().split():
             if ln.strip() == '---':
                 fm_end = j
                 break
-    in_code = False; h1 = 0; prev = None; issues = []; heads = []
+    in_code = False; h1 = 0; prev = None; issues = []; heads = []; tbl = []
     for i, ln in enumerate(lines, 1):
         if i <= fm_end:
             continue
@@ -422,6 +424,21 @@ for f in sys.stdin.read().split():
             prev = (m.group(1), int(m.group(2)))
         else:
             prev = None
+        # table structure: every row of a block must have the same cell count
+        # as the header, or Markdown renders the table as plain text
+        if ln.lstrip().startswith('|'):
+            ncells = len(re.findall(r'(?<!\\)\|', ln)) - 1
+            tbl.append((i, ncells, bool(re.fullmatch(r'(\|[:\-\s]+)+\|?', ln))))
+        else:
+            if len(tbl) >= 2 and tbl[1][2]:
+                for ti, tn, _ in tbl:
+                    if tn != tbl[0][1]:
+                        issues.append(f'{ti}: table cell count {tn} != header {tbl[0][1]}')
+            tbl = []
+    if len(tbl) >= 2 and tbl[1][2]:
+        for ti, tn, _ in tbl:
+            if tn != tbl[0][1]:
+                issues.append(f'{ti}: table cell count {tn} != header {tbl[0][1]}')
     if h1 != 1: issues.append(f'H1 count = {h1}, want exactly 1')
     seen = {}
     for i, h in heads:
