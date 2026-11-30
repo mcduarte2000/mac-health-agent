@@ -14,9 +14,13 @@ means the endpoint was not verified, not that none exists.
 
 All entries were verified on 2026-11-29 against the
 [AdGuard DNS providers KB](https://adguard-dns.io/kb/general/dns-providers/),
-the [curl DNS-over-HTTPS wiki](https://github.com/curl/curl/wiki/DNS-over-HTTPS)
-and each provider's own documentation. Refresh both halves when either
-changes materially — and only with malware/phishing filtering in scope.
+the [curl DNS-over-HTTPS wiki](https://github.com/curl/curl/wiki/DNS-over-HTTPS),
+[dnsprivacy.org's public resolvers](https://dnsprivacy.org/public_resolvers/)
+(which corroborates the Quad9/Cloudflare/Google/DNS4EU/CleanBrowsing/AdGuard/
+ControlD entries and adds only Wikimedia DNS — DoH/DoT-only, privacy-focused,
+no malware filtering, out of scope) and each provider's own documentation.
+Refresh both halves when either changes materially — and only with
+malware/phishing filtering in scope.
 
 ## Filtering resolvers — SEC-14 `pass`
 
