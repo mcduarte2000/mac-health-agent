@@ -1328,9 +1328,12 @@ for line in code[start:end].splitlines():
             if '*' not in tok and ('.' in tok or '::' in tok) and any(c.isdigit() for c in tok):
                 code_ips.add(tok)
 
-# doc side: only backticked spans, so URLs and prose never fake an address
+# doc side: only backticked spans, so URLs and prose never fake an address;
+# a span that is itself a URL (DoH endpoints) carries no classifier address
 doc_ips = set()
 for span in re.findall(r'`([^`]+)`', doc):
+    if span.startswith('http'):
+        continue
     doc_ips |= ips_from(span)
 
 # drop the spaces the two halves represent differently: private ranges are

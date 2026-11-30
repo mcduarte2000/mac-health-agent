@@ -47,6 +47,36 @@ changes materially — and only with malware/phishing filtering in scope.
 | ControlD | Non-filtering (p0) | `76.76.2.0`, `76.76.10.0` | `2606:1a40::`, `2606:1a40:1::` | [controld.com](https://controld.com) |
 | Yandex | Basic | `77.88.8.8`, `77.88.8.1` | `2a02:6b8::feed:0ff`, `2a02:6b8:0:1::feed:0ff` | [dns.yandex.com](https://dns.yandex.com) |
 
+## Encrypted endpoints — DoH
+
+`scutil --dns` never shows these: a DoH endpoint cannot be a macOS
+nameserver, so SEC-14 cannot classify a machine that filters this way. They
+are listed for configuring the same filtering in a browser, a router or an
+encrypted-DNS profile — each endpoint belongs to a provider already in the
+tables above and filters exactly like its plain-DNS variant.
+
+| Provider | Filtering DoH endpoint | Source |
+|---|---|---|
+| Quad9 | [dns.quad9.net/dns-query](https://dns.quad9.net/dns-query) | [curl wiki](https://github.com/curl/curl/wiki/DNS-over-HTTPS) |
+| Cloudflare Security | [security.cloudflare-dns.com/dns-query](https://security.cloudflare-dns.com/dns-query) | [curl wiki](https://github.com/curl/curl/wiki/DNS-over-HTTPS) |
+| Cloudflare Family | [family.cloudflare-dns.com/dns-query](https://family.cloudflare-dns.com/dns-query) | [curl wiki](https://github.com/curl/curl/wiki/DNS-over-HTTPS) |
+| CleanBrowsing Security | [doh.cleanbrowsing.org/doh/security-filter](https://doh.cleanbrowsing.org/doh/security-filter/) | [AdGuard KB](https://adguard-dns.io/kb/general/dns-providers/) |
+| AdGuard DNS | [dns.adguard-dns.com/dns-query](https://dns.adguard-dns.com/dns-query) | [curl wiki](https://github.com/curl/curl/wiki/DNS-over-HTTPS) |
+| AdGuard Family | [family.adguard-dns.com/dns-query](https://family.adguard-dns.com/dns-query) | [curl wiki](https://github.com/curl/curl/wiki/DNS-over-HTTPS) |
+| OpenDNS | [doh.opendns.com/dns-query](https://doh.opendns.com/dns-query) | [curl wiki](https://github.com/curl/curl/wiki/DNS-over-HTTPS) |
+| OpenDNS FamilyShield | [doh.familyshield.opendns.com/dns-query](https://doh.familyshield.opendns.com/dns-query) | [curl wiki](https://github.com/curl/curl/wiki/DNS-over-HTTPS) |
+| ControlD (block malware) | [freedns.controld.com/p1](https://freedns.controld.com/p1) | [curl wiki](https://github.com/curl/curl/wiki/DNS-over-HTTPS) |
+| NextDNS | [dns.nextdns.io](https://dns.nextdns.io) — per-config `https://dns.nextdns.io/<id>` | [curl wiki](https://github.com/curl/curl/wiki/DNS-over-HTTPS) |
+| DNS4EU Protective | [protective.joindns4.eu/dns-query](https://protective.joindns4.eu/dns-query) | [curl wiki](https://github.com/curl/curl/wiki/DNS-over-HTTPS) |
+| Ali DNS | [dns.alidns.com/dns-query](https://dns.alidns.com/dns-query) | [curl wiki](https://github.com/curl/curl/wiki/DNS-over-HTTPS) |
+
+A DoH-aware extension of SEC-14 would have to read the installed
+encrypted-DNS profile, not the resolver list; the curl wiki links two
+community inventories of DoH endpoints and their addresses
+([hagezi's bypass list](https://github.com/hagezi/dns-blocklists#bypass),
+[dibdot's DoH-IP-blocklists](https://github.com/dibdot/DoH-IP-blocklists))
+that could classify what such a profile points at.
+
 ## What the check cannot verify
 
 - **Local proxy** — `127.0.0.1` and `::1` count as `pass`: the proxy (the
@@ -58,4 +88,11 @@ changes materially — and only with malware/phishing filtering in scope.
 - **No plain port-53 addresses** — BebasDNS, DeCloudUs, Mullvad and the
   DoT-only privacy resolvers serve no plain DNS, so they can never appear as
   a macOS nameserver; they are deliberately absent from the table.
+- **Not yet in the table** — CERT Estonia (`dns.cert.ee`) and CIRA Canadian
+  Shield Protected block phishing and malware but offer DoH/DoT endpoints
+  whose plain-DNS addresses were not verified; they stay unclassified until
+  they are. The small community resolvers on the curl wiki (arnor.org,
+  DNSDOH, Tiarap, dnslow.me and similar) were considered and rejected: they
+  filter, but the wiki itself warns that its entries end up on blocklists —
+  endpoints that churn are a poor foundation for a deterministic check.
 - **Not verified, left unclassified** (`info`): DNS.SB, DNS.Watch.

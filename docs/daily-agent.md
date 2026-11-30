@@ -726,6 +726,18 @@ Still open:
 
 ### 14. Changelog of this checklist
 
+- 2026-11-29 — **DoH endpoints documented; the curl DoH wiki reviewed.** The
+  curl wiki is a directory of encrypted endpoints, not plain-DNS resolvers,
+  so it adds nothing SEC-14 could classify — but `docs/dns-providers.md` now
+  carries a DoH table for the providers the check already classifies
+  (Quad9, Cloudflare, CleanBrowsing, AdGuard, OpenDNS, ControlD, NextDNS,
+  DNS4EU, Ali), for readers configuring filtering in a browser, router or
+  profile. CERT Estonia and CIRA Protected stay unclassified (no verified
+  plain-DNS addresses); the wiki's small community resolvers were rejected
+  as a foundation for a deterministic check — the wiki itself warns its
+  entries end up on blocklists. T-53 hardened: URL spans can no longer fake
+  an address.
+
 - 2026-11-29 — **The provider table is now a document:
   `docs/dns-providers.md`.**
   Every resolver SEC-14 classifies gets a row with its variant, IPv4/IPv6
