@@ -1263,6 +1263,8 @@ else
   }
   run_14() (  # $1 = fixture path; emit prints "SEC-14 <status>|<value>|<detail>"
     MYMAC_SCUTIL_DNS="$1"; export MYMAC_SCUTIL_DNS
+    ROOT="$PWD"
+    have() { command -v "$1" >/dev/null 2>&1; }
     emit() { printf '%s %s|%s|%s\n' "$1" "$2" "$3" "${5:-}"; }
     unverified() { emit "$1" "unverified" "$2 — user: $3"; }
     eval "$sec14"
@@ -1296,16 +1298,21 @@ else
   fi
 fi
 
-# T-53 SEC-14's provider document and the code list the same resolvers. The
-# table lived only in a case statement before, so nobody could audit it
-# against a source. docs/dns-providers.md is the human-readable half,
-# dns_class the machine half — this fails if either adds or drops a resolver
-# address, the way T-03 guards docs/checks.md.
-t="T-53 docs/dns-providers.md and dns_class list the same resolvers"
+# T-53 SEC-14's provider data and its document list the same resolvers. The
+# table is contributor-maintained YAML (dns-providers.yaml), so nobody has to
+# read a case statement to audit it — and nobody can edit one half and forget
+# the other. This loads the YAML through the same strict parser the check uses
+# (bin/dns-classify.py's load_table — a malformed table fails here too), then
+# fails on any address, anycast or DoH endpoint one side has and the other lacks.
+t="T-53 dns-providers.yaml and docs/dns-providers.md list the same resolvers"
 sync53=$(mktemp -t t53) || exit 64
 cat >"$sync53" <<'PYEOF'
-import re, sys, pathlib
-code = pathlib.Path('bin/daily-check.sh').read_text(encoding='utf-8')
+import importlib.util, re, sys, pathlib
+spec = importlib.util.spec_from_file_location('dnsclassify', 'bin/dns-classify.py')
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+yaml_text = pathlib.Path('dns-providers.yaml').read_text(encoding='utf-8')
+table = mod.load_table('dns-providers.yaml')
 doc = pathlib.Path('docs/dns-providers.md').read_text(encoding='utf-8')
 
 def ips_from(text):
@@ -1315,21 +1322,19 @@ def ips_from(text):
             out.add(tok)
     return out
 
-# code side: only the dns_class block, only the filter/nonfilter/local lines,
-# only literal addresses — the glob patterns (45.90.28.*, 10.*, fd…) are
-# asserted separately because the doc states them in prose
-start = code.index('# dns_class')
-end = code.index('\n}', start)
-code_ips = set()
-for line in code[start:end].splitlines():
-    if re.search(r'echo (filter|nonfilter|local)', line):
-        for tok in line.split(')')[0].split('|'):
-            tok = tok.strip()
-            if '*' not in tok and ('.' in tok or '::' in tok) and any(c.isdigit() for c in tok):
-                code_ips.add(tok)
+# yaml side: exact addresses per entry (anycast4 is asserted by substring)
+yaml_ips = set()
+yaml_doh = []
+for sec in ('filtering', 'nonfiltering', 'local'):
+    for e in table[sec]:
+        for k in ('ipv4', 'ipv6'):
+            for ip in e.get(k, []):
+                yaml_ips.add(ip)
+        if e.get('doh'):
+            yaml_doh.append(e['doh'])
 
-# doc side: only backticked spans, so URLs and prose never fake an address;
-# a span that is itself a URL (DoH endpoints) carries no classifier address
+# doc side: only backticked spans, and a span that is itself a URL (DoH
+# endpoints) carries no classifier address
 doc_ips = set()
 for span in re.findall(r'`([^`]+)`', doc):
     if span.startswith('http'):
@@ -1337,16 +1342,18 @@ for span in re.findall(r'`([^`]+)`', doc):
     doc_ips |= ips_from(span)
 
 # drop the spaces the two halves represent differently: private ranges are
-# globs in the code and prose in the doc; the NextDNS anycast is a /22 in the
-# doc and per-octet globs in the code (asserted by substring below)
+# prose in the doc; the NextDNS anycast is a CIDR in the yaml, a /22 note in
+# the doc — both asserted by substring below
 drop = re.compile(r'^(10\.|192\.168\.|172\.|169\.254\.|fe80:|fd[0-9a-f]|45\.90\.)')
-code_ips = {t for t in code_ips if not drop.match(t)}
+yaml_ips = {t for t in yaml_ips if not drop.match(t)}
 doc_ips = {t for t in doc_ips if not drop.match(t)}
 bad = []
-if code_ips - doc_ips: bad.append(f'in code, not in doc: {sorted(code_ips - doc_ips)}')
-if doc_ips - code_ips: bad.append(f'in doc, not in code: {sorted(doc_ips - code_ips)}')
+if yaml_ips - doc_ips: bad.append(f'in yaml, not in doc: {sorted(yaml_ips - doc_ips)}')
+if doc_ips - yaml_ips: bad.append(f'in doc, not in yaml: {sorted(doc_ips - yaml_ips)}')
+if '45.90.28.0/22' not in yaml_text: bad.append('yaml lost the NextDNS anycast 45.90.28.0/22')
 if '45.90.28.0/22' not in doc: bad.append('doc lost the NextDNS anycast 45.90.28.0/22')
-if '45.90.28.*' not in code: bad.append('code lost the NextDNS anycast globs')
+for url in yaml_doh:
+    if url not in doc: bad.append(f'doc lost the DoH endpoint {url}')
 print('; '.join(bad) if bad else 'in sync')
 sys.exit(1 if bad else 0)
 PYEOF

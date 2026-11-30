@@ -77,6 +77,7 @@ Prefer the shell:
 | `bin/release.sh` | Release preflight (read-only) plus the user-gated `--propose` / `--execute` steps |
 | `docs/prior-art.md` | What other Mac audit projects do, what is taken, what is rejected and why |
 | `docs/dns-providers.md` | The resolver catalogue behind SEC-14: which public DNS providers filter malware/phishing, with the source for every entry |
+| `dns-providers.yaml` | The same catalogue as data — the one file contributors edit; `bin/dns-classify.py` reads it and T-53 keeps it in sync with the document |
 | `local.example/` | Templates for `local/`: machine profile, maintenance log, preferences, hardening checklist |
 | `runbooks/` | Symptom → diagnose → fix → verify → rollback procedures |
 

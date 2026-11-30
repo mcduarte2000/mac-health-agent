@@ -1,11 +1,11 @@
 # DNS providers
 
-The curated resolver table behind `SEC-14`. The check classifies every
+The resolver table behind `SEC-14`. The check classifies every
 `scutil --dns` nameserver against these addresses; this page is the
 human-readable half of that table, with the source that vouches for each
-entry. `bin/daily-check.sh` (`dns_class`) remains the source of truth for
-behaviour, and test T-53 fails if this page and the code list different
-resolvers.
+entry. The addresses live in `dns-providers.yaml` — the one file contributors
+edit; `bin/dns-classify.py` reads it, and test T-53 fails if this page and
+the YAML list different resolvers.
 
 The **IPv4/IPv6 and DoH endpoint columns are the addresses to configure for
 protection** — the IPs in Network settings or on the router, the endpoint in a
@@ -80,8 +80,8 @@ router or a DoH profile forwards to. To verify a resolver yourself:
 
 If a resolver turns out to filter malware/phishing reliably, propose adding
 it: an entry needs plain port-53 addresses, a statement of what it blocks
-and a source link. `dns_class` and this page then grow together, and T-53
-keeps them in sync.
+and a source link. `dns-providers.yaml` and this page then grow together,
+and T-53 keeps them in sync.
 
 ## What the check cannot verify
 

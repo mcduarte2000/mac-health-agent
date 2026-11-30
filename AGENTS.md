@@ -185,6 +185,8 @@ bin/render-md.sh       # .md → single-file .html (theme, link map, back-link t
 docs/tests.md          # the regression suite contract
 docs/bug-history.md    # every corrected bug: symptom, cause, fix, verification
 docs/dns-providers.md  # the resolver catalogue behind SEC-14 — one source link per entry
+dns-providers.yaml     # the same catalogue as data — contributor-maintained, read by bin/dns-classify.py
+bin/dns-classify.py    # strict parser + classifier for dns-providers.yaml (SEC-14)
 LICENSE                # MIT — Copyright (c) 2026 Miguel Duarte
 runbooks/              # symptom → fix procedures
 local.example/         # templates to copy into local/ on a new machine

@@ -108,6 +108,14 @@ bin/run-tests.sh
 Retiring a check: never reuse its ID. Mark the row retired in the spec and keep
 the ID out of `daily-check.sh`.
 
+A check can be **data-driven** instead of hard-coding its facts: SEC-14
+classifies resolvers from `dns-providers.yaml` (read by
+`bin/dns-classify.py`, documented in `docs/dns-providers.md`). Contributors
+edit the YAML — an entry needs plain port-53 addresses, a statement of what
+the variant blocks and a source — and T-53 fails if the YAML and the document
+drift apart. The parser is strict on purpose: a malformed table fails loudly
+and the check reads `unverified`, never a guess.
+
 ## Testing
 
 `bin/run-tests.sh` (contract in `docs/tests.md`). Two rules:
