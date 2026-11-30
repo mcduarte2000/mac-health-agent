@@ -184,6 +184,7 @@ bin/help.sh            # builds html/ and opens it (menu option 7)
 bin/render-md.sh       # .md → single-file .html (theme, link map, back-link to the index)
 docs/tests.md          # the regression suite contract
 docs/bug-history.md    # every corrected bug: symptom, cause, fix, verification
+docs/dns-providers.md  # the resolver catalogue behind SEC-14 — one source link per entry
 LICENSE                # MIT — Copyright (c) 2026 Miguel Duarte
 runbooks/              # symptom → fix procedures
 local.example/         # templates to copy into local/ on a new machine

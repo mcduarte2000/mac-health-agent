@@ -1296,6 +1296,59 @@ else
   fi
 fi
 
+# T-53 SEC-14's provider document and the code list the same resolvers. The
+# table lived only in a case statement before, so nobody could audit it
+# against a source. docs/dns-providers.md is the human-readable half,
+# dns_class the machine half — this fails if either adds or drops a resolver
+# address, the way T-03 guards docs/checks.md.
+t="T-53 docs/dns-providers.md and dns_class list the same resolvers"
+sync53=$(mktemp -t t53) || exit 64
+cat >"$sync53" <<'PYEOF'
+import re, sys, pathlib
+code = pathlib.Path('bin/daily-check.sh').read_text(encoding='utf-8')
+doc = pathlib.Path('docs/dns-providers.md').read_text(encoding='utf-8')
+
+def ips_from(text):
+    out = set()
+    for tok in re.findall(r'[0-9A-Fa-f:.]+', text):
+        if ('.' in tok or '::' in tok) and any(c.isdigit() for c in tok):
+            out.add(tok)
+    return out
+
+# code side: only the dns_class block, only the filter/nonfilter/local lines,
+# only literal addresses — the glob patterns (45.90.28.*, 10.*, fd…) are
+# asserted separately because the doc states them in prose
+start = code.index('# dns_class')
+end = code.index('\n}', start)
+code_ips = set()
+for line in code[start:end].splitlines():
+    if re.search(r'echo (filter|nonfilter|local)', line):
+        for tok in line.split(')')[0].split('|'):
+            tok = tok.strip()
+            if '*' not in tok and ('.' in tok or '::' in tok) and any(c.isdigit() for c in tok):
+                code_ips.add(tok)
+
+# doc side: only backticked spans, so URLs and prose never fake an address
+doc_ips = set()
+for span in re.findall(r'`([^`]+)`', doc):
+    doc_ips |= ips_from(span)
+
+# drop the spaces the two halves represent differently: private ranges are
+# globs in the code and prose in the doc; the NextDNS anycast is a /22 in the
+# doc and per-octet globs in the code (asserted by substring below)
+drop = re.compile(r'^(10\.|192\.168\.|172\.|169\.254\.|fe80:|fd[0-9a-f]|45\.90\.)')
+code_ips = {t for t in code_ips if not drop.match(t)}
+doc_ips = {t for t in doc_ips if not drop.match(t)}
+bad = []
+if code_ips - doc_ips: bad.append(f'in code, not in doc: {sorted(code_ips - doc_ips)}')
+if doc_ips - code_ips: bad.append(f'in doc, not in code: {sorted(doc_ips - code_ips)}')
+if '45.90.28.0/22' not in doc: bad.append('doc lost the NextDNS anycast 45.90.28.0/22')
+if '45.90.28.*' not in code: bad.append('code lost the NextDNS anycast globs')
+print('; '.join(bad) if bad else 'in sync')
+sys.exit(1 if bad else 0)
+PYEOF
+if python3 "$sync53"; then ok "$t"; else bad "$t" "$(python3 "$sync53" 2>&1 | tail -1)"; fi
+
 echo
 echo "run-tests: $pass passed, $fail failed$( [ $fail -gt 0 ] && printf ' — %s' "${failed_names[*]}" )"
 [ "$fail" = 0 ]

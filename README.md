@@ -76,6 +76,7 @@ Prefer the shell:
 | `.vibe/skills/improve-mac-health/SKILL.md` | The Vibe skill menu option 4 loads: how to turn the report into a plan, split safe fixes from `sudo` ones, verify, and record what changed |
 | `bin/release.sh` | Release preflight (read-only) plus the user-gated `--propose` / `--execute` steps |
 | `docs/prior-art.md` | What other Mac audit projects do, what is taken, what is rejected and why |
+| `docs/dns-providers.md` | The resolver catalogue behind SEC-14: which public DNS providers filter malware/phishing, with the source for every entry |
 | `local.example/` | Templates for `local/`: machine profile, maintenance log, preferences, hardening checklist |
 | `runbooks/` | Symptom → diagnose → fix → verify → rollback procedures |
 
