@@ -1308,6 +1308,7 @@ t="T-53 dns-providers.yaml and docs/dns-providers.md list the same resolvers"
 sync53=$(mktemp -t t53) || exit 64
 cat >"$sync53" <<'PYEOF'
 import importlib.util, re, sys, pathlib
+sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('dnsclassify', 'bin/dns-classify.py')
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
