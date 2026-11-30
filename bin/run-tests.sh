@@ -1247,7 +1247,7 @@ fi
 
 # T-52 SEC-14 classifies DNS resolvers against the curated filtering table.
 # Fixture files stand in for `scutil --dns` through the MYMAC_SCUTIL_DNS seam,
-# so the real block runs offline and machine-agnostic. The eight cases pin the
+# so the real block runs offline and machine-agnostic. The fourteen cases pin the
 # verdicts the §5 row promises: local proxy or filtering resolvers pass, a known
 # non-filtering resolver warns (even mixed with a filtering one), private or
 # unrecognized resolvers read info, and no nameserver at all is unverified.
@@ -1272,20 +1272,27 @@ else
   mk14 a3 45.90.28.42 45.90.30.17                # NextDNS anycast /22
   mk14 a4 8.8.8.8 8.8.4.4                        # Google: non-filtering
   mk14 a5 9.9.9.9 8.8.8.8                        # mixed: non-filtering wins
-  mk14 a6 9.9.9.9 fd00::1                       # filtering + router (ULA): partial
-  mk14 a7 fd00::1 1.0.0.1                       # router (ULA) + plain Cloudflare
+  mk14 a6 9.9.9.9 fd00::1                        # filtering + router (ULA): partial
+  mk14 a7 fd00::1 1.0.0.1                        # router (ULA) + plain Cloudflare
   mk14 a8                                       # no nameserver at all
-  r1=$(run_14 "$d52/a1"); r2=$(run_14 "$d52/a2"); r3=$(run_14 "$d52/a3")
-  r4=$(run_14 "$d52/a4"); r5=$(run_14 "$d52/a5"); r6=$(run_14 "$d52/a6")
-  r7=$(run_14 "$d52/a7"); r8=$(run_14 "$d52/a8")
+  mk14 a9 76.76.2.1                             # ControlD block-malware variant
+  mk14 a10 208.67.222.2                          # OpenDNS Sandbox: non-filtering
+  mk14 a11 77.88.8.8 77.88.8.1                   # Yandex Basic: non-filtering
+  mk14 a12 77.88.8.88                           # Yandex Safe: filtering
+  mk14 a13 193.110.81.0 185.253.5.0              # dns0.eu default: filtering
+  mk14 a14 86.54.11.1                           # DNS4EU Protective: filtering
+  bad52=""
+  for pair in a1:pass a2:pass a3:pass a4:warn a5:warn a6:info a7:warn \
+              a8:unverified a9:pass a10:warn a11:warn a12:pass a13:pass a14:pass; do
+    fx=${pair%%:*}; want=${pair##*:}
+    got=$(run_14 "$d52/$fx"); got=${got%%|*}; got=${got#SEC-14 }
+    [ "$got" = "$want" ] || bad52="$bad52 $fx='$got'(want $want)"
+  done
   rm -rf "$d52"
-  if [ "${r1%%|*}" = "SEC-14 pass" ] && [ "${r2%%|*}" = "SEC-14 pass" ] && \
-     [ "${r3%%|*}" = "SEC-14 pass" ] && [ "${r4%%|*}" = "SEC-14 warn" ] && \
-     [ "${r5%%|*}" = "SEC-14 warn" ] && [ "${r6%%|*}" = "SEC-14 info" ] && \
-     [ "${r7%%|*}" = "SEC-14 warn" ] && [ "${r8%%|*}" = "SEC-14 unverified" ]; then
+  if [ -z "$bad52" ]; then
     ok "$t"
   else
-    bad "$t" "local='${r1%%|*}' quad9='${r2%%|*}' nextdns='${r3%%|*}' google='${r4%%|*}' (want pass x3, warn), mixed='${r5%%|*}' (want warn), partial='${r6%%|*}' (want info), router+plain='${r7%%|*}' (want warn), empty='${r8%%|*}' (want unverified); raw4='$r4'; raw8='$r8'"
+    bad "$t" "misclassified:$bad52"
   fi
 fi
 

@@ -190,26 +190,51 @@ fi
 dns_ips=$(printf '%s\n' "$dns_src" | sed -n 's/^ *nameserver\[[0-9][0-9]*\] : //p' | sort -u | tr '\n' ' ')
 
 # dns_class <ip> — filter | nonfilter | local | private | unknown
+# Curated from the AdGuard DNS providers knowledge base
+# (https://adguard-dns.io/kb/general/dns-providers/) plus each provider's own
+# docs; every entry below blocks malware/phishing (or is explicitly
+# non-filtering). Providers with no plain port-53 addresses (BebasDNS,
+# DeCloudUs, Mullvad, the DoT-only privacy resolvers) cannot appear in
+# scutil --dns and are deliberately absent. Verified 2026-11-29.
 dns_class() {
   case "$1" in
     127.0.0.1|::1) echo local ;;
-    # Quad9 (threat blocking) and its ad-block variant 9.9.9.11
+    # Quad9 threat blocking (+ its ad-block variant 9.9.9.11)
     9.9.9.9|149.112.112.112|2620:fe::fe|2620:fe::9) echo filter ;;
     9.9.9.11|149.112.112.11|2620:fe::11) echo filter ;;
     # Cloudflare Security (malware) and Family (malware + adult)
     1.1.1.2|1.0.0.2|2606:4700:4700::1112|2606:4700:4700::1002) echo filter ;;
     1.1.1.3|1.0.0.3|2606:4700:4700::1113|2606:4700:4700::1003) echo filter ;;
-    # CleanBrowsing Security, AdGuard DNS, OpenDNS FamilyShield
+    # CleanBrowsing Security and Adult filters (both block malicious + phishing)
     185.228.168.9|185.228.169.9|2a0d:2a00:1::2|2a0d:2a00:2::2) echo filter ;;
+    185.228.168.10|185.228.169.11|2a0d:2a00:1::1|2a0d:2a00:2::1) echo filter ;;
+    # AdGuard DNS Default (ads/trackers/phishing) and Family
     94.140.14.14|94.140.15.15|2a10:50c0::ad1:ff|2a10:50c0::ad2:ff) echo filter ;;
+    94.140.14.15|94.140.15.16|2a10:50c0::bad1:ff|2a10:50c0::bad2:ff) echo filter ;;
+    # OpenDNS Standard (malware) and FamilyShield
+    208.67.222.222|208.67.220.220|2620:119:35::35|2620:119:53::53) echo filter ;;
     208.67.222.123|208.67.220.123) echo filter ;;
+    # Comodo Secure (phishing/spyware), 360 (threat protection), Ali/AliGuard
+    8.26.56.26|8.20.247.20) echo filter ;;
+    101.226.4.6|218.30.118.6|123.125.81.6|140.207.198.6) echo filter ;;
+    223.5.5.5|223.6.6.6|2400:3200::1|2400:3200:baba::1) echo filter ;;
+    # ControlD block-malware variants (p1/p2/p3)
+    76.76.2.1|76.76.2.2|76.76.2.3) echo filter ;;
     # NextDNS anycast 45.90.28.0/22 (AS34939): per-profile 45.90.28.x / 45.90.30.x
     45.90.28.*|45.90.29.*|45.90.30.*|45.90.31.*) echo filter ;;
-    # Known non-filtering: Google, plain Cloudflare, Quad9 unfiltered, AdGuard unfiltered
+    # dns0.eu default tier, DNS4EU Protective, Yandex Safe
+    193.110.81.0|185.253.5.0) echo filter ;;
+    86.54.11.1|86.54.11.201) echo filter ;;
+    77.88.8.88|77.88.8.2|2a02:6b8::feed:bad|2a02:6b8:0:1::feed:bad) echo filter ;;
+    # Known non-filtering: Google, plain Cloudflare, Quad9 unfiltered, AdGuard
+    # unfiltered, OpenDNS Sandbox, ControlD non-filtering, Yandex Basic
     8.8.8.8|8.8.4.4|2001:4860:4860::8888|2001:4860:4860::8844) echo nonfilter ;;
     1.1.1.1|1.0.0.1|2606:4700:4700::1111|2606:4700:4700::1001) echo nonfilter ;;
     9.9.9.10|149.112.112.10|2620:fe::10) echo nonfilter ;;
-    94.140.14.140|94.140.15.140) echo nonfilter ;;
+    94.140.14.140|94.140.14.141|2a10:50c0::1:ff|2a10:50c0::2:ff) echo nonfilter ;;
+    208.67.222.2|208.67.220.2|2620:0:ccc::2|2620:0:ccd::2) echo nonfilter ;;
+    76.76.2.0|76.76.10.0|2606:1a40::|2606:1a40:1::) echo nonfilter ;;
+    77.88.8.8|77.88.8.1|2a02:6b8::feed:0ff|2a02:6b8:0:1::feed:0ff) echo nonfilter ;;
     # Router/LAN resolvers: the machine cannot see what they forward
     10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[0-1].*|169.254.*|fe80:*|fd[0-9a-f]*:*) echo private ;;
     *) echo unknown ;;
