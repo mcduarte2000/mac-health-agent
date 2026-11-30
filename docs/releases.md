@@ -296,6 +296,46 @@ ships to other Macs.
 - `docs/requirements.md` no longer specifies the retired model, thinking level
   and tool name as the contract.
 
+## v1.3.0 — 2026-11-30
+
+The DNS check becomes real and auditable, and the published documentation is
+de-personalized so other users can adopt the repo as-is.
+
+### Added in v1.3.0
+
+- **SEC-14 classifies DNS resolvers** instead of only detecting a local
+  proxy: every `scutil --dns` nameserver is read as filtering (`pass`), known
+  non-filtering (`warn`) or not on the known-providers list (`info`, with the
+  resolver named and verification guidance pointing at the references).
+- **`dns-providers.yaml`** — the resolver table as data, the one file
+  contributors edit (26 entries: addresses, anycast, DoH endpoint, what it
+  blocks, source). **`bin/dns-classify.py`** parses it strictly — a malformed
+  edit fails loudly and the check degrades to `unverified`, never a guess.
+- **`docs/dns-providers.md`** — the same table documented per provider with a
+  source link, DoH endpoints as a column, and an "If your resolver is not on
+  this list" guide. T-53 keeps the YAML and the document in sync; T-52 pins
+  fourteen classification cases. The suite is now **53 tests**.
+- Reference sources recorded in `ATTRIBUTIONS.md`: the AdGuard DNS providers
+  KB, the curl DNS-over-HTTPS wiki, dnsprivacy.org.
+
+### Changed in v1.3.0
+
+- All published docs and scripts speak to "the user"/"you" instead of
+  "the owner": approval tiers, Fix-by values, report legend, and the
+  `local/user-preferences-and-decisions.md` / `state/user-confirmations.txt`
+  renames. `MYMAC_*` env vars keep their name (interface, not prose).
+
+### Fixed in v1.3.0
+
+- `docs/checks.md` tables rendered as plain text: the generated separator row
+  had 10 cells under a 9-column header. The separator is derived from the
+  header now, and T-27 enforces table structure (header/separator/rows share
+  one cell count) across every tracked .md — which also caught five more
+  malformed tables (daily-agent.md, architecture.md, bug-history.md,
+  requirements.md). See `docs/bug-history.md`.
+- Menu/docs drift: run.command option 10 duration, README menu table and
+  cross-references; stale "launchd job not installed" claims corrected.
+
 ## Register
 
 | Version | Date | Highlights | Tag |
@@ -304,3 +344,4 @@ ships to other Macs.
 | v1.0.1 | 2026-11-29 | release.sh Phase-3 false FAIL + checks.md date footer fixed | v1.0.1 |
 | v1.1.0 | 2026-11-29 | html/ site with an index, GFS retention, 17-option menu, hour-based theme | v1.1.0 |
 | v1.2.0 | 2026-11-29 | stage 2 works and its model is measured; two schedule cadences; VUL-01 scoped per hardware family; report names model, board and AppleDB; 51 tests | v1.2.0 |
+| v1.3.0 | 2026-11-30 | SEC-14 classifies DNS resolvers from the contributor-editable `dns-providers.yaml` (`docs/dns-providers.md` documents it with sources); docs de-personalized for publication; table-rendering fix plus the new T-27 table rule; 53 tests | v1.3.0 |
