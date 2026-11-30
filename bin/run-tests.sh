@@ -1245,6 +1245,50 @@ else
   fi
 fi
 
+# T-52 SEC-14 classifies DNS resolvers against the curated filtering table.
+# Fixture files stand in for `scutil --dns` through the MYMAC_SCUTIL_DNS seam,
+# so the real block runs offline and machine-agnostic. The eight cases pin the
+# verdicts the §5 row promises: local proxy or filtering resolvers pass, a known
+# non-filtering resolver warns (even mixed with a filtering one), private or
+# unrecognized resolvers read info, and no nameserver at all is unverified.
+t="T-52 SEC-14 resolver classification (filter pass, non-filtering warn, unverifiable info)"
+sec14=$(extract_block bin/daily-check.sh '^# SEC-14 start' '^# SEC-14 end')
+if [ -z "$sec14" ]; then
+  bad "$t" "anchor broke: SEC-14 block not found in bin/daily-check.sh"
+else
+  d52=$(mktemp -d -t sec14) || exit 64
+  mk14() {  # $1 = fixture name, rest = resolver IPs
+    f="$d52/$1"; shift
+    { echo "DNS configuration"; i=0; for ip in "$@"; do printf '  nameserver[%d] : %s\n' "$i" "$ip"; i=$((i+1)); done; } >"$f"
+  }
+  run_14() (  # $1 = fixture path; emit prints "SEC-14 <status>|<value>|<detail>"
+    MYMAC_SCUTIL_DNS="$1"; export MYMAC_SCUTIL_DNS
+    emit() { printf '%s %s|%s|%s\n' "$1" "$2" "$3" "${5:-}"; }
+    unverified() { emit "$1" "unverified" "$2 — user: $3"; }
+    eval "$sec14"
+  )
+  mk14 a1 127.0.0.1                              # NextDNS app proxy
+  mk14 a2 9.9.9.9 149.112.112.112                # Quad9 pair
+  mk14 a3 45.90.28.42 45.90.30.17                # NextDNS anycast /22
+  mk14 a4 8.8.8.8 8.8.4.4                        # Google: non-filtering
+  mk14 a5 9.9.9.9 8.8.8.8                        # mixed: non-filtering wins
+  mk14 a6 9.9.9.9 fd00::1                       # filtering + router (ULA): partial
+  mk14 a7 fd00::1 1.0.0.1                       # router (ULA) + plain Cloudflare
+  mk14 a8                                       # no nameserver at all
+  r1=$(run_14 "$d52/a1"); r2=$(run_14 "$d52/a2"); r3=$(run_14 "$d52/a3")
+  r4=$(run_14 "$d52/a4"); r5=$(run_14 "$d52/a5"); r6=$(run_14 "$d52/a6")
+  r7=$(run_14 "$d52/a7"); r8=$(run_14 "$d52/a8")
+  rm -rf "$d52"
+  if [ "${r1%%|*}" = "SEC-14 pass" ] && [ "${r2%%|*}" = "SEC-14 pass" ] && \
+     [ "${r3%%|*}" = "SEC-14 pass" ] && [ "${r4%%|*}" = "SEC-14 warn" ] && \
+     [ "${r5%%|*}" = "SEC-14 warn" ] && [ "${r6%%|*}" = "SEC-14 info" ] && \
+     [ "${r7%%|*}" = "SEC-14 warn" ] && [ "${r8%%|*}" = "SEC-14 unverified" ]; then
+    ok "$t"
+  else
+    bad "$t" "local='${r1%%|*}' quad9='${r2%%|*}' nextdns='${r3%%|*}' google='${r4%%|*}' (want pass x3, warn), mixed='${r5%%|*}' (want warn), partial='${r6%%|*}' (want info), router+plain='${r7%%|*}' (want warn), empty='${r8%%|*}' (want unverified); raw4='$r4'; raw8='$r8'"
+  fi
+fi
+
 echo
 echo "run-tests: $pass passed, $fail failed$( [ $fail -gt 0 ] && printf ' — %s' "${failed_names[*]}" )"
 [ "$fail" = 0 ]

@@ -202,7 +202,7 @@ Rules for the checklist itself:
 | SEC-11 | P1 | FileVault personal recovery key escrowed | `sudo fdesetup haspersonalrecoverykey`, result recorded by the user in `state/user-confirmations.txt` | dated `SEC-11` line in state; without it `unverified` | manual | User confirms escrow (sudo fdesetup haspersonalrecoverykey) and records it in state. | If the personal recovery key is lost, FileVault data is unrecoverable. | [how-to](https://support.apple.com/en-us/HT204837) · [source](https://developer.apple.com/documentation/security) | user |
 | SEC-12 | P2 | Secure token enabled for user | `sudo sysadminctl -secureTokenStatus $USER`, result recorded by the user in `state/user-confirmations.txt` | dated `SEC-12` line in state; without it `unverified` | manual | User checks sudo sysadminctl -secureTokenStatus and records it in state. | Secure token is required for FileVault and OS updates to apply for this user. | [how-to](https://ss64.com/mac/sysadminctl.html) · [source](https://support.apple.com/en-us/HT204837) | user |
 | SEC-13 | P1 | No distrusted root CA in system bundle | `openssl crl2pkcs7 -nocrl -certfile /etc/ssl/cert.pem \| openssl pkcs7 -print_certs -noout \| grep -Eci 'AAA Certificate Services\|emSign ECC Root CA - G3'` | `0`, or accepted in state with a date | yes | Wait for a macOS update to regenerate /etc/ssl/cert.pem; use the Homebrew bundle meanwhile. | A distrusted root CA lets anyone mint trusted-looking certificates. | [how-to](https://www.ssllabs.com/ssltest/) · [source](https://support.apple.com/en-us/HT204149) | user |
-| SEC-14 | P1 | DNS filtering active | `scutil --dns \| grep -c 127.0.0.1` | `>0` (NextDNS resolver present) | yes | Point DNS at the filtering resolver in Network settings. | Unfiltered DNS leaks queries and allows no malware/phishing blocking. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://support.apple.com/en-us/HT210060) | user |
+| SEC-14 | P1 | DNS resolvers filter malware and phishing | `scutil --dns` — every `nameserver[N]` IP classified against the curated table in the check: local proxy `127.0.0.1` (e.g. the NextDNS app), Quad9 `9.9.9.9`/`149.112.112.112` (v6 `2620:fe::fe`/`2620:fe::9`), Cloudflare Security `1.1.1.2`/`1.0.0.2` (v6 `2606:4700:4700::1112`/`::1002`) and Family `1.1.1.3`/`1.0.0.3` (v6 `::1113`/`::1003`), CleanBrowsing Security `185.228.168.9`/`185.228.169.9` (v6 `2a0d:2a00:1::2`/`2a0d:2a00:2::2`), AdGuard `94.140.14.14`/`94.140.15.15` (v6 `2a10:50c0::ad1:ff`/`2a10:50c0::ad2:ff`), OpenDNS FamilyShield `208.67.222.123`/`208.67.220.123`, NextDNS anycast `45.90.28.0/22`; known non-filtering: Google `8.8.8.8`/`8.8.4.4`, plain Cloudflare `1.1.1.1`/`1.0.0.1`, Quad9 unfiltered `9.9.9.10`/`149.112.112.10`, AdGuard unfiltered `94.140.14.140`/`94.140.15.140` | every resolver is a filtering resolver or the local proxy → `pass`; a known non-filtering resolver → `warn` (queries round-robin); private or unrecognized resolvers → `info` — a router or a DoH profile hides its upstream, which the machine cannot verify; no nameserver readable → `unverified` | yes | Point DNS at a filtering resolver — Quad9, Cloudflare Security 1.1.1.2, CleanBrowsing Security, AdGuard DNS, OpenDNS FamilyShield, or NextDNS (app or anycast) — in Network settings or on the router. | Unfiltered DNS resolves malware and phishing domains; scutil cannot see what a router or a DoH profile forwards, so unverifiable resolvers read `info`, not `warn`. | [how-to](https://support.apple.com/en-us/HT201642) · [source](https://quad9.net) | user |
 | SEC-15 | P2 | `~/.ssh` private keys **and** credential files (`~/.netrc`, `~/.git-credentials`, `~/.docker/config.json`, `~/.kube/config`, `~/.config/gh/hosts.yml`, `~/.aws/credentials`) are 0600/0400 — `stat` modes only, contents never read | `stat -f %Lp` on each (key files detected by `head -1` = `*PRIVATE KEY*`) | all 600/400 | yes | chmod 600 the listed keys and credential files. | World/group-readable keys can be stolen by any local process or user. | [how-to](https://man.openbsd.org/sshd_config#StrictModes) · [source](https://www.ssh.com/academy/ssh/public-key-authentication) | agent |
 | SEC-16 | P2 | No new quarantine-flagged app in `/Applications` since baseline | `xattr -l` on `/Applications/*.app`, count + newest by `stat -f %m` | no unrecognised additions | yes — **implemented 2026-11-28 as a measurement (info)**: the count and the newest app; the baseline diff stays in stage 2/state | Review new quarantine-flagged apps; remove unrecognised ones. | Quarantine flags downloaded software for review before first run. | [how-to](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/AboutCS/AboutCS.html) · [source](https://support.apple.com/en-us/HT202491) | user |
 | SEC-17 | P2 | Screen lock delay | `sysadminctl -screenLock status 2>&1` (note: prints to **stderr**) | delay ≤ 300 s, not off | yes | sudo sysadminctl -screenLock on -password -delay 300 (or lower the delay). | An unlocked screen gives anyone at the keyboard full access. | [how-to](https://ss64.com/mac/sysadminctl.html) · [source](https://support.apple.com/en-us/HT201642) | user |
@@ -705,9 +705,8 @@ works); stage 1 and stage 2 are separate processes with a JSON contract.
 
 Still open:
 
-1. **Install the launchd job?** Nothing is scheduled yet. This is the one
-   decision that makes the system real, and it creates a persistent background
-   job — so it is the user's call, not the agent's.
+1. ~~Install the launchd job?~~ **answered 2026-11-29:** installed via menu
+   option 14 — hourly tick, label `local.mymac.health`.
 1. **Delivery time** — 08:00 local, or on first wake after 08:00?
 2. ~~Tool restriction~~ **answered 2026-11-28:** the tool names are confirmed
    and the unrestricted default is gone — stage 2 runs with `--enabled-tools
@@ -726,6 +725,18 @@ Still open:
    forever, they are small and they are the audit trail.)
 
 ### 14. Changelog of this checklist
+
+- 2026-11-29 — **SEC-14 generalized: DNS resolvers are classified, not just
+  counted.** The old pass condition (`grep -c 127.0.0.1`) only recognised a
+  local NextDNS proxy, so a machine pointed straight at Quad9 read `warn`.
+  Every `scutil --dns` nameserver is now classified against a curated table
+  (Quad9, Cloudflare Security/Family, CleanBrowsing Security, AdGuard DNS,
+  OpenDNS FamilyShield, the NextDNS app's `127.0.0.1`, NextDNS anycast
+  `45.90.28.0/22`; known non-filtering: Google, plain Cloudflare, Quad9 and
+  AdGuard unfiltered). All filtering/local → `pass`; any known non-filtering
+  → `warn`; private or unrecognized → `info` — a router or a DoH profile
+  hides its upstream, which the machine cannot verify. `MYMAC_SCUTIL_DNS` is
+  the offline test seam; T-52 pins eight cases; the §5 row is regenerated.
 
 - 2026-11-29 — **Documentation de-personalized for publication.** The "owner"
   role is renamed to "user"/"you" across docs and scripts, the voice is

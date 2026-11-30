@@ -178,12 +178,66 @@ else
   unverified SEC-13 "cannot read bundle" "openssl crl2pkcs7 -nocrl -certfile /etc/ssl/cert.pem"
 fi
 
-dns_local=$(scutil --dns 2>/dev/null | grep -c "nameserver\[0\] : 127.0.0.1" || true)
-if [ "$dns_local" -gt 0 ]; then
-  emit SEC-14 pass "$dns_local" ">0" "local resolver present (NextDNS)"
-else
-  emit SEC-14 warn "0" ">0" "no local DNS resolver"
+# SEC-14 start
+# DNS resolvers classified against a curated table (verified 2026-11-29; the
+# spec §5 row records the verdicts, the IPs live here). MYMAC_SCUTIL_DNS points
+# at a fixture file so tests classify offline (same seam pattern as
+# MYMAC_SOFA_URL).
+dns_src=$(scutil --dns 2>/dev/null)
+if [ -n "${MYMAC_SCUTIL_DNS:-}" ] && [ -f "${MYMAC_SCUTIL_DNS}" ]; then
+  dns_src=$(cat "$MYMAC_SCUTIL_DNS")
 fi
+dns_ips=$(printf '%s\n' "$dns_src" | sed -n 's/^ *nameserver\[[0-9][0-9]*\] : //p' | sort -u | tr '\n' ' ')
+
+# dns_class <ip> — filter | nonfilter | local | private | unknown
+dns_class() {
+  case "$1" in
+    127.0.0.1|::1) echo local ;;
+    # Quad9 (threat blocking) and its ad-block variant 9.9.9.11
+    9.9.9.9|149.112.112.112|2620:fe::fe|2620:fe::9) echo filter ;;
+    9.9.9.11|149.112.112.11|2620:fe::11) echo filter ;;
+    # Cloudflare Security (malware) and Family (malware + adult)
+    1.1.1.2|1.0.0.2|2606:4700:4700::1112|2606:4700:4700::1002) echo filter ;;
+    1.1.1.3|1.0.0.3|2606:4700:4700::1113|2606:4700:4700::1003) echo filter ;;
+    # CleanBrowsing Security, AdGuard DNS, OpenDNS FamilyShield
+    185.228.168.9|185.228.169.9|2a0d:2a00:1::2|2a0d:2a00:2::2) echo filter ;;
+    94.140.14.14|94.140.15.15|2a10:50c0::ad1:ff|2a10:50c0::ad2:ff) echo filter ;;
+    208.67.222.123|208.67.220.123) echo filter ;;
+    # NextDNS anycast 45.90.28.0/22 (AS34939): per-profile 45.90.28.x / 45.90.30.x
+    45.90.28.*|45.90.29.*|45.90.30.*|45.90.31.*) echo filter ;;
+    # Known non-filtering: Google, plain Cloudflare, Quad9 unfiltered, AdGuard unfiltered
+    8.8.8.8|8.8.4.4|2001:4860:4860::8888|2001:4860:4860::8844) echo nonfilter ;;
+    1.1.1.1|1.0.0.1|2606:4700:4700::1111|2606:4700:4700::1001) echo nonfilter ;;
+    9.9.9.10|149.112.112.10|2620:fe::10) echo nonfilter ;;
+    94.140.14.140|94.140.15.140) echo nonfilter ;;
+    # Router/LAN resolvers: the machine cannot see what they forward
+    10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[0-1].*|169.254.*|fe80:*|fd[0-9a-f]*:*) echo private ;;
+    *) echo unknown ;;
+  esac
+}
+
+if [ -z "$dns_ips" ]; then
+  unverified SEC-14 "scutil --dns shows no nameserver" "scutil --dns"
+else
+  dns_ok=""; dns_bad=""; dns_meh=""
+  for ip in $dns_ips; do
+    case "$(dns_class "$ip")" in
+      local|filter) dns_ok="$dns_ok $ip" ;;
+      nonfilter)    dns_bad="$dns_bad $ip" ;;
+      *)            dns_meh="$dns_meh $ip" ;;
+    esac
+  done
+  if [ -n "$dns_bad" ]; then
+    emit SEC-14 warn "$dns_ips" "filtering resolvers" "non-filtering resolver(s):$dns_bad — point DNS at Quad9, Cloudflare 1.1.1.2, CleanBrowsing Security, AdGuard DNS, OpenDNS FamilyShield or NextDNS"
+  elif [ -z "$dns_meh" ]; then
+    emit SEC-14 pass "$dns_ips" "filtering resolvers" "every resolver filters malware/phishing:$dns_ok"
+  elif [ -n "$dns_ok" ]; then
+    emit SEC-14 info "$dns_ips" "filtering resolvers" "filtering resolvers:$dns_ok — but unclassifiable:$dns_meh (private or unrecognized; a router or a DoH profile can hide its upstream)"
+  else
+    emit SEC-14 info "$dns_ips" "filtering resolvers" "resolvers private or unrecognized:$dns_meh — the machine cannot verify what they filter; a router or a DoH profile hides its upstream from scutil"
+  fi
+fi
+# SEC-14 end
 
 bad_keys=""
 for f in "$HOME"/.ssh/*; do
